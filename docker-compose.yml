@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: talon
+      POSTGRES_PASSWORD: talon_dev_only
+      POSTGRES_DB: talon
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U talon"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # api, worker, and web join this file once their Dockerfiles land
+  # (ARCHITECTURE.md §7/§8, Phase 0). Until then, run them locally with
+  # `pnpm dev:api` / `pnpm dev:web` against these two containers.
+
+volumes:
+  pgdata:
+  redisdata:
