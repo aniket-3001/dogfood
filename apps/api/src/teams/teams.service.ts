@@ -1,0 +1,151 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { and, count, eq } from "drizzle-orm";
+import type { CreateTeamInput, CurrentUser } from "@hackpulse/shared";
+import { DB } from "../db/database.module";
+import type { Database } from "../db/client";
+import { events, teamMembers, teams } from "../db/schema";
+import { generateInviteCode } from "./invite-code";
+
+function isOrganizerOrAdmin(user: CurrentUser | null, eventId: string): boolean {
+  if (!user) return false;
+  if (user.isAdmin) return true;
+  return user.eventRoles.some((r) => r.eventId === eventId && r.role === "organizer");
+}
+
+@Injectable()
+export class TeamsService {
+  constructor(@Inject(DB) private readonly db: Database) {}
+
+  // FR-TEAM-01 — creator becomes the team's first member and owner.
+  async create(eventId: string, input: CreateTeamInput, ownerUserId: string) {
+    const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
+    if (!event) {
+      throw new NotFoundException();
+    }
+
+    return this.db.transaction(async (tx) => {
+      const [team] = await tx
+        .insert(teams)
+        .values({
+          eventId,
+          name: input.name,
+          ownerUserId,
+          inviteCode: generateInviteCode(),
+        })
+        .returning();
+
+      await tx.insert(teamMembers).values({ teamId: team.id, userId: ownerUserId });
+
+      return team;
+    });
+  }
+
+  private async getMembers(teamId: string) {
+    return this.db.select().from(teamMembers).where(eq(teamMembers.teamId, teamId));
+  }
+
+  async findOne(teamId: string, currentUser: CurrentUser | null) {
+    const [team] = await this.db.select().from(teams).where(eq(teams.id, teamId));
+    if (!team) {
+      throw new NotFoundException();
+    }
+
+    const members = await this.getMembers(teamId);
+    const isMember = currentUser && members.some((m) => m.userId === currentUser.id);
+
+    if (!isMember && !isOrganizerOrAdmin(currentUser, team.eventId)) {
+      // A team a caller has no standing to see returns 404, matching the
+      // same "don't leak existence" posture as event visibility.
+      throw new NotFoundException();
+    }
+
+    return { ...team, members };
+  }
+
+  // FR-TEAM-02 — subject to the event's configured max team size.
+  async join(inviteCode: string, userId: string) {
+    const [team] = await this.db.select().from(teams).where(eq(teams.inviteCode, inviteCode));
+    if (!team) {
+      throw new NotFoundException();
+    }
+
+    const [event] = await this.db.select().from(events).where(eq(events.id, team.eventId));
+    if (!event) {
+      throw new NotFoundException();
+    }
+
+    return this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(teamMembers)
+        .where(and(eq(teamMembers.teamId, team.id), eq(teamMembers.userId, userId)));
+      if (existing) {
+        return team;
+      }
+
+      const [{ value: memberCount }] = await tx
+        .select({ value: count() })
+        .from(teamMembers)
+        .where(eq(teamMembers.teamId, team.id));
+
+      if (memberCount >= event.maxTeamSize) {
+        throw new ConflictException({
+          error: { code: "CONFLICT", message: `Team is at its ${event.maxTeamSize}-member limit` },
+        });
+      }
+
+      await tx.insert(teamMembers).values({ teamId: team.id, userId });
+      return team;
+    });
+  }
+
+  // FR-TEAM-05 — invalidates the old code by replacing it.
+  async regenerateInvite(teamId: string, currentUser: CurrentUser) {
+    const [team] = await this.db.select().from(teams).where(eq(teams.id, teamId));
+    if (!team) {
+      throw new NotFoundException();
+    }
+
+    if (team.ownerUserId !== currentUser.id && !isOrganizerOrAdmin(currentUser, team.eventId)) {
+      throw new ForbiddenException();
+    }
+
+    const [updated] = await this.db
+      .update(teams)
+      .set({ inviteCode: generateInviteCode(), inviteCodeRegeneratedAt: new Date() })
+      .where(eq(teams.id, teamId))
+      .returning();
+
+    return updated;
+  }
+
+  // FR-TEAM-04 — the owner can remove members; the owner cannot be removed
+  // this way (ownership transfer/team deletion is a separate, not-yet-built
+  // concern — removing the owner would leave the team without one).
+  async removeMember(teamId: string, targetUserId: string, currentUser: CurrentUser) {
+    const [team] = await this.db.select().from(teams).where(eq(teams.id, teamId));
+    if (!team) {
+      throw new NotFoundException();
+    }
+
+    if (team.ownerUserId !== currentUser.id && !isOrganizerOrAdmin(currentUser, team.eventId)) {
+      throw new ForbiddenException();
+    }
+
+    if (targetUserId === team.ownerUserId) {
+      throw new ConflictException({
+        error: { code: "CONFLICT", message: "The team owner cannot be removed" },
+      });
+    }
+
+    await this.db
+      .delete(teamMembers)
+      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, targetUserId)));
+  }
+}
