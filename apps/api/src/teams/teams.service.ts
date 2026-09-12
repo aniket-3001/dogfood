@@ -7,7 +7,7 @@ import {
 } from "@nestjs/common";
 import { and, count, eq } from "drizzle-orm";
 import type { CreateTeamInput, CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/database.module";
+import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { events, teamMembers, teams } from "../db/schema";
 import { generateInviteCode } from "./invite-code";

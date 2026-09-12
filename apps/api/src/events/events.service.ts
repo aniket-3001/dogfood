@@ -1,7 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { CreateEventInput, CreateTrackInput, CurrentUser, UpdateEventInput } from "@hackpulse/shared";
-import { DB } from "../db/database.module";
+import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { eventRoles, events, submissions, teams, tracks } from "../db/schema";
 

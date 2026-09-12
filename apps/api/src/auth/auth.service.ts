@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { eq } from "drizzle-orm";
 import type { CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/database.module";
+import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { eventRoles } from "../db/schema";
 

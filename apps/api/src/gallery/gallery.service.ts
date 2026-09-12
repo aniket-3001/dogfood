@@ -1,7 +1,7 @@
 import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import type { CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/database.module";
+import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { events, submissions, teams } from "../db/schema";
 import { decodeCursor, encodeCursor } from "./cursor";

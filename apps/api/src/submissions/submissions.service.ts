@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, desc, eq } from "drizzle-orm";
 import type { CreateSubmissionInput, CurrentUser, UpdateSubmissionInput } from "@hackpulse/shared";
-import { DB } from "../db/database.module";
+import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { events, submissionRevisions, submissions, teamMembers, teams } from "../db/schema";
 
