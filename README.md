@@ -1,4 +1,4 @@
-# Talon
+# HackPulse
 
 A self-hosted, API-first hackathon submission-and-judging portal — registration through certificates, one product, `docker compose up` away from running.
 

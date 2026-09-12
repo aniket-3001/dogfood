@@ -1,5 +1,5 @@
 {
-  "name": "talon",
+  "name": "hackpulse",
   "private": true,
   "description": "Self-hosted, API-first hackathon submission-and-judging portal.",
   "license": "MIT",
@@ -7,8 +7,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev:api": "pnpm --filter @talon/api run start:dev",
-    "dev:web": "pnpm --filter @talon/web run dev",
+    "dev:api": "pnpm --filter @hackpulse/api run start:dev",
+    "dev:web": "pnpm --filter @hackpulse/web run dev",
     "build": "pnpm -r run build",
     "lint": "pnpm -r run lint",
     "test": "pnpm -r run test",

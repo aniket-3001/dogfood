@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Talon API
+  title: HackPulse API
   version: 1.0.0
   description: >
     Self-hosted hackathon submission-and-judging portal. Every UI action is a
@@ -20,7 +20,7 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: talon_session
+      name: hackpulse_session
     apiKey:
       type: http
       scheme: bearer

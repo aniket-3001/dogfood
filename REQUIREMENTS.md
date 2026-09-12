@@ -1,6 +1,6 @@
-# Talon — Requirements Specification
+# HackPulse — Requirements Specification
 
-Talon is a self-hosted submission-and-judging portal for hackathons: registration through certificates, in one product. This document is the authoritative requirement set the design (`ARCHITECTURE.md`), data model (`DATA-MODEL.md`), and API contract (`API-DESIGN.md` / `docs/openapi.yaml`) are all derived from. Every requirement has a stable ID so later documents, code, and tests can reference it directly instead of re-describing it.
+HackPulse is a self-hosted submission-and-judging portal for hackathons: registration through certificates, in one product. This document is the authoritative requirement set the design (`ARCHITECTURE.md`), data model (`DATA-MODEL.md`), and API contract (`API-DESIGN.md` / `docs/openapi.yaml`) are all derived from. Every requirement has a stable ID so later documents, code, and tests can reference it directly instead of re-describing it.
 
 Source of truth for *why* these requirements exist: `HACKATHON-BRIEF.md`.
 

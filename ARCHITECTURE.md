@@ -1,4 +1,4 @@
-# Talon — Architecture
+# HackPulse — Architecture
 
 This document describes the shape of the system, why it's shaped that way, and the order in which it gets built. It assumes `REQUIREMENTS.md` (what) and `DATA-MODEL.md` (schema) as inputs.
 
@@ -13,7 +13,7 @@ flowchart TB
     Admin((Admin)) --> Web
     ThirdParty((Third-party\nintegration)) -->|REST + Webhooks| Api
 
-    subgraph Talon Instance - single docker compose stack
+    subgraph HackPulse Instance - single docker compose stack
         Web[Web\nNext.js]
         Api[API\nNestJS]
         Db[(PostgreSQL)]

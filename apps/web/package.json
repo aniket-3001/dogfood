@@ -1,8 +1,8 @@
 {
-  "name": "@talon/web",
+  "name": "@hackpulse/web",
   "version": "0.1.0",
   "private": true,
-  "description": "Talon web frontend — a client of @talon/api, nothing more.",
+  "description": "HackPulse web frontend — a client of @hackpulse/api, nothing more.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -12,7 +12,7 @@
     "test": "echo \"(no tests yet)\""
   },
   "dependencies": {
-    "@talon/shared": "workspace:*",
+    "@hackpulse/shared": "workspace:*",
     "@tanstack/react-query": "^5.59.0",
     "next": "^14.2.15",
     "react": "^18.3.1",

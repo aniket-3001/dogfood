@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import type { CurrentUser, EventRole } from "@talon/shared";
+import type { CurrentUser, EventRole } from "@hackpulse/shared";
 import { ROLES_KEY } from "../decorators/roles.decorator";
 
 interface AuthenticatedRequest {

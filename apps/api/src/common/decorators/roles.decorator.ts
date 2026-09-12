@@ -1,7 +1,7 @@
 import { SetMetadata } from "@nestjs/common";
-import type { EventRole } from "@talon/shared";
+import type { EventRole } from "@hackpulse/shared";
 
-export const ROLES_KEY = "talon:roles";
+export const ROLES_KEY = "hackpulse:roles";
 
 /**
  * Declares the minimum event-scoped role(s) required to call a route.

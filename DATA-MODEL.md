@@ -1,4 +1,4 @@
-# Talon — Data Model
+# HackPulse — Data Model
 
 PostgreSQL, managed through Drizzle ORM migrations. This document is the schema contract: `ARCHITECTURE.md` and `API-DESIGN.md` assume these entities and relationships. Requirement IDs (`FR-*`) are cross-referenced from `REQUIREMENTS.md`.
 
@@ -245,7 +245,7 @@ No `updated_at`, no delete path exists anywhere in the API for this table — en
 
 - **CSV export**, per entity listed in FR-EXP-01, column-for-column mirroring the table specs above (joined/denormalized where useful, e.g. scores export includes submission name and judge email).
 - **CSV import** for registrations/teams/submissions: documented column schema, validated row-by-row, partial success with a per-row error report (FR-BULK-01) — never all-or-nothing.
-- **Full-event archive export** (FR-BULK-02): a single JSON document (or zip of JSON + assets) containing every entity scoped to one `event_id` with relationships intact by id, sufficient to reconstruct the event via the same import path on another Talon instance. This is the literal migration-path-out requirement — it is tested by round-tripping export → import → diff.
+- **Full-event archive export** (FR-BULK-02): a single JSON document (or zip of JSON + assets) containing every entity scoped to one `event_id` with relationships intact by id, sufficient to reconstruct the event via the same import path on another HackPulse instance. This is the literal migration-path-out requirement — it is tested by round-tripping export → import → diff.
 
 ## 4. Indexing Notes
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Talon",
+  title: "HackPulse",
   description: "A self-hosted, API-first hackathon submission-and-judging portal.",
 };
 

@@ -1,11 +1,11 @@
-# Talon — API Design
+# HackPulse — API Design
 
 The executable contract lives in `docs/openapi.yaml` (OpenAPI 3.1) — this document covers the conventions that apply across it and a route-by-route map to the requirements in `REQUIREMENTS.md`. Every action available in the UI exists here (FR-API-01); `web` is just the first client of it.
 
 ## 1. Conventions
 
 - **Base path**: `/api/v1`. Breaking changes get `/api/v2`; the old version stays live until nothing depends on it.
-- **Auth**: session cookie (`talon_session`, httpOnly/secure/sameSite=lax), issued by `POST /auth/login`. There is no bearer-token API auth in v1 — third-party integrations authenticate as a real user (e.g., a service account with the `organizer` role) via the same session flow, or via a scoped **API key** (`Authorization: Bearer tk_live_...`) issued per-event for webhook/export automation. API keys carry the same role/scope as the user who issued them and are revocable.
+- **Auth**: session cookie (`hackpulse_session`, httpOnly/secure/sameSite=lax), issued by `POST /auth/login`. There is no bearer-token API auth in v1 — third-party integrations authenticate as a real user (e.g., a service account with the `organizer` role) via the same session flow, or via a scoped **API key** (`Authorization: Bearer tk_live_...`) issued per-event for webhook/export automation. API keys carry the same role/scope as the user who issued them and are revocable.
 - **CSRF**: required on all cookie-authenticated mutating requests via `X-CSRF-Token`, issued at login and validated against the session. Not required for API-key authenticated requests (no ambient browser credential to forge).
 - **Error envelope** (all non-2xx):
   ```json
@@ -133,7 +133,7 @@ Legend for **Role**: `-` = any (including visitor), `P` = participant (team memb
 
 ## 3. Webhook Payloads
 
-Signed with HMAC-SHA256 over the raw body using the webhook's secret, sent as `X-Talon-Signature`. Event types: `submission.received`, `judging.completed` (per-submission, all assignments done), `results.published`, `certificate.issued`. Delivery retries with exponential backoff (5 attempts) and is logged to `webhook_deliveries`, visible via the API above.
+Signed with HMAC-SHA256 over the raw body using the webhook's secret, sent as `X-HackPulse-Signature`. Event types: `submission.received`, `judging.completed` (per-submission, all assignments done), `results.published`, `certificate.issued`. Delivery retries with exponential backoff (5 attempts) and is logged to `webhook_deliveries`, visible via the API above.
 
 ## 4. Schema Source of Truth
 

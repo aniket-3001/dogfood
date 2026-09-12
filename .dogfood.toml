@@ -1,5 +1,5 @@
 [project]
-name = "Talon"
+name = "HackPulse"
 pitch = "A self-hosted, API-first hackathon submission-and-judging portal with backend-enforced role isolation and a defensible normalization method."
 
 [tiers]

@@ -1,8 +1,8 @@
 {
-  "name": "@talon/api",
+  "name": "@hackpulse/api",
   "version": "0.1.0",
   "private": true,
-  "description": "Talon API — owns all business logic and authorization. Every UI action is a documented call against this service.",
+  "description": "HackPulse API — owns all business logic and authorization. Every UI action is a documented call against this service.",
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",
@@ -17,7 +17,7 @@
     "@nestjs/core": "^10.4.6",
     "@nestjs/platform-fastify": "^10.4.6",
     "@nestjs/swagger": "^7.4.2",
-    "@talon/shared": "workspace:*",
+    "@hackpulse/shared": "workspace:*",
     "fastify": "^4.28.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
