@@ -55,3 +55,12 @@ export type SaveScoreInput = z.infer<typeof SaveScoreInput>;
 
 export const NormalizationMethod = z.enum(["z_score", "min_max"]);
 export type NormalizationMethod = z.infer<typeof NormalizationMethod>;
+
+// FR-PAIR
+export const PairwiseCompareInput = z.object({
+  trackId: z.string().uuid(),
+  submissionA: z.string().uuid(),
+  submissionB: z.string().uuid(),
+  winner: z.enum(["a", "b", "tie"]),
+});
+export type PairwiseCompareInput = z.infer<typeof PairwiseCompareInput>;
