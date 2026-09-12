@@ -13,12 +13,14 @@ import {
   submissions,
 } from "../db/schema";
 import { NormalizationService } from "./normalization.service";
+import { WebhooksService } from "../webhooks/webhooks.service";
 
 @Injectable()
 export class ScoringService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly normalization: NormalizationService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   // A track-specific rubric wins over an event-wide fallback (trackId
@@ -242,8 +244,32 @@ export class ScoringService {
     });
 
     await this.normalization.recompute(score.rubricId);
+    await this.maybeFireJudgingCompleted(assignmentId);
 
     return updated;
+  }
+
+  // FR-API-03 — fires once, when the *last* assignment for a submission
+  // reaches 'completed', not on every individual score submission.
+  private async maybeFireJudgingCompleted(assignmentId: string) {
+    const [assignment] = await this.db
+      .select()
+      .from(judgeAssignments)
+      .where(eq(judgeAssignments.id, assignmentId));
+    if (!assignment) return;
+
+    const siblings = await this.db
+      .select()
+      .from(judgeAssignments)
+      .where(eq(judgeAssignments.submissionId, assignment.submissionId));
+
+    const allCompleted = siblings.every((a) => a.status === "completed");
+    if (!allCompleted) return;
+
+    await this.webhooks.trigger(assignment.eventId, "judging.completed", {
+      submissionId: assignment.submissionId,
+      judgeCount: siblings.length,
+    });
   }
 
   // Ownership already verified by AssignmentOwnershipGuard.

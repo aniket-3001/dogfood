@@ -7,6 +7,7 @@ import { events, rubrics } from "../db/schema";
 import { NormalizationService } from "../judging/normalization.service";
 import { VotingService } from "../voting/voting.service";
 import { AuditService } from "../audit/audit.service";
+import { WebhooksService } from "../webhooks/webhooks.service";
 
 @Injectable()
 export class ResultsService {
@@ -15,6 +16,7 @@ export class ResultsService {
     private readonly normalization: NormalizationService,
     private readonly voting: VotingService,
     private readonly audit: AuditService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   private isOrganizerOrAdmin(user: CurrentUser | null, eventId: string): boolean {
@@ -80,6 +82,11 @@ export class ResultsService {
       resourceType: "event",
       resourceId: eventId,
       metadata: {},
+    });
+
+    await this.webhooks.trigger(eventId, "results.published", {
+      eventId,
+      resultsPublishAt: updated.resultsPublishAt,
     });
 
     return updated;

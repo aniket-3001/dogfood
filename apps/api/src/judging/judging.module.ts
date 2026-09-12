@@ -10,8 +10,10 @@ import { ScoringService } from "./scoring.service";
 import { ResultsController } from "./results.controller";
 import { NormalizationService } from "./normalization.service";
 import { AssignmentOwnershipGuard } from "./guards/assignment-ownership.guard";
+import { WebhooksModule } from "../webhooks/webhooks.module";
 
 @Module({
+  imports: [WebhooksModule],
   controllers: [
     JudgesController,
     RubricsController,

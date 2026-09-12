@@ -4,6 +4,7 @@ import type { CreateSubmissionInput, CurrentUser, UpdateSubmissionInput } from "
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { events, submissionRevisions, submissions, teamMembers, teams } from "../db/schema";
+import { WebhooksService } from "../webhooks/webhooks.service";
 
 function isOrganizerOrAdmin(user: CurrentUser | null, eventId: string): boolean {
   if (!user) return false;
@@ -13,7 +14,10 @@ function isOrganizerOrAdmin(user: CurrentUser | null, eventId: string): boolean 
 
 @Injectable()
 export class SubmissionsService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly webhooks: WebhooksService,
+  ) {}
 
   private async findCallerTeam(eventId: string, userId: string) {
     const [row] = await this.db
@@ -161,6 +165,13 @@ export class SubmissionsService {
       .set({ status: "submitted", submittedAt: new Date(), updatedAt: new Date() })
       .where(eq(submissions.id, submissionId))
       .returning();
+
+    await this.webhooks.trigger(event.id, "submission.received", {
+      submissionId: updated.id,
+      name: updated.name,
+      trackId: updated.trackId,
+      submittedAt: updated.submittedAt,
+    });
 
     return updated;
   }
