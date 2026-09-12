@@ -16,11 +16,15 @@ import { AuditModule } from "./audit/audit.module";
 import { VotingModule } from "./voting/voting.module";
 import { CommentsModule } from "./comments/comments.module";
 import { ResultsModule } from "./results/results.module";
+import { QueueModule } from "./queue/queue.module";
+import { WebhooksModule } from "./webhooks/webhooks.module";
+import { CertificatesModule } from "./certificates/certificates.module";
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     DatabaseModule,
+    QueueModule,
     AuthModule,
     HealthModule,
     UsersModule,
@@ -33,6 +37,8 @@ import { ResultsModule } from "./results/results.module";
     VotingModule,
     CommentsModule,
     ResultsModule,
+    WebhooksModule,
+    CertificatesModule,
   ],
   providers: [
     // Order matters: AuthGuard resolves request.user first, RolesGuard
