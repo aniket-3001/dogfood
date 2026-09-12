@@ -31,14 +31,36 @@ export const Event = z.object({
   status: EventStatus,
   galleryVisibility: GalleryVisibility,
   votingMode: VotingMode,
+  votingAccess: VotingAccess,
   scoringMode: ScoringMode,
 });
 export type Event = z.infer<typeof Event>;
 
-export const CreateEventInput = Event.omit({ id: true, status: true }).extend({
-  status: EventStatus.default("draft"),
-});
+export const CreateEventInput = Event.omit({ id: true, status: true })
+  .extend({
+    status: EventStatus.default("draft"),
+    galleryVisibility: GalleryVisibility.default("hidden"),
+    votingMode: VotingMode.default("disabled"),
+    votingAccess: VotingAccess.default("authenticated"),
+    scoringMode: ScoringMode.default("rubric"),
+    resultsPublishAt: z.string().datetime().nullable().default(null),
+  })
+  .partial({
+    galleryVisibility: true,
+    votingMode: true,
+    votingAccess: true,
+    scoringMode: true,
+    resultsPublishAt: true,
+  });
 export type CreateEventInput = z.infer<typeof CreateEventInput>;
+
+// FR-EVT-03: structural-change constraints — a caller may never move a
+// deadline that has already passed, and may never change status backwards
+// once judging has started. Enforced in EventsService, not just narrowed
+// here, but narrowing the shape here keeps the API from even accepting an
+// id/slug rewrite through the update path.
+export const UpdateEventInput = CreateEventInput.omit({ slug: true }).partial();
+export type UpdateEventInput = z.infer<typeof UpdateEventInput>;
 
 export const Track = z.object({
   id: z.string().uuid(),
@@ -47,3 +69,6 @@ export const Track = z.object({
   description: z.string().default(""),
 });
 export type Track = z.infer<typeof Track>;
+
+export const CreateTrackInput = Track.omit({ id: true, eventId: true });
+export type CreateTrackInput = z.infer<typeof CreateTrackInput>;
