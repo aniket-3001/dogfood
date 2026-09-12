@@ -33,6 +33,7 @@ export const Event = z.object({
   votingMode: VotingMode,
   votingAccess: VotingAccess,
   scoringMode: ScoringMode,
+  maxTeamSize: z.number().int().min(1).max(4),
 });
 export type Event = z.infer<typeof Event>;
 
@@ -44,6 +45,7 @@ export const CreateEventInput = Event.omit({ id: true, status: true })
     votingAccess: VotingAccess.default("authenticated"),
     scoringMode: ScoringMode.default("rubric"),
     resultsPublishAt: z.string().datetime().nullable().default(null),
+    maxTeamSize: z.number().int().min(1).max(4).default(4),
   })
   .partial({
     galleryVisibility: true,
@@ -51,6 +53,7 @@ export const CreateEventInput = Event.omit({ id: true, status: true })
     votingAccess: true,
     scoringMode: true,
     resultsPublishAt: true,
+    maxTeamSize: true,
   });
 export type CreateEventInput = z.infer<typeof CreateEventInput>;
 
