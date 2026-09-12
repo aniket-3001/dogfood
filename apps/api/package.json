@@ -11,6 +11,7 @@
     "start:dev": "nest start --watch",
     "worker:dev": "nest start worker --watch",
     "lint": "eslint \"src/**/*.ts\"",
+    "pretypecheck": "pnpm --filter @hackpulse/shared run build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "pretest": "pnpm --filter @hackpulse/shared run build",
     "test": "jest",
