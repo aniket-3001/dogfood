@@ -1,0 +1,37 @@
+import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
+import { PairwiseCompareInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
+import { PairwiseService } from "./pairwise.service";
+import { CurrentUser } from "../../auth/current-user.decorator";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
+
+@Controller("events/:eventId/pairwise")
+export class PairwiseController {
+  constructor(private readonly pairwise: PairwiseService) {}
+
+  @Get("next")
+  @Roles("judge")
+  next(
+    @Param("eventId") eventId: string,
+    @Query("trackId") trackId: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.pairwise.getNextPair(eventId, trackId, user.id);
+  }
+
+  @Post("compare")
+  @Roles("judge")
+  compare(
+    @Param("eventId") eventId: string,
+    @Body(new ZodValidationPipe(PairwiseCompareInput)) body: PairwiseCompareInput,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.pairwise.compare(eventId, body, user.id);
+  }
+
+  @Get("rankings")
+  @Roles("organizer")
+  rankings(@Param("eventId") eventId: string, @Query("trackId") trackId: string) {
+    return this.pairwise.getRankings(eventId, trackId);
+  }
+}

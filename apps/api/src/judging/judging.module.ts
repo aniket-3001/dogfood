@@ -11,6 +11,8 @@ import { ResultsController } from "./results.controller";
 import { NormalizationService } from "./normalization.service";
 import { AssignmentOwnershipGuard } from "./guards/assignment-ownership.guard";
 import { WebhooksModule } from "../webhooks/webhooks.module";
+import { PairwiseController } from "./pairwise/pairwise.controller";
+import { PairwiseService } from "./pairwise/pairwise.service";
 
 @Module({
   imports: [WebhooksModule],
@@ -20,6 +22,7 @@ import { WebhooksModule } from "../webhooks/webhooks.module";
     AssignmentsController,
     ScoringController,
     ResultsController,
+    PairwiseController,
   ],
   providers: [
     JudgesService,
@@ -28,7 +31,8 @@ import { WebhooksModule } from "../webhooks/webhooks.module";
     ScoringService,
     NormalizationService,
     AssignmentOwnershipGuard,
+    PairwiseService,
   ],
-  exports: [NormalizationService],
+  exports: [NormalizationService, PairwiseService],
 })
 export class JudgingModule {}
