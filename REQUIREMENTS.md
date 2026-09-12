@@ -1,0 +1,218 @@
+# Talon — Requirements Specification
+
+Talon is a self-hosted submission-and-judging portal for hackathons: registration through certificates, in one product. This document is the authoritative requirement set the design (`ARCHITECTURE.md`), data model (`DATA-MODEL.md`), and API contract (`API-DESIGN.md` / `docs/openapi.yaml`) are all derived from. Every requirement has a stable ID so later documents, code, and tests can reference it directly instead of re-describing it.
+
+Source of truth for *why* these requirements exist: `HACKATHON-BRIEF.md`.
+
+## 1. Purpose & Scope
+
+Build one product — not a gallery and a separate judging tool — that takes a hackathon through its full lifecycle:
+
+registration → teams → submissions → eligibility → judge assignment → scoring → normalization → results → certificates → archive.
+
+The system must run entirely on a single machine with no external cloud dependency (database, auth provider, or otherwise), started with one command, seeded with working data.
+
+## 2. Actors
+
+| Actor | Definition |
+|---|---|
+| **Visitor** | Unauthenticated user. Can view public event pages and the public gallery (if the organizer allows it). |
+| **Participant** | Authenticated user who has joined a team and/or made a submission. |
+| **Judge** | Authenticated user assigned to score submissions, scoped to one or more tracks. |
+| **Organizer** | Authenticated user who administers one or more events: configuration, judge assignment, rubric design, publishing results. |
+| **Admin** | Superuser across all events on the instance: user management, instance configuration, full audit access. |
+
+A single user account may hold different roles on different events (e.g., organizer of Event A, judge on Event B) — role is **scoped to an event**, not global, except `admin`.
+
+## 3. Functional Requirements
+
+### 3.1 Authentication & Session (FR-AUTH)
+
+- **FR-AUTH-01**: Users register with email + password. Passwords are hashed with a memory-hard algorithm (argon2id); plaintext is never persisted or logged.
+- **FR-AUTH-02**: Sessions are server-side, opaque tokens stored in an httpOnly, secure, sameSite cookie. No sensitive claims are stored client-side.
+- **FR-AUTH-03**: Sessions are revocable server-side (logout, "log out everywhere", admin-forced revocation) and expire after a configurable idle timeout.
+- **FR-AUTH-04**: All mutating requests are protected against CSRF (double-submit token or equivalent).
+- **FR-AUTH-05**: Failed login attempts are rate-limited per account and per IP.
+- **FR-AUTH-06**: Password reset via a single-use, time-limited token. No third-party email delivery is required to operate offline — reset links may also be surfaced organizer-side for local/offline use.
+
+### 3.2 Roles & Authorization (FR-ROLE)
+
+- **FR-ROLE-01**: Every API route declares the minimum role(s) permitted to call it; unauthorized calls return `403`, unauthenticated calls return `401`. This check happens in the backend request pipeline, never only in UI rendering.
+- **FR-ROLE-02**: A judge can only read/write their own scores. Attempting to read another judge's scores for the same submission returns `403`, not a filtered/empty result (which would leak existence).
+- **FR-ROLE-03**: A judge scoped to track A cannot read submissions, assignments, or scores belonging to track B.
+- **FR-ROLE-04**: Organizers and admins can read everything within their event(s); admins can read across all events.
+- **FR-ROLE-05**: Role-isolation rules must be enforced identically regardless of client — verifiable by direct HTTP calls (`curl`), not just through the shipped UI. See the isolation matrix in `HACKATHON-BRIEF.md` §Role Isolation.
+- **FR-ROLE-06**: Every authorization decision (permit or deny) on a sensitive resource (scores, PII, audit log) is attributable to an actor and is auditable (see FR-ABUSE-05).
+
+### 3.3 Event Management (FR-EVT)
+
+- **FR-EVT-01**: An organizer can create an event with: name, description, timezone, registration open/close, submission open/close (deadline), judging window, results-publish time, one or more tracks, one or more prizes.
+- **FR-EVT-02**: Deadlines are stored in UTC and enforced server-side; a request arriving after a deadline is rejected regardless of client-reported time.
+- **FR-EVT-03**: An organizer can edit event configuration before and, for non-structural fields, during the event; structural changes (e.g., shortening a deadline that has passed) are constrained to prevent retroactively invalidating existing submissions.
+- **FR-EVT-04**: An event can define custom submission questions (text, long text, single-select, multi-select, URL, number) that apply per-track or globally.
+- **FR-EVT-05**: An event has an explicit lifecycle status (`draft → registration_open → submissions_open → judging → results_published → archived`) that gates which actions are valid.
+
+### 3.4 Team Formation (FR-TEAM)
+
+- **FR-TEAM-01**: A participant can create a team for an event and receives a shareable invite link/code.
+- **FR-TEAM-02**: A participant can join a team via invite link, subject to the event's max team size.
+- **FR-TEAM-03**: A team has exactly one submission per track it enters.
+- **FR-TEAM-04**: A team member can leave a team before the submission deadline; the team owner can remove members.
+- **FR-TEAM-05**: Invite links are single-event-scoped and can be regenerated (invalidating the old one) by the team owner.
+
+### 3.5 Submission Management (FR-SUB)
+
+- **FR-SUB-01**: A team can create and edit a draft submission with: name, tagline, long description, thumbnail image, image gallery, demo video URL, repository URL, live/demo link, tech tags, track, plus organizer-defined custom question answers.
+- **FR-SUB-02**: A submission can be saved as a draft repeatedly; only submitting (explicit action) locks the version in for judging as of the deadline.
+- **FR-SUB-03**: After the submission deadline, edits are rejected server-side; the enforcement is on the server clock, not the client's.
+- **FR-SUB-04**: Submission history (draft edits) is retained for audit purposes even though only the final version is judged.
+- **FR-SUB-05**: A submission belongs to exactly one track within its event.
+
+### 3.6 Public Gallery (FR-GAL)
+
+- **FR-GAL-01**: Visitors can browse a public gallery of submitted (not draft) projects once the organizer publishes the gallery.
+- **FR-GAL-02**: The gallery supports search (name/tagline/description/tags) and filtering (track, tag).
+- **FR-GAL-03**: Gallery visibility is organizer-controlled per event (open, participants-only, or hidden).
+
+### 3.7 Judge Assignment (FR-JASSIGN)
+
+- **FR-JASSIGN-01**: An organizer can invite users as judges for an event and scope each judge to one or more tracks.
+- **FR-JASSIGN-02**: An organizer can assign submissions to judges manually (by batch) or algorithmically (even distribution, minimum N judges per submission, conflict-of-interest exclusion by declared affiliation).
+- **FR-JASSIGN-03**: A judge sees only the submissions assigned to them.
+- **FR-JASSIGN-04**: Reassignment (adding/removing a judge from a submission) is possible before that judge has submitted a score for it; already-submitted scores are preserved with an audit trail if reassignment happens after.
+
+### 3.8 Rubric & Scoring (FR-SCORE)
+
+- **FR-SCORE-01**: An organizer defines a rubric per event (or per track) as a set of weighted criteria; weights need not be equal and must sum to a normalized 100%.
+- **FR-SCORE-02**: A judge scores an assigned submission on each rubric criterion using a 1–5 scale (configurable range), with optional free-text feedback per criterion and overall.
+- **FR-SCORE-03**: A judge's per-submission weighted score = Σ(criterion score × criterion weight); this raw score is stored alongside the normalized score, never overwritten.
+- **FR-SCORE-04**: Scores can be saved as drafts and submitted explicitly; only submitted scores count toward results.
+- **FR-SCORE-05**: Once a judge submits a score for a submission, edits are logged as revisions (audit trail), not silently overwritten.
+
+### 3.9 Cross-Judge Normalization (FR-NORM)
+
+- **FR-NORM-01**: The system computes a per-judge z-score normalization of raw scores to correct for judges who score systematically high, low, or with low variance ("everything's a 3").
+- **FR-NORM-02**: The normalization method is documented, deterministic, and reproducible from raw data (see `JUDGING.md`, produced in a later phase).
+- **FR-NORM-03**: Both raw and normalized scores are retained and independently exportable.
+- **FR-NORM-04**: The organizer dashboard flags judges whose score distribution is a statistical outlier (near-zero variance, or systematically divergent from peer consensus on the same submissions) for organizer review — it does not silently discard their scores.
+
+### 3.10 Pairwise Judging Mode (FR-PAIR) — alternative to FR-SCORE
+
+- **FR-PAIR-01**: As an alternative scoring mode selectable per event/track, judges are shown two submissions at a time and asked which is better (ties allowed).
+- **FR-PAIR-02**: A global ranking is recovered from pairwise comparisons via a Bradley-Terry maximum-likelihood estimator.
+- **FR-PAIR-03**: Comparison pairs are selected to maximize information gain (e.g., preferring submissions with fewer existing comparisons) rather than pure random sampling, within the pool a judge is authorized to see.
+- **FR-PAIR-04**: Ranking uncertainty is exposed (e.g., bootstrap confidence interval), not just a bare ordering.
+
+### 3.11 Organizer Dashboard (FR-DASH)
+
+- **FR-DASH-01**: An organizer can see judging progress in near-real-time: per-judge completion, per-submission coverage, and which judges have not started.
+- **FR-DASH-02**: An organizer can see live counts (registrations, teams, submissions) without needing a database client.
+- **FR-DASH-03**: An organizer can preview computed results before publishing them.
+
+### 3.12 Data Export (FR-EXP)
+
+- **FR-EXP-01**: CSV export is available at every stage: registrations, teams, submissions, judge assignments, raw scores, normalized scores, final rankings, votes, audit log.
+- **FR-EXP-02**: Exports respect the requester's role — an export never contains data the requester could not otherwise see via the API.
+
+### 3.13 Community Voting (FR-VOTE)
+
+- **FR-VOTE-01**: An organizer can enable community voting per event with a configurable access mode: open link, email-gated, or authenticated-participant-only.
+- **FR-VOTE-02**: Default voting is one-vote-per-voter-per-submission; quadratic voting (cost of *n* votes on one project = √n of a fixed voice budget) is available as a configurable alternative.
+- **FR-VOTE-03**: Ballots present submissions in randomized order per voter session to prevent position bias.
+- **FR-VOTE-04**: Voting is rate-limited and duplicate-vote detection applies (see FR-ABUSE).
+
+### 3.14 Comments (FR-COMMENT)
+
+- **FR-COMMENT-01**: Authenticated users (scope configurable: participants only, or anyone with voting access) can comment on gallery projects.
+- **FR-COMMENT-02**: Organizers/admins can moderate (hide/delete) comments; deletion is soft (audit-preserving) not physical.
+
+### 3.15 Results Visibility (FR-RESULT)
+
+- **FR-RESULT-01**: Judge scores, normalized scores, and rankings are visible only to organizers/admins until the organizer explicitly publishes results.
+- **FR-RESULT-02**: Community vote tallies are hidden from all non-organizer roles during the voting window, regardless of authentication.
+- **FR-RESULT-03**: Once published, results visibility (public / participants-only) is organizer-configurable per event.
+
+### 3.16 Anti-Abuse (FR-ABUSE)
+
+- **FR-ABUSE-01**: Rate limiting applies to authentication, voting, submission-edit, and comment endpoints.
+- **FR-ABUSE-02**: Duplicate-submission detection via content hashing (title/description similarity, thumbnail hash) flags likely resubmissions or scraped content for organizer review.
+- **FR-ABUSE-03**: Judge-collusion / low-effort-judging signals (FR-NORM-04) surface on the dashboard.
+- **FR-ABUSE-04**: Deadline gaming (attempts to submit/edit after close, clock manipulation via client timestamps) is rejected server-side and logged.
+- **FR-ABUSE-05**: An append-only audit log records who did what, when, to which resource, for every sensitive action (auth, role change, score submission/edit, result publish, export, vote). The log is tamper-evident (each entry cryptographically chained to the previous one) and readable by organizers/admins without a database client.
+
+### 3.17 REST API & Webhooks (FR-API)
+
+- **FR-API-01**: Every action available in the UI is available through a documented REST API under a versioned base path.
+- **FR-API-02**: A published OpenAPI 3.1 specification describes every endpoint, request/response schema, and required role.
+- **FR-API-03**: Webhooks can be registered per event for key lifecycle transitions (submission received, judging complete, results published, certificate issued) with signed payloads and retry-with-backoff on delivery failure.
+
+### 3.18 Certificates & Signed Records (FR-CERT)
+
+- **FR-CERT-01**: The organizer can generate PDF certificates (participation, winner, judge-participation) from a template, populated per recipient.
+- **FR-CERT-02**: Judge participation records are cryptographically signed (Ed25519); a public verification endpoint confirms a given record's signature without requiring authentication.
+
+### 3.19 Embeddable Gallery Widget (FR-WIDGET)
+
+- **FR-WIDGET-01**: A read-only, embeddable widget (iframe-able) renders a live or snapshot view of the public gallery for a given event, configurable (track filter, count) via query parameters.
+
+### 3.20 Bulk Import / Export (FR-BULK)
+
+- **FR-BULK-01**: An organizer can bulk-import registrations/teams/submissions via CSV with a documented column schema and per-row validation errors reported back (not an all-or-nothing failure).
+- **FR-BULK-02**: An organizer can export a full event (all entities, relationships intact) as a single archive sufficient to reconstruct the event on another instance — the migration path off the platform.
+
+## 4. Non-Functional Requirements
+
+### 4.1 Deployment & Operability (NFR-OPS)
+- **NFR-OPS-01**: `docker compose up` produces a fully working, seeded instance with no external network dependency at runtime (no cloud DB, no hosted auth, no third-party API).
+- **NFR-OPS-02**: The instance runs fully offline (network disabled) after images are pulled/built once.
+- **NFR-OPS-03**: Structured logs are written to stdout/stderr in a container-friendly format.
+- **NFR-OPS-04**: Database schema changes are managed through versioned, forward-only migrations runnable via one command.
+
+### 4.2 Security (NFR-SEC)
+- **NFR-SEC-01**: All authorization decisions are enforced server-side; no security-relevant logic exists only in frontend code.
+- **NFR-SEC-02**: Secrets (session signing keys, Ed25519 signing keys) are supplied via environment variables / mounted files, never hardcoded, never logged.
+- **NFR-SEC-03**: All state-changing endpoints are protected against CSRF; all endpoints validate and reject malformed input (schema validation at the API boundary).
+- **NFR-SEC-04**: Dependency and container images are pinned to specific versions for reproducibility.
+
+### 4.3 Performance (NFR-PERF)
+- **NFR-PERF-01**: Gallery search/filter and dashboard queries return in well under 1s against the seeded fixture dataset on commodity laptop hardware.
+- **NFR-PERF-02**: Concurrent judge scoring (multiple judges submitting scores for the same submission simultaneously) does not corrupt aggregate computation — verified under concurrent load.
+
+### 4.4 Data Integrity & Auditability (NFR-AUDIT)
+- **NFR-AUDIT-01**: Raw judge scores are immutable once submitted; corrections are new revisions, not overwrites.
+- **NFR-AUDIT-02**: The audit log cannot be edited or deleted through any API surface, including by admins (append-only at the schema level).
+
+### 4.5 Usability & Internationalization (NFR-UX)
+- **NFR-UX-01**: All deadline/time displays are timezone-aware and rendered in the viewer's local time, stored and computed in UTC.
+- **NFR-UX-02**: The UI supports localization (externalized strings) even if only one locale ships initially.
+- **NFR-UX-03**: Documentation (README, ARCHITECTURE, DATA-MODEL, JUDGING) is sufficient for an operator unfamiliar with the codebase to run and administer an event without asking the authors.
+
+### 4.6 Portability (NFR-PORT)
+- **NFR-PORT-01**: An organizer can export all event data (FR-BULK-02) and self-host elsewhere without vendor lock-in.
+- **NFR-PORT-02**: The system has no proprietary or paid-service dependency at any tier.
+
+## 5. Data Requirements
+
+Detailed schema, entity relationships, and import/export column mappings are specified in `DATA-MODEL.md`. At minimum the data model must represent: users, sessions, events, tracks, prizes, teams, team members, invites, submissions (+ versions), custom questions/answers, judge assignments, rubrics, rubric criteria, scores (+ revisions), pairwise comparisons, normalized results, votes, comments, audit log entries, certificates, judge participation records, webhooks, and webhook deliveries.
+
+## 6. Out of Scope
+
+Explicitly excluded, per `HACKATHON-BRIEF.md` §8:
+- Any cloud-hosted database, auth provider, or third-party API as a runtime dependency.
+- Frontend-only role/permission checks as the sole enforcement mechanism.
+- A gallery without judging, or judging without a gallery.
+- Non-OSI-approved licensing.
+- Custom hardware or GUI-toolchain dependencies.
+
+## 7. Requirement-to-Capability Traceability
+
+| Capability group | Requirements |
+|---|---|
+| Core (auth, roles, events, teams, submissions, gallery) | FR-AUTH, FR-ROLE, FR-EVT, FR-TEAM, FR-SUB, FR-GAL |
+| Judging | FR-JASSIGN, FR-SCORE, FR-NORM, FR-PAIR, FR-DASH, FR-EXP |
+| Public | FR-VOTE, FR-COMMENT, FR-RESULT, FR-ABUSE |
+| API / records / operability | FR-API, FR-CERT, FR-WIDGET, FR-BULK, all NFRs |
+
+## 8. Acceptance
+
+Conformance is verified by an external acceptance suite (format to be published) plus this project's own test suite (`tests/`). Capability claims are declared in `.dogfood.toml` and must not exceed what the acceptance suite actually verifies.
