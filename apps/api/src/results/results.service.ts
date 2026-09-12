@@ -3,8 +3,9 @@ import { eq } from "drizzle-orm";
 import type { CurrentUser } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
-import { events, rubrics } from "../db/schema";
+import { events, rubrics, tracks } from "../db/schema";
 import { NormalizationService } from "../judging/normalization.service";
+import { PairwiseService } from "../judging/pairwise/pairwise.service";
 import { VotingService } from "../voting/voting.service";
 import { AuditService } from "../audit/audit.service";
 import { WebhooksService } from "../webhooks/webhooks.service";
@@ -14,6 +15,7 @@ export class ResultsService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly normalization: NormalizationService,
+    private readonly pairwise: PairwiseService,
     private readonly voting: VotingService,
     private readonly audit: AuditService,
     private readonly webhooks: WebhooksService,
@@ -35,8 +37,20 @@ export class ResultsService {
         rankings: await this.normalization.getResults(r.id),
       })),
     );
+
+    // FR-PAIR — a track using pairwise mode has no rubric at all, so its
+    // standings live here instead, keyed by track rather than rubric.
+    const eventTracks = await this.db.select().from(tracks).where(eq(tracks.eventId, eventId));
+    const pairwiseResults = await Promise.all(
+      eventTracks.map(async (t) => ({
+        trackId: t.id,
+        trackName: t.name,
+        rankings: await this.pairwise.getRankings(eventId, t.id),
+      })),
+    );
+
     const voteTally = await this.voting.getTally(eventId, true);
-    return { rubricResults, voteTally };
+    return { rubricResults, pairwiseResults, voteTally };
   }
 
   // FR-RESULT-01/02 — hidden from everyone but organizers until published.
