@@ -9,6 +9,11 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3001",
   basePath: "/api/v1/auth",
+  // The browser's page origin is `web` (WEB_ORIGIN), even though every
+  // request is proxied server-to-server through it to this API (ADR-002) —
+  // Better Auth checks the Origin header against this list regardless of
+  // which service physically receives the request.
+  trustedOrigins: [process.env.WEB_ORIGIN ?? "http://localhost:3000", process.env.BETTER_AUTH_URL ?? "http://localhost:3001"],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 10,
