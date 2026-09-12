@@ -19,6 +19,7 @@ import { ResultsModule } from "./results/results.module";
 import { QueueModule } from "./queue/queue.module";
 import { WebhooksModule } from "./webhooks/webhooks.module";
 import { CertificatesModule } from "./certificates/certificates.module";
+import { BulkModule } from "./bulk/bulk.module";
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { CertificatesModule } from "./certificates/certificates.module";
     ResultsModule,
     WebhooksModule,
     CertificatesModule,
+    BulkModule,
   ],
   providers: [
     // Order matters: AuthGuard resolves request.user first, RolesGuard
