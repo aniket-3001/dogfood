@@ -7,6 +7,7 @@ import { AuthModule } from "./auth/auth.module";
 import { AuthGuard } from "./auth/auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
 import { UsersModule } from "./users/users.module";
+import { EventsModule } from "./events/events.module";
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { UsersModule } from "./users/users.module";
     AuthModule,
     HealthModule,
     UsersModule,
+    EventsModule,
   ],
   providers: [
     // Order matters: AuthGuard resolves request.user first, RolesGuard

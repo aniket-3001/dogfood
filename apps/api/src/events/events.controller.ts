@@ -1,0 +1,55 @@
+import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
+import {
+  CreateEventInput,
+  CreateTrackInput,
+  UpdateEventInput,
+  type CurrentUser as CurrentUserType,
+} from "@hackpulse/shared";
+import { EventsService } from "./events.service";
+import { CurrentUser } from "../auth/current-user.decorator";
+import { Public } from "../common/decorators/public.decorator";
+import { Roles } from "../common/decorators/roles.decorator";
+import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+
+@Controller("events")
+export class EventsController {
+  constructor(private readonly events: EventsService) {}
+
+  @Post()
+  create(
+    @Body(new ZodValidationPipe(CreateEventInput)) body: CreateEventInput,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.events.create(body, user.id);
+  }
+
+  @Get()
+  @Public()
+  list(@CurrentUser() user: CurrentUserType | null) {
+    return this.events.list(user);
+  }
+
+  @Get(":eventId")
+  @Public()
+  findOne(@Param("eventId") eventId: string, @CurrentUser() user: CurrentUserType | null) {
+    return this.events.findOne(eventId, user);
+  }
+
+  @Patch(":eventId")
+  @Roles("organizer")
+  update(
+    @Param("eventId") eventId: string,
+    @Body(new ZodValidationPipe(UpdateEventInput)) body: UpdateEventInput,
+  ) {
+    return this.events.update(eventId, body);
+  }
+
+  @Post(":eventId/tracks")
+  @Roles("organizer")
+  createTrack(
+    @Param("eventId") eventId: string,
+    @Body(new ZodValidationPipe(CreateTrackInput)) body: CreateTrackInput,
+  ) {
+    return this.events.createTrack(eventId, body);
+  }
+}
