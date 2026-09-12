@@ -1,0 +1,76 @@
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { and, eq, inArray } from "drizzle-orm";
+import type { InviteJudgeInput } from "@hackpulse/shared";
+import { DB } from "../db/tokens";
+import type { Database } from "../db/client";
+import { events, eventRoles, judgeTrackScopes, tracks, user } from "../db/schema";
+
+@Injectable()
+export class JudgesService {
+  constructor(@Inject(DB) private readonly db: Database) {}
+
+  // FR-JASSIGN-01 — there is no email provider (NFR-OPS-01: no external
+  // service dependency), so "invite" grants the judge role to an existing
+  // account rather than sending mail. The organizer shares the event with
+  // the judge out of band; the judge must have registered first.
+  async invite(eventId: string, input: InviteJudgeInput) {
+    const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
+    if (!event) {
+      throw new NotFoundException();
+    }
+
+    const [invitee] = await this.db.select().from(user).where(eq(user.email, input.email));
+    if (!invitee) {
+      throw new NotFoundException({
+        error: {
+          code: "NOT_FOUND",
+          message: "No account with that email yet — they need to register before being invited",
+        },
+      });
+    }
+
+    const validTracks = await this.db
+      .select({ id: tracks.id })
+      .from(tracks)
+      .where(and(eq(tracks.eventId, eventId), inArray(tracks.id, input.trackIds)));
+    if (validTracks.length !== input.trackIds.length) {
+      throw new BadRequestException({
+        error: { code: "VALIDATION_ERROR", message: "One or more trackIds don't belong to this event" },
+      });
+    }
+
+    return this.db.transaction(async (tx) => {
+      let [role] = await tx
+        .select()
+        .from(eventRoles)
+        .where(
+          and(
+            eq(eventRoles.eventId, eventId),
+            eq(eventRoles.userId, invitee.id),
+            eq(eventRoles.role, "judge"),
+          ),
+        );
+
+      if (!role) {
+        [role] = await tx
+          .insert(eventRoles)
+          .values({ eventId, userId: invitee.id, role: "judge" })
+          .returning();
+      }
+
+      for (const trackId of input.trackIds) {
+        const [existing] = await tx
+          .select()
+          .from(judgeTrackScopes)
+          .where(
+            and(eq(judgeTrackScopes.eventRoleId, role.id), eq(judgeTrackScopes.trackId, trackId)),
+          );
+        if (!existing) {
+          await tx.insert(judgeTrackScopes).values({ eventRoleId: role.id, trackId });
+        }
+      }
+
+      return { userId: invitee.id, eventRoleId: role.id, trackIds: input.trackIds };
+    });
+  }
+}
