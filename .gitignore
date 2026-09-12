@@ -37,6 +37,9 @@ Thumbs.db
 # Docker volumes mounted locally
 docker/volumes/
 
+# Runtime-generated files (rendered certificate PDFs)
+apps/api/data/
+
 # Generated certs / keys used only for local dev
 *.pem
 *.key

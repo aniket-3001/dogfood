@@ -20,6 +20,7 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
+    "@nestjs/bullmq": "^12.0.0",
     "@nestjs/common": "^10.4.6",
     "@nestjs/config": "^12.0.0",
     "@nestjs/core": "^10.4.6",
@@ -27,9 +28,13 @@
     "@nestjs/swagger": "^7.4.2",
     "@hackpulse/shared": "workspace:*",
     "better-auth": "^1.7.4",
+    "bullmq": "^6.3.4",
     "drizzle-orm": "^0.45.2",
     "fastify": "^4.28.1",
+    "ioredis": "^6.0.0",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.23.0",
+    "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "zod": "^3.23.8"
@@ -41,6 +46,7 @@
     "@types/jest": "^29.5.13",
     "@types/node": "^20.16.11",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@typescript-eslint/eslint-plugin": "^8.8.1",
     "@typescript-eslint/parser": "^8.8.1",
     "dotenv": "^17.4.2",
