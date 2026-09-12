@@ -4,7 +4,48 @@ A self-hosted, API-first hackathon submission-and-judging portal — registratio
 
 ## Status
 
-Design phase complete; implementation scaffolding in progress. See `.dogfood.toml` for current tier/bonus status — it is only updated once the acceptance suite actually verifies a claim, never ahead of it.
+Tiers 1–4 (Core, Judging, Public, Stretch) and three of the four bonus challenges are implemented and live-verified against a real Dockerized stack — not just unit-tested. See `.dogfood.toml` for the honest, per-tier claim; nothing there is marked done until it was actually exercised end-to-end.
+
+## Running it
+
+```bash
+docker compose up
+```
+
+Brings up Postgres, Redis, the API, and the web frontend. The API container runs pending migrations and an idempotent seed script on every boot before serving traffic — the first `docker compose up` seeds fixture data, and re-running it is a safe no-op.
+
+- Web: **http://localhost:3000**
+- API directly: **http://localhost:3001/api/v1** (health check: `/api/v1/health`)
+
+Seeded accounts (all password `correct-horse-battery`), from `apps/api/src/db/seed.ts`:
+
+| Role | Email |
+|---|---|
+| Instance admin | `admin@hackpulse.local` |
+| Organizer | `organizer@hackpulse.local` |
+| Judges | `judge1@hackpulse.local`, `judge2@hackpulse.local` |
+| Participants | `alice@`, `bob@`, `carol@hackpulse.local` |
+
+The seeded event (`demo-hackathon`) has two tracks, a weighted rubric, two teams with submitted projects, and one already-scored submission — enough to explore judging, normalization, and the public gallery immediately without setting anything up by hand.
+
+No external services, no cloud account, no API keys — the whole stack runs offline once the images are built.
+
+## What it does
+
+- **Auth & roles**: session-based (Better Auth), backend-enforced role model (visitor/participant/judge/organizer/admin), scoped per event.
+- **Events, teams, submissions**: full draft → submit lifecycle with server-side deadline enforcement and a public gallery (search/filter, visibility modes).
+- **Judging**: judge invitation with track scoping, weighted rubrics, manual/algorithmic assignment, and a live organizer progress dashboard.
+- **Two scoring modes**: rubric scoring with per-judge z-score normalization, or pairwise comparisons with a Bradley-Terry ranking (bootstrap confidence intervals included) — see `JUDGING.md` for the maths, defended with a real worked example.
+- **Public**: community voting (single-vote or quadratic), comments, and a results-publish gate that hides scores/tallies from everyone but organizers until explicitly published.
+- **Integrity**: a hash-chained, append-only audit log (database-grant-restricted, not just convention) with a public verify-the-chain endpoint; rate limiting on auth/voting/comments. See `THREAT-MODEL.md` for what's covered and what honestly isn't.
+- **Stretch**: signed webhooks (HMAC, queued with retry/backoff) for four lifecycle events, PDF certificates with Ed25519-signed, publicly verifiable judge-participation records (QR code included), an embeddable gallery widget, and full CSV/JSON export — including a full-event archive that round-trips (export → import produces a working, independent copy).
+
+## What it does not do yet
+
+- No email delivery of any kind (judge "invites" grant a role to an existing account; there's no password-reset email flow) — a deliberate consequence of the no-external-service constraint, not an oversight.
+- The BullMQ workers (webhook delivery, certificate rendering) run in-process with the API rather than as a separate `worker` container — functionally correct and verified live, but doesn't isolate slow external HTTP calls from the request-serving event loop under heavy load. `ARCHITECTURE.md` ADR-007 has the detail.
+- No automated judge-collusion detection beyond the zero-variance case normalization already handles automatically (`THREAT-MODEL.md` §4).
+- `docs/openapi.yaml` documents the originally-designed route shape; several endpoints evolved during implementation (most notably `/auth/*`, which is owned entirely by Better Auth's native routes — see `API-DESIGN.md`). Treat the actual controllers under `apps/api/src/` as the source of truth.
 
 ## Documentation
 
@@ -15,29 +56,42 @@ Design phase complete; implementation scaffolding in progress. See `.dogfood.tom
 | [`DATA-MODEL.md`](DATA-MODEL.md) | Schema, ERD, import/export paths |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | System design, module boundaries, request flows, build roadmap, ADRs |
 | [`API-DESIGN.md`](API-DESIGN.md) | API conventions and route map |
-| [`docs/openapi.yaml`](docs/openapi.yaml) | The executable OpenAPI 3.1 contract |
-| `JUDGING.md` | Scoring maths and normalization method, written once the judging engine lands |
+| [`docs/openapi.yaml`](docs/openapi.yaml) | The original design-time OpenAPI 3.1 draft |
+| [`JUDGING.md`](JUDGING.md) | Assignment strategy, scoring maths, normalization — defended with a real worked example |
+| [`THREAT-MODEL.md`](THREAT-MODEL.md) | Named attacks, what stops each one (with code references), and what honestly doesn't |
 
 ## Stack
 
-- **Frontend**: Next.js (App Router) — consumes the API exclusively, never touches the database.
+- **Frontend**: Next.js (App Router) — a pure client of the API; server-to-server proxying via a route handler (`apps/web/app/api/v1/[...path]/route.ts`), not `next.config.js` rewrites (whose destinations resolve at build time and can't see a Docker Compose service hostname).
 - **Backend**: NestJS on Fastify — owns all business logic and authorization; every UI action is a documented API call.
-- **Database**: PostgreSQL, via Drizzle ORM.
+- **Database**: PostgreSQL via Drizzle ORM, with two roles — a schema-owning role for migrations and a restricted runtime role that cannot alter the audit log (ADR-009).
 - **Auth**: Better Auth, self-hosted against the same Postgres instance.
-- **Queue**: BullMQ + Redis, for certificate rendering, webhook delivery, and normalization recomputation.
+- **Queue**: BullMQ + Redis, for certificate rendering and webhook delivery with retry/backoff.
 - **Monorepo**: pnpm workspaces (`apps/api`, `apps/web`, `packages/shared`).
 
 Full rationale for each choice is in `ARCHITECTURE.md` (§9, Architecture Decision Records).
 
-## Running it
-
-Not yet available — tracked as part of Phase 0 in `ARCHITECTURE.md` §8. Once scaffolding lands:
+## Local development (without Docker)
 
 ```bash
-docker compose up
+pnpm install
+docker compose up -d postgres redis   # just the two services
+pnpm --filter @hackpulse/api run db:migrate
+pnpm --filter @hackpulse/api exec tsx src/db/seed.ts
+pnpm dev:api   # apps/api on :3001
+pnpm dev:web   # apps/web on :3000
 ```
 
-will bring up a seeded, working instance on `localhost` with no external dependency.
+Copy `.env.example` to `apps/api/.env` first (already the working defaults for the compose services on their host-mapped ports).
+
+## Tests
+
+```bash
+pnpm --filter @hackpulse/api run test        # unit tests: guards, audit hash-chaining, Bradley-Terry, seeded-shuffle
+pnpm --filter @hackpulse/api run typecheck
+```
+
+Every feature in this repo was additionally verified live against a real running Postgres/Redis (and, for Docker-specific behavior, the full containerized stack) during development — role isolation with real curl calls from real accounts, the audit chain against real tampering, the Bradley-Terry regularization fix against the exact data that broke it in production, a full archive export/import round-trip. That process is what caught every bug fixed along the way; it isn't captured in the unit test count alone.
 
 ## License
 

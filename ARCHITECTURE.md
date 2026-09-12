@@ -50,36 +50,42 @@ A unified Next.js app (UI + API routes in one process) was considered and reject
 
 NestJS feature modules, each owning its own controllers/services/DTOs, matching the requirement groups in `REQUIREMENTS.md` §3:
 
+This is the as-built map — a few things changed shape from the original plan during implementation (noted inline); the requirement coverage didn't change, only the file layout:
+
 ```
 apps/api/src/
-├── auth/            # FR-AUTH — sessions, password hashing, CSRF
-├── users/           # user profiles, admin user management
+├── auth/            # FR-AUTH — Better Auth mounted on raw Fastify (main.ts), AuthGuard, AuthService
+├── users/           # GET /users/me — CurrentUser shape (session + event_roles)
 ├── events/          # FR-EVT — event lifecycle, tracks, prizes, custom questions
 ├── teams/           # FR-TEAM — team formation, invites
 ├── submissions/     # FR-SUB — draft/submit lifecycle, revisions
-├── gallery/         # FR-GAL — public read model over submissions
+├── gallery/         # FR-GAL, FR-WIDGET-01 — public read model + embeddable widget
 ├── judging/
-│   ├── assignments/ # FR-JASSIGN
-│   ├── rubrics/     # FR-SCORE-01
-│   ├── scoring/     # FR-SCORE-02..05
-│   ├── normalization/ # FR-NORM — z-score engine
-│   └── pairwise/    # FR-PAIR — Bradley-Terry engine
-├── voting/          # FR-VOTE
+│   ├── judges.*             # FR-JASSIGN-01 — invite + track-scope
+│   ├── rubrics.*            # FR-SCORE-01
+│   ├── assignments.*        # FR-JASSIGN-02..03, FR-DASH-01
+│   ├── scoring.*            # FR-SCORE-02..05
+│   ├── normalization.service.ts  # FR-NORM — z-score engine
+│   ├── results.controller.ts     # organizer-only rubric results + normalization-proof
+│   ├── guards/assignment-ownership.guard.ts  # the score-isolation guard (see §6)
+│   └── pairwise/            # FR-PAIR — Bradley-Terry engine + next-pair selection
+├── voting/          # FR-VOTE — single/quadratic, seeded ballot shuffle
 ├── comments/        # FR-COMMENT
-├── results/         # FR-RESULT — publish gating, dashboards (FR-DASH)
-├── export/          # FR-EXP, FR-BULK
-├── certificates/    # FR-CERT
-├── audit/           # FR-ABUSE-05 — the only writer of audit_log_entries
-├── webhooks/         # FR-API-03
+├── results/         # FR-RESULT-01/02/03 — the public publish gate (distinct from judging/results.controller.ts, which stays organizer-only pre-publish)
+├── bulk/            # FR-EXP-01, FR-BULK-01/02 — CSV export + full-archive export/import
+├── certificates/    # FR-CERT — PDF rendering (BullMQ), Ed25519 signing key, public verify
+├── audit/           # FR-ABUSE-05 — the only writer of audit_log_entries; hash-chain + verify
+├── webhooks/        # FR-API-03 — HMAC-signed delivery via BullMQ, retry/backoff
+├── queue/           # BullMQ + Redis connection, registered once at the app root
 ├── common/
-│   ├── guards/       # RolesGuard, EventScopeGuard, TrackScopeGuard
-│   ├── decorators/   # @Roles(), @CurrentUser()
-│   ├── interceptors/ # audit-logging interceptor, response envelope
-│   └── filters/      # exception → HTTP error envelope
-└── main.ts / worker.ts  # two bootstrap entrypoints, one app graph
+│   ├── guards/roles.guard.ts       # the one generic role/event-scope guard
+│   ├── decorators/                 # @Roles(), @Public(), @CurrentUser()
+│   ├── pipes/zod-validation.pipe.ts # request validation against @hackpulse/shared schemas
+│   └── rate-limiter.service.ts     # in-memory sliding window (auth/vote/comment)
+└── main.ts          # single bootstrap entrypoint — see ADR-007 for why there is no separate worker.ts yet
 ```
 
-**Authorization is centralized in `common/guards`, not scattered per-module.** Every controller method declares its required role(s) and scope via decorators; the guard resolves event/track scope from the route params and the caller's `event_roles` / `judge_track_scopes` rows before the handler ever runs. This is what makes FR-ROLE-01..05 a backend property instead of a per-endpoint habit.
+**Authorization is enforced by two guard classes, not scattered per-module.** `RolesGuard` (`common/guards`) is the general case: every controller method declares its required role(s) via `@Roles()`, and the guard resolves the caller's role for the event in the route (`:eventId`) against `event_roles` before the handler ever runs. `AssignmentOwnershipGuard` (`judging/guards`) is the one place the general case doesn't fit — a score/assignment route is keyed by `:assignmentId`, not `:eventId`, so it resolves the assignment first and then checks judge-ownership or organizer/admin override. Both guards are unit-tested in isolation from HTTP (12 test cases between them), which is what makes FR-ROLE-01..05 a backend property instead of a per-endpoint habit.
 
 ## 5. Request Flows
 
@@ -175,14 +181,14 @@ Event CRUD + lifecycle, tracks/prizes/custom questions, team formation + invites
 **Phase 2 — Judging (T2)**
 Judge invitation + assignment (manual + algorithmic), rubric authoring, scoring flow, the z-score normalization engine, organizer live-progress dashboard, CSV export at every stage. Exit criterion: the role-isolation matrix passes for every actor/resource pair, verified by an integration test suite that calls the API directly (not through the UI).
 
-**Phase 3 — Public (T3)**
-Community voting (single + quadratic), randomized ballot ordering, comments + moderation, results-visibility gating, rate limiting, duplicate-submission detection, the hash-chained audit log.
+**Phase 3 — Public (T3)** — done, with one named gap
+Community voting (single + quadratic), randomized ballot ordering, comments + moderation, results-visibility gating, rate limiting, the hash-chained audit log — all built and live-verified. `submissions.contentHash` exists in the schema for FR-ABUSE-02 duplicate-submission detection, but the detection logic itself (computing the hash on submit, flagging matches for organizer review) is not yet wired up — the column is a placeholder for work not done, not evidence the feature exists. Named honestly rather than left to look finished.
 
-**Phase 4 — Stretch (T4) + Bonus**
-Full webhook system, certificate + signed judge-record generation with public verification, embeddable gallery widget, bulk import/export (round-trip tested), pairwise Bradley-Terry mode with bootstrap confidence intervals, the documented normalization proof, the written threat model.
+**Phase 4 — Stretch (T4) + Bonus** — done
+Full webhook system (HMAC-signed, queued, retried), certificate + signed judge-record generation with public verification, embeddable gallery widget, bulk import/export (round-trip verified live: export the seeded event, import it back, identical track/team/submission/score counts under a new event id), pairwise Bradley-Terry mode with bootstrap confidence intervals (regularization fix included — ADR-013), the documented normalization proof (real worked example in `JUDGING.md`), the written threat model (`THREAT-MODEL.md`).
 
-**Phase 5 — Hardening & Documentation**
-Load testing concurrent scoring (NFR-PERF-02), accessibility pass, `JUDGING.md` finalized against real fixture output, `acceptance-report.txt` generated, demo video.
+**Phase 5 — Hardening & Documentation** — partially done
+`JUDGING.md` and `THREAT-MODEL.md` are finished against real fixture output and real live-test findings, not written speculatively. Not done: load testing concurrent scoring (NFR-PERF-02) beyond the transactional guarantees already in place, an accessibility pass on `apps/web` (which is still a minimal scaffold — no real UI screens have been built yet, only the API and its proxy), `acceptance-report.txt` (there is no published acceptance suite to run — fabricating one would violate the exact "overclaiming" principle this project claims to take seriously), and the demo video.
 
 Each phase is additive — nothing in a later phase requires reopening an earlier phase's schema or API contract, because the data model and API surface were designed against the full requirement set up front rather than grown tier-by-tier.
 
@@ -214,8 +220,9 @@ Decision: SSE for `FR-DASH-01` progress updates.
 Why: the requirement is one-directional (server → organizer), HTTP-native, and simpler to operate through a reverse proxy than persistent WebSocket connections. Revisit only if a genuinely bidirectional realtime feature is added later.
 
 **ADR-007 — BullMQ + Redis for background work**
-Decision: normalization recomputation, certificate rendering, and webhook delivery are all queued jobs, not inline request work.
+Decision: certificate rendering and webhook delivery are queued jobs (BullMQ `@Processor`), not inline request work; normalization recomputation stays synchronous (it's fast, and the caller — a judge who just submitted a score — benefits from seeing the result immediately).
 Why: keeps API response times independent of PDF rendering or webhook target latency, and gives webhook delivery retry-with-backoff for free.
+As-built amendment: the `@Processor` workers currently run in the same process as the HTTP API (`AppModule` imports `WebhooksModule`/`CertificatesModule` directly; there is no separate `worker.ts`/`worker` container). This is functionally correct — verified live, including retry behavior — but does not isolate slow external work (a webhook target that hangs, a PDF render) from the request-serving event loop the way a genuinely separate process would. Splitting it out is a contained follow-up (a `worker.ts` bootstrapping only the queue-consuming modules via `NestFactory.createApplicationContext`, plus a `worker` service in `docker-compose.yml`), deliberately deferred in favor of finishing the remaining tier/bonus scope; noted here rather than left silently as an implied architecture that was never actually built.
 
 **ADR-008 — Bradley-Terry solver is hand-written, not a dependency**
 Decision: implement the MM (minorization-maximization) algorithm directly in `judging/pairwise`.
@@ -228,3 +235,15 @@ Why: FR-ABUSE-05 requires the log be meaningfully tamper-evident, not just "a ta
 **ADR-010 — pnpm workspace monorepo (`apps/api`, `apps/web`, `packages/shared`)**
 Decision: one repository, one dependency graph, a shared package for Zod schemas used by both API validation and frontend forms.
 Why: the API contract (types + validation rules) has exactly one source of truth, referenced by both sides, instead of hand-kept-in-sync duplicates.
+
+**ADR-011 — web proxies to the API via a route handler, not `next.config.js` rewrites**
+Decision: `apps/web/app/api/v1/[...path]/route.ts` reads `HACKPULSE_API_URL` and forwards every request at request time.
+Why: found live, not anticipated — `next.config.js`'s `rewrites()` destinations are resolved once at build time. In a Docker Compose deployment, the API's address (the `api` service's DNS name) is only known once the container is actually running, so a build-time-resolved rewrite silently falls back to whatever it evaluated to during `docker build` (`localhost:3001`, unreachable from inside the `web` container) — every proxied request failed with `ECONNREFUSED` until this was replaced with a route handler, which reads `process.env` fresh on every request. This is exactly the kind of bug that unit tests never see and only a full container-network integration run surfaces.
+
+**ADR-012 — Better Auth `trustedOrigins` includes the web app's origin explicitly**
+Decision: `auth.config.ts` sets `trustedOrigins: [WEB_ORIGIN, BETTER_AUTH_URL]`.
+Why: also found live — Better Auth validates the browser's `Origin` header against this list on every state-changing request (this is what makes CSRF-from-a-third-party-page actually fail closed, not just in theory). The browser's real origin is wherever the page is served from (`web`, port 3000), even though the request is proxied server-to-server to the API (port 3001) before Better Auth ever sees it. Trusting only `BETTER_AUTH_URL` (the API's own origin) rejected every real login attempt through the proxy with `MISSING_OR_NULL_ORIGIN`/untrusted-origin errors until both were listed.
+
+**ADR-013 — Bradley-Terry strengths are regularized against a phantom opponent**
+Decision: every item in `bradley-terry.ts` gets one fictional win and one fictional loss against an opponent pinned at strength 1 (`REGULARIZATION = 1`).
+Why: found live, via the exact failure this fixes — unregularized Bradley-Terry's maximum-likelihood strength is unbounded for any item with a perfect win/loss record, which is the common case with the first few comparisons on a new track, not an edge case. In testing, three comparisons (a clean transitive A>B>C) drove one item's fitted strength to `~10^18`, overflowing `pairwise_rankings.bt_strength` (`numeric(10,6)`) and throwing a `500` on the live stack. The phantom-opponent prior is a standard, minimal fix — it only meaningfully pulls an estimate toward "average" when real data is thin, which is exactly the regime where the unregularized estimate is least trustworthy. See `JUDGING.md` §4 for the full statistical writeup and `bradley-terry.spec.ts`'s regression test for the reproduction.

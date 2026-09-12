@@ -234,11 +234,25 @@ No `updated_at`, no delete path exists anywhere in the API for this table — en
 `webhooks`: id, event_id FK, target_url, secret, subscribed_events text[], is_active, created_at
 `webhook_deliveries`: id, webhook_id FK, event_type, payload jsonb, status enum(`pending`,`succeeded`,`failed`), attempt_count, last_attempt_at, response_code
 
+### `signing_keys` (FR-CERT-02)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| public_key_id | text unique | referenced by `judge_participation_records.public_key_id` |
+| public_key_der | text | base64 SPKI |
+| private_key_der | text | base64 PKCS8 — never leaves the api/worker containers |
+| created_at | timestamptz | |
+
+One Ed25519 keypair per instance, generated lazily on first certificate issuance and persisted here (there is no external KMS in a no-cloud-dependency system, so the database *is* the key store — ADR in `ARCHITECTURE.md` §9). Generation is serialized with a Postgres advisory lock so two concurrent first-uses can't each generate and insert a competing key.
+
 ## 3. Import / Export Paths (FR-BULK, NFR-PORT-01)
 
-- **CSV export**, per entity listed in FR-EXP-01, column-for-column mirroring the table specs above (joined/denormalized where useful, e.g. scores export includes submission name and judge email).
-- **CSV import** for registrations/teams/submissions: documented column schema, validated row-by-row, partial success with a per-row error report (FR-BULK-01) — never all-or-nothing.
-- **Full-event archive export** (FR-BULK-02): a single JSON document (or zip of JSON + assets) containing every entity scoped to one `event_id` with relationships intact by id, sufficient to reconstruct the event via the same import path on another HackPulse instance. This is the literal migration-path-out requirement — it is tested by round-tripping export → import → diff.
+- **CSV export** (implemented, `apps/api/src/bulk/export.service.ts`): one endpoint per resource in FR-EXP-01 (registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log), joined for human readability (a judge's email, not a bare user id) rather than a raw table dump.
+- **Full-event archive export/import** (implemented, `apps/api/src/bulk/archive.service.ts`) — a single JSON document containing the event's structure and substantive product data: tracks, prizes, custom questions, rubrics and criteria, teams and members, submissions and custom answers, judge assignments, scores and criterion scores, votes, and comments. Deliberately **out of scope for the archive**, with reasons:
+  - `normalized_results` / `pairwise_rankings` — derived, cached computation, not source data; regenerable by recomputing from the raw scores/comparisons the archive *does* carry.
+  - `audit_log_entries` — append-only and instance-specific by construction (ADR-009); importing one into a freshly-created event would fabricate a history that never happened on that instance.
+  - Account credentials — Better Auth's concern. User references travel as **email addresses**, resolved against whatever accounts already exist on the importing instance; a referenced person who hasn't registered there yet can't be conjured a working account, so their reference falls back to the importer and is reported as a warning rather than silently dropped or failing the whole import.
+  - Import always creates a **new** event (never overwrites), with a slug suffix appended on collision — this is what makes "round-trip export → import" produce a second, independent, fully working copy rather than requiring destructive replacement of the original. Verified live: exporting the seeded demo event and re-importing it reproduced the exact same track/team/submission/score counts under a new event id.
 
 ## 4. Indexing Notes
 
