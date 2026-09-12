@@ -82,4 +82,34 @@ export class GalleryService {
         hasMore && last ? encodeCursor({ updatedAt: last.updatedAt.toISOString(), id: last.id }) : null,
     };
   }
+
+  // FR-WIDGET-01 — an embed has no viewer identity to check, so it only
+  // ever renders for a fully public ("open") gallery, never
+  // "participants_only" (there's no participant to authenticate as an
+  // anonymous iframe embed) or "hidden".
+  async listForWidget(eventId: string, opts: { track?: string; limit: number }) {
+    const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
+    if (!event) {
+      throw new NotFoundException();
+    }
+    if (event.galleryVisibility !== "open") {
+      throw new ForbiddenException();
+    }
+
+    const limit = Math.min(Math.max(opts.limit, 1), 24);
+    const conditions = [eq(teams.eventId, eventId), eq(submissions.status, "submitted")];
+    if (opts.track) {
+      conditions.push(eq(submissions.trackId, opts.track));
+    }
+
+    const rows = await this.db
+      .select({ submission: submissions })
+      .from(submissions)
+      .innerJoin(teams, eq(teams.id, submissions.teamId))
+      .where(and(...conditions))
+      .orderBy(desc(submissions.updatedAt))
+      .limit(limit);
+
+    return { items: rows.map((r) => r.submission), eventName: event.name };
+  }
 }
