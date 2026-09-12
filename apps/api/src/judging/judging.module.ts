@@ -27,5 +27,6 @@ import { AssignmentOwnershipGuard } from "./guards/assignment-ownership.guard";
     NormalizationService,
     AssignmentOwnershipGuard,
   ],
+  exports: [NormalizationService],
 })
 export class JudgingModule {}
