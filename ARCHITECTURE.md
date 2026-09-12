@@ -207,6 +207,7 @@ Why: SQL-first schema definitions read as directly as the table specs in `DATA-M
 **ADR-005 — Better Auth for session management, not a hand-rolled auth module**
 Decision: Better Auth, self-hosted against the same Postgres instance, with its own schema.
 Why: session lifecycle, password hashing, and CSRF are a well-solved, security-sensitive surface; using a widely-adopted, actively maintained, self-hosted library reduces the chance of a subtle auth bug more than reimplementing it would demonstrate. It remains fully compliant with "no auth-as-a-service" because it never leaves the instance.
+Implementation note: `/api/v1/auth/*` is mounted directly on the underlying Fastify instance (`main.ts`), not as Nest controllers, because Fastify always drains the request body stream before a route handler runs — Better Auth's Node adapter (`toNodeHandler`, which reads the raw stream itself) never sees any bytes if mounted normally. The route instead builds a standard Web `Request` from an already-buffered body and calls `auth.handler()` directly, the same fetch-based entrypoint Better Auth exposes for edge/non-Node runtimes. `GET /users/me` is the one real Nest controller in this area — it returns our own `CurrentUser` shape (session user + this account's `event_roles`), which is what `RolesGuard` actually authorizes against.
 
 **ADR-006 — Server-Sent Events for the live dashboard, not WebSockets**
 Decision: SSE for `FR-DASH-01` progress updates.

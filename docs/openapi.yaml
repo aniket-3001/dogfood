@@ -20,7 +20,7 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: hackpulse_session
+      name: hackpulse.session_token
     apiKey:
       type: http
       scheme: bearer
@@ -256,9 +256,9 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
 paths:
-  /auth/register:
+  /auth/sign-up/email:
     post:
-      summary: Register a new account
+      summary: Register a new account (Better Auth native route — see API-DESIGN.md)
       security: []
       requestBody:
         required: true
@@ -272,12 +272,12 @@ paths:
                 password: { type: string, minLength: 10 }
                 name: { type: string }
       responses:
-        "201": { description: Account created, session cookie set }
-        "409": { $ref: "#/components/responses/ValidationError" }
+        "200": { description: Account created, session cookie set }
+        "400": { $ref: "#/components/responses/ValidationError" }
 
-  /auth/login:
+  /auth/sign-in/email:
     post:
-      summary: Log in
+      summary: Log in (Better Auth native route)
       security: []
       x-rate-limit: "5 / 15min per account+IP"
       requestBody:
@@ -294,9 +294,26 @@ paths:
         "200": { description: Session cookie set }
         "401": { description: Invalid credentials }
 
-  /auth/me:
+  /auth/sign-out:
+    post:
+      summary: Revoke the current session (Better Auth native route)
+      responses:
+        "200": { description: Session revoked }
+
+  /auth/get-session:
     get:
-      summary: Current user and role summary
+      summary: Read the current session, if any (Better Auth native route)
+      security: []
+      responses:
+        "200":
+          description: The session+user, or null if not authenticated — never a 401
+          content:
+            application/json:
+              schema: { nullable: true, type: object }
+
+  /users/me:
+    get:
+      summary: Current user plus this account's event-scoped roles
       responses:
         "200":
           description: OK
@@ -314,6 +331,7 @@ paths:
                           properties:
                             eventId: { type: string, format: uuid }
                             role: { type: string, enum: [organizer, judge] }
+        "401": { description: No valid session }
 
   /events:
     post:

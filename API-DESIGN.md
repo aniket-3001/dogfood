@@ -5,7 +5,7 @@ The executable contract lives in `docs/openapi.yaml` (OpenAPI 3.1) — this docu
 ## 1. Conventions
 
 - **Base path**: `/api/v1`. Breaking changes get `/api/v2`; the old version stays live until nothing depends on it.
-- **Auth**: session cookie (`hackpulse_session`, httpOnly/secure/sameSite=lax), issued by `POST /auth/login`. There is no bearer-token API auth in v1 — third-party integrations authenticate as a real user (e.g., a service account with the `organizer` role) via the same session flow, or via a scoped **API key** (`Authorization: Bearer tk_live_...`) issued per-event for webhook/export automation. API keys carry the same role/scope as the user who issued them and are revocable.
+- **Auth**: session cookie (`hackpulse.session_token`, httpOnly/secure/sameSite=lax), issued by `POST /auth/sign-in/email`. There is no bearer-token API auth in v1 — third-party integrations authenticate as a real user (e.g., a service account with the `organizer` role) via the same session flow, or via a scoped **API key** (`Authorization: Bearer tk_live_...`) issued per-event for webhook/export automation. API keys carry the same role/scope as the user who issued them and are revocable.
 - **CSRF**: required on all cookie-authenticated mutating requests via `X-CSRF-Token`, issued at login and validated against the session. Not required for API-key authenticated requests (no ambient browser credential to forge).
 - **Error envelope** (all non-2xx):
   ```json
@@ -22,15 +22,18 @@ The executable contract lives in `docs/openapi.yaml` (OpenAPI 3.1) — this docu
 Legend for **Role**: `-` = any (including visitor), `P` = participant (team member), `J` = judge, `O` = organizer, `A` = admin. Roles are additive left-to-right (`O,A` means organizer or admin).
 
 ### Auth (`/auth`) — FR-AUTH
+
+`/auth/*` is owned entirely by Better Auth (ADR-005) — mounted directly on the underlying Fastify instance rather than as Nest controllers, since its route surface is generated from its own config rather than hand-declared DTOs (see `main.ts`). These are Better Auth's native paths, not a custom shape:
+
 | Method & Path | Role | Notes |
 |---|---|---|
-| POST `/auth/register` | - | rate-limited |
-| POST `/auth/login` | - | rate-limited per account+IP |
-| POST `/auth/logout` | any authenticated | revokes current session |
-| POST `/auth/logout-all` | any authenticated | revokes all sessions |
-| POST `/auth/password-reset/request` | - | issues single-use token |
-| POST `/auth/password-reset/confirm` | - | |
-| GET `/auth/me` | any authenticated | current user + role summary per event |
+| POST `/auth/sign-up/email` | - | rate-limited; issues the session cookie on success |
+| POST `/auth/sign-in/email` | - | rate-limited per account+IP (FR-AUTH-05) |
+| POST `/auth/sign-out` | any authenticated | revokes current session |
+| GET `/auth/get-session` | - | returns `null` (200) if no valid session — not a 401 |
+| POST `/auth/forget-password` / `/auth/reset-password` | - | password reset flow (FR-AUTH-06) |
+
+`GET /users/me` (a real Nest controller, not Better Auth's) is the one that returns our own `CurrentUser` shape — session user plus this account's event-scoped roles resolved from `event_roles` (FR-ROLE). Every other route in the API is authenticated through the session cookie Better Auth issues here; `AuthGuard` (global) calls `auth.api.getSession()` on every request and populates `request.user` before `RolesGuard` runs.
 
 ### Events (`/events`) — FR-EVT
 | Method & Path | Role | Notes |
