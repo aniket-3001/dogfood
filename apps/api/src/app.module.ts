@@ -12,6 +12,10 @@ import { TeamsModule } from "./teams/teams.module";
 import { SubmissionsModule } from "./submissions/submissions.module";
 import { GalleryModule } from "./gallery/gallery.module";
 import { JudgingModule } from "./judging/judging.module";
+import { AuditModule } from "./audit/audit.module";
+import { VotingModule } from "./voting/voting.module";
+import { CommentsModule } from "./comments/comments.module";
+import { ResultsModule } from "./results/results.module";
 
 @Module({
   imports: [
@@ -25,6 +29,10 @@ import { JudgingModule } from "./judging/judging.module";
     SubmissionsModule,
     GalleryModule,
     JudgingModule,
+    AuditModule,
+    VotingModule,
+    CommentsModule,
+    ResultsModule,
   ],
   providers: [
     // Order matters: AuthGuard resolves request.user first, RolesGuard
