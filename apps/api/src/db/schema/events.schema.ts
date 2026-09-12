@@ -1,0 +1,96 @@
+import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { user } from "./auth.schema";
+import {
+  customQuestionTypeEnum,
+  eventRoleEnum,
+  eventStatusEnum,
+  galleryVisibilityEnum,
+  scoringModeEnum,
+  votingAccessEnum,
+  votingModeEnum,
+} from "./enums";
+
+// FR-EVT
+export const events = pgTable("events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  ownerUserId: text("owner_user_id")
+    .notNull()
+    .references(() => user.id),
+  timezone: text("timezone").notNull(),
+  registrationOpenAt: timestamp("registration_open_at", { withTimezone: true }).notNull(),
+  registrationCloseAt: timestamp("registration_close_at", { withTimezone: true }).notNull(),
+  submissionOpenAt: timestamp("submission_open_at", { withTimezone: true }).notNull(),
+  submissionCloseAt: timestamp("submission_close_at", { withTimezone: true }).notNull(),
+  judgingOpenAt: timestamp("judging_open_at", { withTimezone: true }).notNull(),
+  judgingCloseAt: timestamp("judging_close_at", { withTimezone: true }).notNull(),
+  resultsPublishAt: timestamp("results_publish_at", { withTimezone: true }),
+  status: eventStatusEnum("status").notNull().default("draft"),
+  galleryVisibility: galleryVisibilityEnum("gallery_visibility").notNull().default("hidden"),
+  votingMode: votingModeEnum("voting_mode").notNull().default("disabled"),
+  votingAccess: votingAccessEnum("voting_access").notNull().default("authenticated"),
+  scoringMode: scoringModeEnum("scoring_mode").notNull().default("rubric"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// FR-ROLE, FR-JASSIGN-01 — organizer/judge grants. Participant status is
+// implied by team membership, not stored here.
+export const eventRoles = pgTable("event_roles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id),
+  role: eventRoleEnum("role").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const tracks = pgTable("tracks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+// FR-JASSIGN-01, FR-ROLE-03 — a judge with no row here is scoped to no
+// tracks. Absence is a deny, never an implicit allow.
+export const judgeTrackScopes = pgTable("judge_track_scopes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventRoleId: uuid("event_role_id")
+    .notNull()
+    .references(() => eventRoles.id, { onDelete: "cascade" }),
+  trackId: uuid("track_id")
+    .notNull()
+    .references(() => tracks.id, { onDelete: "cascade" }),
+});
+
+export const prizes = pgTable("prizes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  trackId: uuid("track_id").references(() => tracks.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+});
+
+export const customQuestions = pgTable("custom_questions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  trackId: uuid("track_id").references(() => tracks.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  type: customQuestionTypeEnum("type").notNull(),
+  options: jsonb("options").$type<string[] | null>(),
+  required: boolean("required").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
