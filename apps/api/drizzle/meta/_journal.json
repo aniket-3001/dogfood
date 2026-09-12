@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1789216976940,
+      "tag": "0000_lonely_roulette",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1789217004558,
+      "tag": "0001_restrict_audit_log_grants",
+      "breakpoints": true
+    }
+  ]
+}
