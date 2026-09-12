@@ -1,7 +1,26 @@
 import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { ConfigModule } from "@nestjs/config";
 import { HealthModule } from "./health/health.module";
+import { DatabaseModule } from "./db/database.module";
+import { AuthModule } from "./auth/auth.module";
+import { AuthGuard } from "./auth/auth.guard";
+import { RolesGuard } from "./common/guards/roles.guard";
+import { UsersModule } from "./users/users.module";
 
 @Module({
-  imports: [HealthModule],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    DatabaseModule,
+    AuthModule,
+    HealthModule,
+    UsersModule,
+  ],
+  providers: [
+    // Order matters: AuthGuard resolves request.user first, RolesGuard
+    // then authorizes against it (ARCHITECTURE.md §6).
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
 })
 export class AppModule {}
