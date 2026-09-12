@@ -1,0 +1,20 @@
+[project]
+name = "Talon"
+pitch = "A self-hosted, API-first hackathon submission-and-judging portal with backend-enforced role isolation and a defensible normalization method."
+
+[tiers]
+# Updated as each tier is actually verified by the acceptance suite.
+# Do not mark a tier claimed here until acceptance-report.txt backs it.
+t1_core = "in_progress"
+t2_judging = "not_started"
+t3_public = "not_started"
+t4_stretch = "not_started"
+
+[bonus]
+normalization_proof = "not_started"
+pairwise_mode = "not_started"
+threat_model = "not_started"
+api_first = "in_progress"      # OpenAPI contract drafted in docs/openapi.yaml
+
+[license]
+spdx = "MIT"
