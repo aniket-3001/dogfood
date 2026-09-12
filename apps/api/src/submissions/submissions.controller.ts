@@ -7,6 +7,7 @@ import {
 import { SubmissionsService } from "./submissions.service";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
+import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 
 @Controller()
@@ -20,6 +21,13 @@ export class SubmissionsController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.submissions.create(eventId, body, user.id);
+  }
+
+  // FR-ABUSE-02/03 — organizer-facing duplicate-content report.
+  @Get("events/:eventId/submissions/duplicates")
+  @Roles("organizer")
+  duplicates(@Param("eventId") eventId: string) {
+    return this.submissions.findDuplicates(eventId);
   }
 
   @Get("submissions/:submissionId")
