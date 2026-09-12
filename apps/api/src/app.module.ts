@@ -11,6 +11,7 @@ import { EventsModule } from "./events/events.module";
 import { TeamsModule } from "./teams/teams.module";
 import { SubmissionsModule } from "./submissions/submissions.module";
 import { GalleryModule } from "./gallery/gallery.module";
+import { JudgingModule } from "./judging/judging.module";
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { GalleryModule } from "./gallery/gallery.module";
     TeamsModule,
     SubmissionsModule,
     GalleryModule,
+    JudgingModule,
   ],
   providers: [
     // Order matters: AuthGuard resolves request.user first, RolesGuard
