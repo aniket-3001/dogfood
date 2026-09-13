@@ -41,7 +41,21 @@ export default function EventPage() {
           <h1 className="text-2xl font-bold text-gray-900">{event.name}</h1>
           <p className="mt-1 max-w-2xl text-sm text-gray-500">{event.description}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {event.votingMode !== "disabled" && (
+            <Link
+              href={`/events/${eventId}/vote`}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50"
+            >
+              Vote
+            </Link>
+          )}
+          <Link
+            href={`/events/${eventId}/results`}
+            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50"
+          >
+            Results
+          </Link>
           {user && !isOrganizer && !isJudge && (
             <>
               <Link
@@ -84,7 +98,9 @@ export default function EventPage() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {submissions.map((s) => (
             <div key={s.id} className="rounded-lg border border-gray-200 bg-white p-4">
-              <h3 className="font-semibold text-gray-900">{s.name}</h3>
+              <Link href={`/submissions/${s.id}`}>
+                <h3 className="font-semibold text-gray-900 hover:text-accent">{s.name}</h3>
+              </Link>
               <p className="mt-1 text-sm text-gray-500">{s.tagline}</p>
               <div className="mt-2 flex flex-wrap gap-1">
                 {s.techTags.map((t) => (
@@ -93,16 +109,21 @@ export default function EventPage() {
                   </span>
                 ))}
               </div>
-              {s.liveUrl && (
-                <a
-                  href={s.liveUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 inline-block text-sm text-accent hover:underline"
-                >
-                  View project →
-                </a>
-              )}
+              <div className="mt-3 flex gap-3">
+                <Link href={`/submissions/${s.id}`} className="text-sm text-accent hover:underline">
+                  Details & comments →
+                </Link>
+                {s.liveUrl && (
+                  <a
+                    href={s.liveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm text-gray-500 hover:underline"
+                  >
+                    Live demo
+                  </a>
+                )}
+              </div>
             </div>
           ))}
         </div>

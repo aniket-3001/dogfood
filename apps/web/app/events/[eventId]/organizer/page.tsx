@@ -10,6 +10,11 @@ interface Progress {
   bySubmission: { submissionId: string; assigned: number; completed: number }[];
 }
 
+interface CriterionDraft {
+  name: string;
+  weight: number;
+}
+
 export default function OrganizerPage() {
   const { eventId } = useParams<{ eventId: string }>();
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -19,6 +24,13 @@ export default function OrganizerPage() {
   const [judgeTrackId, setJudgeTrackId] = useState("");
   const [assignTrackId, setAssignTrackId] = useState("");
   const [minJudges, setMinJudges] = useState(2);
+  const [rubricName, setRubricName] = useState("Main Rubric");
+  const [rubricTrackId, setRubricTrackId] = useState("");
+  const [criteria, setCriteria] = useState<CriterionDraft[]>([
+    { name: "Technical Execution", weight: 0.5 },
+    { name: "Innovation", weight: 0.3 },
+    { name: "Presentation", weight: 0.2 },
+  ]);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -162,6 +174,100 @@ export default function OrganizerPage() {
       </section>
 
       <section>
+        <h2 className="text-lg font-semibold text-gray-900">Create a rubric</h2>
+        <p className="mt-1 text-xs text-gray-500">
+          Criterion weights must sum to 1.0. Leave track blank for an event-wide rubric.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              () =>
+                api.post(`/events/${eventId}/judging/rubrics`, {
+                  name: rubricName,
+                  trackId: rubricTrackId || null,
+                  criteria: criteria.map((c, i) => ({ name: c.name, description: "", weight: c.weight })),
+                }),
+              `Rubric "${rubricName}" created.`,
+            );
+          }}
+          className="mt-3 max-w-lg space-y-3"
+        >
+          <input
+            required
+            placeholder="Rubric name"
+            value={rubricName}
+            onChange={(e) => setRubricName(e.target.value)}
+            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          />
+          <select
+            value={rubricTrackId}
+            onChange={(e) => setRubricTrackId(e.target.value)}
+            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          >
+            <option value="">All tracks (event-wide)</option>
+            {tracks.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+
+          {criteria.map((c, i) => (
+            <div key={i} className="flex gap-2">
+              <input
+                required
+                placeholder="Criterion name"
+                value={c.name}
+                onChange={(e) => {
+                  const next = [...criteria];
+                  next[i] = { ...next[i], name: e.target.value };
+                  setCriteria(next);
+                }}
+                className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              />
+              <input
+                required
+                type="number"
+                step="0.05"
+                min="0"
+                max="1"
+                value={c.weight}
+                onChange={(e) => {
+                  const next = [...criteria];
+                  next[i] = { ...next[i], weight: Number(e.target.value) };
+                  setCriteria(next);
+                }}
+                className="w-24 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setCriteria(criteria.filter((_, j) => j !== i))}
+                className="rounded-md border border-gray-300 px-2 text-sm text-gray-500 hover:bg-gray-50"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          <div className="flex items-center justify-between text-xs text-gray-500">
+            <button
+              type="button"
+              onClick={() => setCriteria([...criteria, { name: "", weight: 0 }])}
+              className="text-accent hover:underline"
+            >
+              + Add criterion
+            </button>
+            <span>
+              Total weight: {criteria.reduce((s, c) => s + c.weight, 0).toFixed(2)} (must be 1.00)
+            </span>
+          </div>
+          <button className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+            Create rubric
+          </button>
+        </form>
+      </section>
+
+      <section>
         <h2 className="text-lg font-semibold text-gray-900">Assign judges (algorithmic)</h2>
         <form
           onSubmit={(e) => {
@@ -214,16 +320,56 @@ export default function OrganizerPage() {
 
       <section>
         <h2 className="text-lg font-semibold text-gray-900">Results</h2>
-        <button
-          onClick={() => run(() => api.post(`/events/${eventId}/results/publish`), "Results published.")}
-          className="mt-3 rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
-        >
-          Publish results
-        </button>
+        <div className="mt-3 flex gap-3">
+          <button
+            onClick={() => run(() => api.post(`/events/${eventId}/results/publish`), "Results published.")}
+            className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+          >
+            Publish results
+          </button>
+          <a
+            href={`/events/${eventId}/results`}
+            className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50"
+          >
+            View results
+          </a>
+        </div>
         <p className="mt-2 text-xs text-gray-500">
-          Scores and vote tallies stay hidden from everyone but organizers until this is clicked.
+          Scores and vote tallies stay hidden from everyone but organizers until &ldquo;Publish
+          results&rdquo; is clicked.
         </p>
       </section>
+
+      <section>
+        <h2 className="text-lg font-semibold text-gray-900">Duplicate submissions</h2>
+        <DuplicatesReport eventId={eventId} />
+      </section>
     </div>
+  );
+}
+
+function DuplicatesReport({ eventId }: { eventId: string }) {
+  const [groups, setGroups] = useState<{ contentHash: string; submissions: { id: string; name: string }[] }[] | null>(
+    null,
+  );
+
+  useEffect(() => {
+    api
+      .get<typeof groups>(`/events/${eventId}/submissions/duplicates`)
+      .then(setGroups)
+      .catch(() => setGroups([]));
+  }, [eventId]);
+
+  if (!groups) return <p className="mt-2 text-sm text-gray-500">Loading…</p>;
+  if (groups.length === 0) return <p className="mt-2 text-sm text-gray-500">No likely duplicates detected.</p>;
+
+  return (
+    <ul className="mt-3 space-y-2 text-sm">
+      {groups.map((g) => (
+        <li key={g.contentHash} className="rounded-md border border-yellow-200 bg-yellow-50 p-3">
+          {g.submissions.map((s) => s.name).join(" ≈ ")}
+        </li>
+      ))}
+    </ul>
   );
 }
