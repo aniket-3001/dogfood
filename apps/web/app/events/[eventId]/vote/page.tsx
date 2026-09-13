@@ -62,13 +62,14 @@ export default function VotePage() {
       <p className="mt-1 text-sm text-gray-500">
         Ballot order is randomized per voter to avoid position bias.
       </p>
-      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-      {message && <p className="mt-2 text-sm text-green-700">{message}</p>}
+      {error && <p data-testid="vote-error" className="mt-2 text-sm text-red-600">{error}</p>}
+      {message && <p data-testid="vote-message" className="mt-2 text-sm text-green-700">{message}</p>}
 
       <div className="mt-6 space-y-3">
         {ballot.map((s) => (
           <div
             key={s.id}
+            data-testid="ballot-item"
             className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4"
           >
             <div>
@@ -80,11 +81,13 @@ export default function VotePage() {
                 type="number"
                 min={1}
                 defaultValue={1}
+                data-testid="vote-count-input"
                 onChange={(e) => setVotesInput({ ...votesInput, [s.id]: Number(e.target.value) })}
                 className="w-16 rounded-md border border-gray-300 px-2 py-1 text-sm"
               />
               <button
                 onClick={() => castVote(s.id)}
+                data-testid="vote-cast-button"
                 className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:bg-accent-dark"
               >
                 Vote

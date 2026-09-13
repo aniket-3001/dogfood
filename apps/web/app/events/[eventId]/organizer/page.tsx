@@ -64,8 +64,8 @@ export default function OrganizerPage() {
     <div className="space-y-10">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Organizer dashboard</h1>
-        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-        {status && <p className="mt-2 text-sm text-green-700">{status}</p>}
+        {error && <p data-testid="dashboard-error" className="mt-2 text-sm text-red-600">{error}</p>}
+        {status && <p data-testid="dashboard-status" className="mt-2 text-sm text-green-700">{status}</p>}
       </div>
 
       <section>
@@ -112,15 +112,16 @@ export default function OrganizerPage() {
             <input
               required
               placeholder="Track name"
+              data-testid="track-name"
               value={trackName}
               onChange={(e) => setTrackName(e.target.value)}
               className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
             />
-            <button className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+            <button type="submit" data-testid="track-add-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
               Add
             </button>
           </form>
-          <ul className="mt-3 space-y-1 text-sm text-gray-600">
+          <ul data-testid="track-list" className="mt-3 space-y-1 text-sm text-gray-600">
             {tracks.map((t) => (
               <li key={t.id}>{t.name}</li>
             ))}
@@ -147,12 +148,14 @@ export default function OrganizerPage() {
               required
               type="email"
               placeholder="Judge's email (must already have an account)"
+              data-testid="judge-email"
               value={judgeEmail}
               onChange={(e) => setJudgeEmail(e.target.value)}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
             />
             <select
               required
+              data-testid="judge-track-select"
               value={judgeTrackId}
               onChange={(e) => setJudgeTrackId(e.target.value)}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
@@ -166,7 +169,7 @@ export default function OrganizerPage() {
                 </option>
               ))}
             </select>
-            <button className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+            <button type="submit" data-testid="judge-invite-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
               Invite
             </button>
           </form>
@@ -196,11 +199,13 @@ export default function OrganizerPage() {
           <input
             required
             placeholder="Rubric name"
+            data-testid="rubric-name"
             value={rubricName}
             onChange={(e) => setRubricName(e.target.value)}
             className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
           />
           <select
+            data-testid="rubric-track-select"
             value={rubricTrackId}
             onChange={(e) => setRubricTrackId(e.target.value)}
             className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
@@ -218,6 +223,7 @@ export default function OrganizerPage() {
               <input
                 required
                 placeholder="Criterion name"
+                data-testid={`rubric-criterion-name-${i}`}
                 value={c.name}
                 onChange={(e) => {
                   const next = [...criteria];
@@ -232,6 +238,7 @@ export default function OrganizerPage() {
                 step="0.05"
                 min="0"
                 max="1"
+                data-testid={`rubric-criterion-weight-${i}`}
                 value={c.weight}
                 onChange={(e) => {
                   const next = [...criteria];
@@ -261,7 +268,7 @@ export default function OrganizerPage() {
               Total weight: {criteria.reduce((s, c) => s + c.weight, 0).toFixed(2)} (must be 1.00)
             </span>
           </div>
-          <button className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+          <button type="submit" data-testid="rubric-create-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
             Create rubric
           </button>
         </form>
@@ -288,6 +295,7 @@ export default function OrganizerPage() {
             <label className="block text-xs text-gray-500">Track</label>
             <select
               required
+              data-testid="assign-track-select"
               value={assignTrackId}
               onChange={(e) => setAssignTrackId(e.target.value)}
               className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
@@ -307,12 +315,13 @@ export default function OrganizerPage() {
             <input
               type="number"
               min={1}
+              data-testid="assign-min-judges"
               value={minJudges}
               onChange={(e) => setMinJudges(Number(e.target.value))}
               className="mt-1 w-24 rounded-md border border-gray-300 px-3 py-2 text-sm"
             />
           </div>
-          <button className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+          <button type="submit" data-testid="assign-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
             Assign
           </button>
         </form>
@@ -322,6 +331,7 @@ export default function OrganizerPage() {
         <h2 className="text-lg font-semibold text-gray-900">Results</h2>
         <div className="mt-3 flex gap-3">
           <button
+            data-testid="publish-results"
             onClick={() => run(() => api.post(`/events/${eventId}/results/publish`), "Results published.")}
             className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
           >
@@ -329,6 +339,7 @@ export default function OrganizerPage() {
           </button>
           <a
             href={`/events/${eventId}/results`}
+            data-testid="view-results-link"
             className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50"
           >
             View results

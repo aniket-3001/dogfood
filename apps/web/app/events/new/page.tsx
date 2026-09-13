@@ -63,6 +63,7 @@ export default function NewEventPage() {
           <label className="block text-sm font-medium text-gray-700">Name</label>
           <input
             required
+            data-testid="event-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
@@ -73,6 +74,7 @@ export default function NewEventPage() {
             Slug <span className="text-gray-400">(optional — derived from name if blank)</span>
           </label>
           <input
+            data-testid="event-slug"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
@@ -82,6 +84,7 @@ export default function NewEventPage() {
           <label className="block text-sm font-medium text-gray-700">Description</label>
           <textarea
             rows={3}
+            data-testid="event-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
@@ -89,7 +92,9 @@ export default function NewEventPage() {
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button
+          type="submit"
           disabled={busy}
+          data-testid="event-create-submit"
           className="w-full rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
         >
           {busy ? "Creating…" : "Create event"}

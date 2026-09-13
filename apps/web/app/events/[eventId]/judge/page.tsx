@@ -106,6 +106,7 @@ export default function JudgePage() {
                   type="range"
                   min={rubric.scaleMin}
                   max={rubric.scaleMax}
+                  data-testid={`score-slider-${c.name}`}
                   value={values[c.id] ?? rubric.scaleMin}
                   onChange={(e) => setValues({ ...values, [c.id]: Number(e.target.value) })}
                   className="mt-1 w-full"
@@ -117,19 +118,21 @@ export default function JudgePage() {
               <label className="block text-sm font-medium text-gray-700">Overall feedback</label>
               <textarea
                 rows={3}
+                data-testid="score-feedback"
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
                 className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
               />
             </div>
 
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            {message && <p className="text-sm text-green-700">{message}</p>}
+            {error && <p data-testid="score-error" className="text-sm text-red-600">{error}</p>}
+            {message && <p data-testid="score-message" className="text-sm text-green-700">{message}</p>}
 
             <div className="flex gap-3">
               <button
                 disabled={busy}
                 onClick={() => submitScore(rubric, false)}
+                data-testid="score-save-draft"
                 className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
               >
                 Save draft
@@ -137,6 +140,7 @@ export default function JudgePage() {
               <button
                 disabled={busy}
                 onClick={() => submitScore(rubric, true)}
+                data-testid="score-submit-final"
                 className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
               >
                 Submit score
@@ -159,6 +163,7 @@ export default function JudgePage() {
             <button
               key={entry.assignment.id}
               onClick={() => openEntry(entry)}
+              data-testid="queue-item"
               className="flex w-full items-center justify-between rounded-lg border border-gray-200 bg-white p-4 text-left hover:border-accent"
             >
               <div>

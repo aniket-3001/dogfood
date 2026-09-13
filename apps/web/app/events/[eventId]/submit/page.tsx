@@ -111,6 +111,7 @@ export default function SubmitPage() {
           <input
             required
             disabled={locked}
+            data-testid="submission-name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
@@ -121,6 +122,7 @@ export default function SubmitPage() {
             <label className="block text-sm font-medium text-gray-700">Track</label>
             <select
               required
+              data-testid="submission-track"
               value={form.trackId}
               onChange={(e) => setForm({ ...form, trackId: e.target.value })}
               className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
@@ -140,6 +142,7 @@ export default function SubmitPage() {
           <label className="block text-sm font-medium text-gray-700">Tagline</label>
           <input
             disabled={locked}
+            data-testid="submission-tagline"
             value={form.tagline}
             onChange={(e) => setForm({ ...form, tagline: e.target.value })}
             className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
@@ -150,6 +153,7 @@ export default function SubmitPage() {
           <textarea
             disabled={locked}
             rows={4}
+            data-testid="submission-description"
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
             className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
@@ -159,6 +163,7 @@ export default function SubmitPage() {
           <label className="block text-sm font-medium text-gray-700">Repository URL</label>
           <input
             disabled={locked}
+            data-testid="submission-repo-url"
             value={form.repoUrl}
             onChange={(e) => setForm({ ...form, repoUrl: e.target.value })}
             className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
@@ -168,19 +173,22 @@ export default function SubmitPage() {
           <label className="block text-sm font-medium text-gray-700">Live / demo URL</label>
           <input
             disabled={locked}
+            data-testid="submission-live-url"
             value={form.liveUrl}
             onChange={(e) => setForm({ ...form, liveUrl: e.target.value })}
             className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
           />
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {message && <p className="text-sm text-green-700">{message}</p>}
+        {error && <p data-testid="submission-error" className="text-sm text-red-600">{error}</p>}
+        {message && <p data-testid="submission-message" className="text-sm text-green-700">{message}</p>}
 
         {!locked && (
           <div className="flex gap-3">
             <button
+              type="submit"
               disabled={busy}
+              data-testid="submission-save-draft"
               className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
             >
               Save draft
@@ -190,6 +198,7 @@ export default function SubmitPage() {
                 type="button"
                 disabled={busy}
                 onClick={submitFinal}
+                data-testid="submission-submit-final"
                 className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
               >
                 Submit for judging

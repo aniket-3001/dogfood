@@ -37,9 +37,28 @@ export const auth = betterAuth({
     cookiePrefix: "hackpulse",
   },
   rateLimit: {
-    // FR-AUTH-05: rate-limit auth endpoints. Better Auth's own limiter
-    // covers sign-in/sign-up by default; tuned here for the login path.
-    window: 15 * 60,
-    max: 5,
+    // FR-AUTH-05. Found live, not assumed: Better Auth has a hardcoded
+    // "special rule" for any /sign-in* or /sign-up* path — 3 requests per
+    // 10 seconds — that overrides a top-level `window`/`max` entirely for
+    // those two routes specifically (see betterAuth's
+    // api/rate-limiter/index: getDefaultSpecialRules()). A real hackathon
+    // opening a registration window sees dozens of participants sign up
+    // within seconds of each other from the venue's shared IP/NAT; 3-per-10s
+    // would lock most of them out immediately. `customRules` is the only
+    // way to override the special rule per path rather than globally.
+    window: 60,
+    max: 20,
+    customRules: {
+      // Generous: mass account creation is a real threat (Sybil voting —
+      // THREAT-MODEL.md §1), but a registration rush from one shared IP is
+      // the expected, common case for this product specifically, and is
+      // not itself the Sybil attack (that requires actually voting or
+      // judging with the accounts, which stays rate-limited separately).
+      "/sign-up/email": { window: 60, max: 30 },
+      // Kept meaningfully strict — this is the actual credential-stuffing
+      // surface FR-AUTH-05 is about — but not the stock 3-per-10s, which
+      // punishes a legitimate user mistyping their password twice.
+      "/sign-in/email": { window: 60, max: 10 },
+    },
   },
 });

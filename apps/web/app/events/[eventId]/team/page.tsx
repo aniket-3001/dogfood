@@ -59,10 +59,13 @@ export default function TeamPage() {
       <div className="max-w-lg">
         <h1 className="text-xl font-bold text-gray-900">{team.name}</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Invite code: <span className="font-mono font-medium text-gray-800">{team.inviteCode}</span>
+          Invite code:{" "}
+          <span data-testid="team-invite-code" className="font-mono font-medium text-gray-800">
+            {team.inviteCode}
+          </span>
         </p>
         <h2 className="mt-6 text-sm font-semibold text-gray-700">Members</h2>
-        <ul className="mt-2 space-y-1 text-sm text-gray-600">
+        <ul data-testid="team-members" className="mt-2 space-y-1 text-sm text-gray-600">
           {team.members.map((m) => (
             <li key={m.id}>{m.userId === team.ownerUserId ? `${m.userId} (owner)` : m.userId}</li>
           ))}
@@ -78,12 +81,15 @@ export default function TeamPage() {
         <input
           required
           placeholder="Team name"
+          data-testid="team-create-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
         />
         <button
+          type="submit"
           disabled={busy}
+          data-testid="team-create-submit"
           className="w-full rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
         >
           Create
@@ -94,18 +100,21 @@ export default function TeamPage() {
         <input
           required
           placeholder="Invite code"
+          data-testid="team-join-code"
           value={inviteCode}
           onChange={(e) => setInviteCode(e.target.value)}
           className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
         />
         <button
+          type="submit"
           disabled={busy}
+          data-testid="team-join-submit"
           className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
         >
           Join
         </button>
       </form>
-      {error && <p className="text-sm text-red-600 sm:col-span-2">{error}</p>}
+      {error && <p data-testid="team-error" className="text-sm text-red-600 sm:col-span-2">{error}</p>}
     </div>
   );
 }

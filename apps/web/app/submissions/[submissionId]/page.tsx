@@ -73,10 +73,10 @@ export default function SubmissionDetailPage() {
       </div>
 
       <h2 className="mt-10 text-lg font-semibold text-gray-900">Comments</h2>
-      <div className="mt-3 space-y-3">
+      <div data-testid="comment-list" className="mt-3 space-y-3">
         {comments.length === 0 && <p className="text-sm text-gray-500">No comments yet.</p>}
         {comments.map((c) => (
-          <div key={c.id} className="rounded-md border border-gray-200 bg-white p-3 text-sm">
+          <div key={c.id} data-testid="comment-item" className="rounded-md border border-gray-200 bg-white p-3 text-sm">
             <div className="font-medium text-gray-800">{c.authorLabel}</div>
             <div className="mt-1 text-gray-600">{c.body}</div>
           </div>
@@ -88,13 +88,14 @@ export default function SubmissionDetailPage() {
           <textarea
             required
             rows={2}
+            data-testid="comment-body"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Leave a comment…"
             className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
           />
-          {commentError && <p className="text-sm text-red-600">{commentError}</p>}
-          <button className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+          {commentError && <p data-testid="comment-error" className="text-sm text-red-600">{commentError}</p>}
+          <button type="submit" data-testid="comment-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
             Post comment
           </button>
         </form>
