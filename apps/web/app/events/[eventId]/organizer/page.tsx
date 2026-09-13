@@ -2,8 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import type { Track } from "@hackpulse/shared";
+import type { Event, Track } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
+
+const EVENT_STATUSES = [
+  "draft",
+  "registration_open",
+  "submissions_open",
+  "judging",
+  "results_published",
+  "archived",
+] as const;
+const GALLERY_VISIBILITIES = ["open", "participants_only", "hidden"] as const;
+const VOTING_MODES = ["disabled", "single_vote", "quadratic"] as const;
+const VOTING_ACCESS_LEVELS = ["open_link", "email_gated", "authenticated"] as const;
 
 interface Progress {
   byJudge: { judgeUserId: string; total: number; completed: number }[];
@@ -33,6 +45,7 @@ export default function OrganizerPage() {
   ]);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [event, setEvent] = useState<Event | null>(null);
 
   const loadTracks = () => api.get<Track[]>(`/events/${eventId}/tracks`).then(setTracks).catch(() => {});
   const loadProgress = () =>
@@ -40,10 +53,12 @@ export default function OrganizerPage() {
       .get<Progress>(`/events/${eventId}/judging/progress`)
       .then(setProgress)
       .catch(() => {});
+  const loadEvent = () => api.get<Event>(`/events/${eventId}`).then(setEvent).catch(() => {});
 
   useEffect(() => {
     loadTracks();
     loadProgress();
+    loadEvent();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
@@ -55,6 +70,7 @@ export default function OrganizerPage() {
       setStatus(successMessage);
       loadTracks();
       loadProgress();
+      loadEvent();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
     }
@@ -67,6 +83,100 @@ export default function OrganizerPage() {
         {error && <p data-testid="dashboard-error" className="mt-2 text-sm text-red-600">{error}</p>}
         {status && <p data-testid="dashboard-status" className="mt-2 text-sm text-green-700">{status}</p>}
       </div>
+
+      <section>
+        <h2 className="text-lg font-semibold text-gray-900">Event settings</h2>
+        <p className="mt-1 text-xs text-gray-500">
+          A new event starts as a hidden draft. Move it to a later status (and open the gallery /
+          enable voting) once you&rsquo;re ready for participants and visitors to see it.
+        </p>
+        {!event ? (
+          <p className="mt-2 text-sm text-gray-500">Loading…</p>
+        ) : (
+          <div className="mt-3 flex max-w-lg flex-wrap gap-3">
+            <div>
+              <label className="block text-xs text-gray-500">Status</label>
+              <select
+                data-testid="event-status-select"
+                value={event.status}
+                onChange={(e) =>
+                  run(
+                    () => api.patch(`/events/${eventId}`, { status: e.target.value }),
+                    `Event status set to "${e.target.value}".`,
+                  )
+                }
+                className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              >
+                {EVENT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-gray-500">Gallery visibility</label>
+              <select
+                data-testid="event-gallery-select"
+                value={event.galleryVisibility}
+                onChange={(e) =>
+                  run(
+                    () => api.patch(`/events/${eventId}`, { galleryVisibility: e.target.value }),
+                    `Gallery visibility set to "${e.target.value}".`,
+                  )
+                }
+                className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              >
+                {GALLERY_VISIBILITIES.map((v) => (
+                  <option key={v} value={v}>
+                    {v.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-gray-500">Voting mode</label>
+              <select
+                data-testid="event-voting-select"
+                value={event.votingMode}
+                onChange={(e) =>
+                  run(
+                    () => api.patch(`/events/${eventId}`, { votingMode: e.target.value }),
+                    `Voting mode set to "${e.target.value}".`,
+                  )
+                }
+                className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              >
+                {VOTING_MODES.map((v) => (
+                  <option key={v} value={v}>
+                    {v.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-gray-500">Voting access</label>
+              <select
+                data-testid="event-voting-access-select"
+                value={event.votingAccess}
+                onChange={(e) =>
+                  run(
+                    () => api.patch(`/events/${eventId}`, { votingAccess: e.target.value }),
+                    `Voting access set to "${e.target.value}".`,
+                  )
+                }
+                className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              >
+                {VOTING_ACCESS_LEVELS.map((v) => (
+                  <option key={v} value={v}>
+                    {v.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+      </section>
 
       <section>
         <h2 className="text-lg font-semibold text-gray-900">Judging progress</h2>

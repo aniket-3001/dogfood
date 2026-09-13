@@ -18,7 +18,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
     credentials: "same-origin",
     headers: {
-      "Content-Type": "application/json",
+      // Fastify's JSON body parser rejects an empty body when
+      // content-type is application/json ("Body cannot be empty when
+      // content-type is set to 'application/json'") — found live via
+      // submit/publish, both no-body POSTs. Only claim JSON when we're
+      // actually sending a body.
+      ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
     },
   });
