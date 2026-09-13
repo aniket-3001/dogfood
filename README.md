@@ -39,12 +39,14 @@ No external services, no cloud account, no API keys — the whole stack runs off
 - **Public**: community voting (single-vote or quadratic), comments, and a results-publish gate that hides scores/tallies from everyone but organizers until explicitly published.
 - **Integrity**: a hash-chained, append-only audit log (database-grant-restricted, not just convention) with a public verify-the-chain endpoint; rate limiting on auth/voting/comments. See `THREAT-MODEL.md` for what's covered and what honestly isn't.
 - **Stretch**: signed webhooks (HMAC, queued with retry/backoff) for four lifecycle events, PDF certificates with Ed25519-signed, publicly verifiable judge-participation records (QR code included), an embeddable gallery widget, and full CSV/JSON export — including a full-event archive that round-trips (export → import produces a working, independent copy).
+- **Web UI**: a real, functional (Tailwind-styled, not mockups) frontend covering the golden path — register/sign in, browse the public gallery, create an event, form or join a team, draft and submit a project, a judge's scoring queue, and an organizer dashboard (progress, track/rubric setup, judge invites, algorithmic assignment, publish results). Every page is a genuine client of the API — nothing is hardcoded.
 
 ## What it does not do yet
 
 - No email delivery of any kind (judge "invites" grant a role to an existing account; there's no password-reset email flow) — a deliberate consequence of the no-external-service constraint, not an oversight.
 - The BullMQ workers (webhook delivery, certificate rendering) run in-process with the API rather than as a separate `worker` container — functionally correct and verified live, but doesn't isolate slow external HTTP calls from the request-serving event loop under heavy load. `ARCHITECTURE.md` ADR-007 has the detail.
 - No automated judge-collusion detection beyond the zero-variance case normalization already handles automatically (`THREAT-MODEL.md` §4).
+- The web UI is deliberately plain — functional Tailwind styling, not a design pass. It covers the golden path (see above), not every edge case the API supports (e.g. pairwise-mode judging, certificate download, webhook management, and bulk import/export all exist and are tested via the API but don't yet have a UI page).
 - `docs/openapi.yaml` documents the originally-designed route shape; several endpoints evolved during implementation (most notably `/auth/*`, which is owned entirely by Better Auth's native routes — see `API-DESIGN.md`). Treat the actual controllers under `apps/api/src/` as the source of truth.
 
 ## Documentation
