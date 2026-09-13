@@ -30,6 +30,11 @@ export class SubmissionsController {
     return this.submissions.findDuplicates(eventId);
   }
 
+  @Get("events/:eventId/submissions/mine")
+  mine(@Param("eventId") eventId: string, @CurrentUser() user: CurrentUserType) {
+    return this.submissions.findMineForEvent(eventId, user.id);
+  }
+
   @Get("submissions/:submissionId")
   @Public()
   findOne(

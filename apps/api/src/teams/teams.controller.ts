@@ -22,6 +22,11 @@ export class TeamsController {
     return this.teams.findOne(teamId, user);
   }
 
+  @Get("events/:eventId/teams/mine")
+  findMine(@Param("eventId") eventId: string, @CurrentUser() user: CurrentUserType) {
+    return this.teams.findMine(eventId, user.id);
+  }
+
   @Post("teams/join")
   join(
     @Body(new ZodValidationPipe(JoinTeamInput)) body: JoinTeamInput,

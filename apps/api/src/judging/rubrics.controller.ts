@@ -17,6 +17,12 @@ export class RubricsController {
     return this.rubrics.create(eventId, body);
   }
 
+  @Get()
+  @Roles("organizer", "judge")
+  list(@Param("eventId") eventId: string) {
+    return this.rubrics.listForEvent(eventId);
+  }
+
   @Get(":rubricId")
   @Roles("organizer", "judge")
   findOne(@Param("rubricId") rubricId: string) {

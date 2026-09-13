@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, desc, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { CreateEventInput, CreateTrackInput, CurrentUser, UpdateEventInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
@@ -58,18 +58,46 @@ export class EventsService {
   // FR-GAL-03 / FR-EVT — a draft event is visible only to a caller holding
   // a role on it (or a global admin); anything past draft is publicly
   // listed. Filtered in SQL, not fetched-then-discarded.
-  async list(currentUser: CurrentUser | null) {
-    if (currentUser?.isAdmin) {
-      return this.db.select().from(events);
+  // Cursor-paginated like every other list endpoint (API-DESIGN.md §1) —
+  // {items, nextCursor}, not a bare array. Found inconsistent (a bare
+  // array) by the frontend's first real fetch against it, which is exactly
+  // the kind of contract mismatch a live integration catches that a
+  // type-level check on either side alone wouldn't.
+  async list(currentUser: CurrentUser | null, opts: { cursor?: string; limit?: number } = {}) {
+    const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
+
+    const conditions = [];
+    if (!currentUser?.isAdmin) {
+      const ownedEventIds = currentUser?.eventRoles.map((r) => r.eventId) ?? [];
+      conditions.push(
+        ownedEventIds.length > 0
+          ? or(ne(events.status, "draft"), inArray(events.id, ownedEventIds))!
+          : ne(events.status, "draft"),
+      );
+    }
+    if (opts.cursor) {
+      const [createdAt, id] = Buffer.from(opts.cursor, "base64url").toString("utf8").split("|");
+      if (createdAt && id) {
+        conditions.push(sql`(${events.createdAt}, ${events.id}) < (${createdAt}::timestamptz, ${id})`);
+      }
     }
 
-    const ownedEventIds = currentUser?.eventRoles.map((r) => r.eventId) ?? [];
-    const visibility =
-      ownedEventIds.length > 0
-        ? or(ne(events.status, "draft"), inArray(events.id, ownedEventIds))
-        : ne(events.status, "draft");
+    const rows = await this.db
+      .select()
+      .from(events)
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(events.createdAt), desc(events.id))
+      .limit(limit + 1);
 
-    return this.db.select().from(events).where(visibility);
+    const hasMore = rows.length > limit;
+    const items = rows.slice(0, limit);
+    const last = items.at(-1);
+    const nextCursor =
+      hasMore && last
+        ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`, "utf8").toString("base64url")
+        : null;
+
+    return { items, nextCursor };
   }
 
   async findOne(eventId: string, currentUser: CurrentUser | null) {
@@ -131,6 +159,12 @@ export class EventsService {
       .returning();
 
     return updated;
+  }
+
+  // Public — a participant needs to see track options before choosing one
+  // when creating a submission, same as they'd see the gallery.
+  async listTracks(eventId: string) {
+    return this.db.select().from(tracks).where(eq(tracks.eventId, eventId));
   }
 
   async createTrack(eventId: string, input: CreateTrackInput) {

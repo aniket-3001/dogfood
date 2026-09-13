@@ -58,6 +58,20 @@ export class RubricsService {
     });
   }
 
+  // Backs the judge scoring UI: given a submission's track, find which
+  // rubric applies (mirrors ScoringService's own track-specific-wins-over-
+  // event-wide resolution, kept in sync manually since it's simple enough
+  // not to warrant sharing code across two very different call shapes).
+  async listForEvent(eventId: string) {
+    const eventRubrics = await this.db.select().from(rubrics).where(eq(rubrics.eventId, eventId));
+    return Promise.all(
+      eventRubrics.map(async (r) => ({
+        ...r,
+        criteria: await this.db.select().from(rubricCriteria).where(eq(rubricCriteria.rubricId, r.id)),
+      })),
+    );
+  }
+
   async findOne(rubricId: string) {
     const [rubric] = await this.db.select().from(rubrics).where(eq(rubrics.id, rubricId));
     if (!rubric) {

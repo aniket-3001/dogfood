@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import {
   CreateEventInput,
   CreateTrackInput,
@@ -25,8 +25,12 @@ export class EventsController {
 
   @Get()
   @Public()
-  list(@CurrentUser() user: CurrentUserType | null) {
-    return this.events.list(user);
+  list(
+    @CurrentUser() user: CurrentUserType | null,
+    @Query("cursor") cursor: string | undefined,
+    @Query("limit") limit: string | undefined,
+  ) {
+    return this.events.list(user, { cursor, limit: limit ? Number(limit) : undefined });
   }
 
   @Get(":eventId")
@@ -42,6 +46,12 @@ export class EventsController {
     @Body(new ZodValidationPipe(UpdateEventInput)) body: UpdateEventInput,
   ) {
     return this.events.update(eventId, body);
+  }
+
+  @Get(":eventId/tracks")
+  @Public()
+  listTracks(@Param("eventId") eventId: string) {
+    return this.events.listTracks(eventId);
   }
 
   @Post(":eventId/tracks")

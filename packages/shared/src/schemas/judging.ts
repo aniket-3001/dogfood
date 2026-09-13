@@ -24,6 +24,29 @@ export const CreateRubricInput = z.object({
 });
 export type CreateRubricInput = z.infer<typeof CreateRubricInput>;
 
+// Output shapes, as returned by the API — distinct from the *Input schemas
+// above, which describe what the client sends to create one.
+export const RubricCriterion = z.object({
+  id: z.string().uuid(),
+  rubricId: z.string().uuid(),
+  name: z.string(),
+  description: z.string(),
+  weight: z.string(), // numeric(5,4) comes back as a string — see DATA-MODEL.md
+  sortOrder: z.number().int(),
+});
+export type RubricCriterion = z.infer<typeof RubricCriterion>;
+
+export const Rubric = z.object({
+  id: z.string().uuid(),
+  eventId: z.string().uuid(),
+  trackId: z.string().uuid().nullable(),
+  name: z.string(),
+  scaleMin: z.number().int(),
+  scaleMax: z.number().int(),
+  criteria: z.array(RubricCriterion),
+});
+export type Rubric = z.infer<typeof Rubric>;
+
 // FR-JASSIGN-02
 export const CreateAssignmentsInput = z.discriminatedUnion("strategy", [
   z.object({

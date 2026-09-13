@@ -50,6 +50,22 @@ export class TeamsService {
     return this.db.select().from(teamMembers).where(eq(teamMembers.teamId, teamId));
   }
 
+  // Backs the web UI's "my team" view — there is no way to navigate to a
+  // team page without first knowing its id, and a participant coming back
+  // to the event after creating/joining a team has no reason to have kept
+  // that id around.
+  async findMine(eventId: string, userId: string) {
+    const [row] = await this.db
+      .select({ team: teams })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(and(eq(teams.eventId, eventId), eq(teamMembers.userId, userId)));
+
+    if (!row) return null;
+    const members = await this.getMembers(row.team.id);
+    return { ...row.team, members };
+  }
+
   async findOne(teamId: string, currentUser: CurrentUser | null) {
     const [team] = await this.db.select().from(teams).where(eq(teams.id, teamId));
     if (!team) {
