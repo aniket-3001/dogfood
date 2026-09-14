@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import type { Event, Submission } from "@hackpulse/shared";
+import type { Event, Prize, Submission } from "@hackpulse/shared";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
 
@@ -12,6 +12,7 @@ export default function EventPage() {
   const { user } = useAuth();
   const [event, setEvent] = useState<Event | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [prizes, setPrizes] = useState<Prize[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -25,6 +26,10 @@ export default function EventPage() {
       .catch(() => {
         /* gallery may be private — the event detail error, if any, already covers it */
       });
+    api
+      .get<Prize[]>(`/events/${eventId}/prizes`)
+      .then(setPrizes)
+      .catch(() => {});
   }, [eventId]);
 
   const role = user?.eventRoles.find((r) => r.eventId === eventId)?.role;
@@ -90,6 +95,20 @@ export default function EventPage() {
           )}
         </div>
       </div>
+
+      {prizes.length > 0 && (
+        <div className="mt-8">
+          <h2 className="text-lg font-semibold text-gray-900">Prizes</h2>
+          <ul className="mt-2 space-y-1 text-sm text-gray-600">
+            {prizes.map((p) => (
+              <li key={p.id}>
+                <span className="font-medium text-gray-800">{p.name}</span>
+                {p.description ? ` — ${p.description}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <h2 className="mt-8 text-lg font-semibold text-gray-900">Gallery</h2>
       {submissions.length === 0 ? (

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import type { Event, Track } from "@hackpulse/shared";
+import type { Event, Prize, Track } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
 
 const EVENT_STATUSES = [
@@ -30,8 +30,11 @@ interface CriterionDraft {
 export default function OrganizerPage() {
   const { eventId } = useParams<{ eventId: string }>();
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [prizes, setPrizes] = useState<Prize[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [trackName, setTrackName] = useState("");
+  const [prizeName, setPrizeName] = useState("");
+  const [prizeTrackId, setPrizeTrackId] = useState("");
   const [judgeEmail, setJudgeEmail] = useState("");
   const [judgeTrackId, setJudgeTrackId] = useState("");
   const [assignTrackId, setAssignTrackId] = useState("");
@@ -48,6 +51,7 @@ export default function OrganizerPage() {
   const [event, setEvent] = useState<Event | null>(null);
 
   const loadTracks = () => api.get<Track[]>(`/events/${eventId}/tracks`).then(setTracks).catch(() => {});
+  const loadPrizes = () => api.get<Prize[]>(`/events/${eventId}/prizes`).then(setPrizes).catch(() => {});
   const loadProgress = () =>
     api
       .get<Progress>(`/events/${eventId}/judging/progress`)
@@ -57,6 +61,7 @@ export default function OrganizerPage() {
 
   useEffect(() => {
     loadTracks();
+    loadPrizes();
     loadProgress();
     loadEvent();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -69,6 +74,7 @@ export default function OrganizerPage() {
       await action();
       setStatus(successMessage);
       loadTracks();
+      loadPrizes();
       loadProgress();
       loadEvent();
     } catch (err) {
@@ -284,6 +290,60 @@ export default function OrganizerPage() {
             </button>
           </form>
         </div>
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold text-gray-900">Prizes</h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              () => api.post(`/events/${eventId}/prizes`, { name: prizeName, trackId: prizeTrackId || null }),
+              `Prize "${prizeName}" added.`,
+            );
+            setPrizeName("");
+          }}
+          className="mt-3 flex flex-wrap items-end gap-3"
+        >
+          <div>
+            <label className="block text-xs text-gray-500">Prize name</label>
+            <input
+              required
+              placeholder="e.g. Best AI/ML Hack"
+              data-testid="prize-name"
+              value={prizeName}
+              onChange={(e) => setPrizeName(e.target.value)}
+              className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-500">Track</label>
+            <select
+              data-testid="prize-track-select"
+              value={prizeTrackId}
+              onChange={(e) => setPrizeTrackId(e.target.value)}
+              className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+            >
+              <option value="">Overall (event-wide)</option>
+              {tracks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" data-testid="prize-add-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+            Add
+          </button>
+        </form>
+        <ul data-testid="prize-list" className="mt-3 space-y-1 text-sm text-gray-600">
+          {prizes.map((p) => (
+            <li key={p.id}>
+              {p.name}
+              {p.trackId ? ` (${tracks.find((t) => t.id === p.trackId)?.name ?? "track"})` : " (overall)"}
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section>

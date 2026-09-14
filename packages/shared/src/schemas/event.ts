@@ -76,6 +76,24 @@ export type Track = z.infer<typeof Track>;
 export const CreateTrackInput = Track.omit({ id: true, eventId: true });
 export type CreateTrackInput = z.infer<typeof CreateTrackInput>;
 
+// FR-EVT-01 — configurable per event, optionally scoped to one track
+// (event-wide when trackId is null).
+export const CreatePrizeInput = z.object({
+  trackId: z.string().uuid().nullable().default(null),
+  name: z.string().min(1),
+  description: z.string().default(""),
+});
+export type CreatePrizeInput = z.infer<typeof CreatePrizeInput>;
+
+export const Prize = z.object({
+  id: z.string().uuid(),
+  eventId: z.string().uuid(),
+  trackId: z.string().uuid().nullable(),
+  name: z.string(),
+  description: z.string(),
+});
+export type Prize = z.infer<typeof Prize>;
+
 // FR-SUB-01 — organizer-defined custom questions, scoped event-wide
 // (trackId null) or to one track.
 export const CustomQuestionType = z.enum([

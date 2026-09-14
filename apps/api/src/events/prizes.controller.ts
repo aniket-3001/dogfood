@@ -1,0 +1,26 @@
+import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { CreatePrizeInput } from "@hackpulse/shared";
+import { PrizesService } from "./prizes.service";
+import { Public } from "../common/decorators/public.decorator";
+import { Roles } from "../common/decorators/roles.decorator";
+import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+
+@Controller("events/:eventId/prizes")
+export class PrizesController {
+  constructor(private readonly prizes: PrizesService) {}
+
+  @Post()
+  @Roles("organizer")
+  create(
+    @Param("eventId") eventId: string,
+    @Body(new ZodValidationPipe(CreatePrizeInput)) body: CreatePrizeInput,
+  ) {
+    return this.prizes.create(eventId, body);
+  }
+
+  @Get()
+  @Public()
+  list(@Param("eventId") eventId: string) {
+    return this.prizes.listForEvent(eventId);
+  }
+}
