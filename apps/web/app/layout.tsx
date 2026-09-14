@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Archivo, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "../lib/auth-context";
@@ -27,6 +27,16 @@ const mono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "HackPulse",
   description: "A self-hosted, API-first hackathon submission-and-judging portal.",
+};
+
+// The app deliberately ships one considered light theme, not two — but
+// without this, a browser that auto-forces dark mode on undeclared pages
+// (Brave and Chrome both ship this) repaints our custom palette and
+// inverts image backgrounds, including the <select> chevron SVG, which is
+// what caused it to render as an oversized block sitting on top of the
+// selected text. Declaring the scheme is what stops that.
+export const viewport: Viewport = {
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -109,9 +109,18 @@ export default function VotePage() {
               <input
                 type="number"
                 min={1}
+                step={1}
                 defaultValue={1}
                 data-testid="vote-count-input"
-                onChange={(e) => setVotesInput({ ...votesInput, [s.id]: Number(e.target.value) })}
+                onChange={(e) => {
+                  // Clamped here too, not just by the backend's
+                  // CastVoteInput (int, min 1) — typing 0 or a negative
+                  // number is meaningless for a vote count, so it's
+                  // corrected immediately rather than left to bounce back
+                  // as a server error.
+                  const raw = Math.floor(Number(e.target.value));
+                  setVotesInput({ ...votesInput, [s.id]: Number.isFinite(raw) ? Math.max(1, raw) : 1 });
+                }}
                 className="w-16 rounded-md border border-line px-2 py-1 text-sm"
               />
               <button

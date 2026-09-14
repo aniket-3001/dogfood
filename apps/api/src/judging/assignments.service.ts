@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { CreateAssignmentsInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
-import { eventRoles, judgeAssignments, judgeTrackScopes, submissions } from "../db/schema";
+import { eventRoles, judgeAssignments, judgeTrackScopes, submissions, user } from "../db/schema";
 
 @Injectable()
 export class AssignmentsService {
@@ -151,11 +151,30 @@ export class AssignmentsService {
       .from(judgeAssignments)
       .where(eq(judgeAssignments.eventId, eventId));
 
-    const byJudge = new Map<string, { judgeUserId: string; total: number; completed: number }>();
+    // Found live: the organizer dashboard's progress table had nothing
+    // but the judge's raw account id to display — same class of gap as
+    // team members before this. A judge's name is visible only to
+    // organizers here (who already have judge-management access to the
+    // event), so no additional exposure beyond what the role already grants.
+    const judgeIds = [...new Set(rows.map((a) => a.judgeUserId))];
+    const judgeNames = judgeIds.length
+      ? await this.db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, judgeIds))
+      : [];
+    const nameById = new Map(judgeNames.map((j) => [j.id, j.name]));
+
+    const byJudge = new Map<
+      string,
+      { judgeUserId: string; judgeName: string; total: number; completed: number }
+    >();
     const bySubmission = new Map<string, { submissionId: string; assigned: number; completed: number }>();
 
     for (const a of rows) {
-      const j = byJudge.get(a.judgeUserId) ?? { judgeUserId: a.judgeUserId, total: 0, completed: 0 };
+      const j = byJudge.get(a.judgeUserId) ?? {
+        judgeUserId: a.judgeUserId,
+        judgeName: nameById.get(a.judgeUserId) ?? a.judgeUserId,
+        total: 0,
+        completed: 0,
+      };
       j.total += 1;
       if (a.status === "completed") j.completed += 1;
       byJudge.set(a.judgeUserId, j);

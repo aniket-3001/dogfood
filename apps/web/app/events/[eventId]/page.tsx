@@ -138,12 +138,18 @@ export default function EventPage() {
           {submissions.map((s) => (
             <div
               key={s.id}
-              className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+              className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
             >
-              <Link href={`/submissions/${s.id}`} className="block h-28 w-full">
+              <Link href={`/submissions/${s.id}`} className="block h-28 w-full shrink-0">
                 <ThumbnailOrInitials thumbnailUrl={s.thumbnailUrl} name={s.name} />
               </Link>
-              <div className="p-4">
+              {/* flex-col + flex-1 on this wrapper and mt-auto on the footer
+                  keep "Details & comments" aligned across every card in a
+                  row, regardless of how many lines the tagline wraps to —
+                  without it, a 2-line tagline on one card and a 1-line
+                  tagline on its neighbor push the footer link to two
+                  different heights. */}
+              <div className="flex flex-1 flex-col p-4">
                 <div className="flex items-start justify-between gap-2">
                   <Link href={`/submissions/${s.id}`}>
                     <h3 className="font-display font-bold text-ink hover:text-accent">{s.name}</h3>
@@ -158,7 +164,7 @@ export default function EventPage() {
                     </span>
                   ))}
                 </div>
-                <div className="mt-3 flex gap-3">
+                <div className="mt-auto flex gap-3 pt-3">
                   <Link href={`/submissions/${s.id}`} className="text-sm text-accent hover:underline">
                     Details & comments →
                   </Link>
