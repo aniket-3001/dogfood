@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { Event } from "@hackpulse/shared";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
+import { CountdownChip, StatusBadge } from "../components/ui";
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -22,8 +23,8 @@ export default function HomePage() {
     <div>
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Events</h1>
-          <p className="mt-1 text-sm text-gray-500">
+          <h1 className="font-display text-2xl font-bold text-ink">Events</h1>
+          <p className="mt-1 text-sm text-muted">
             Browse hackathons running on this instance. Submissions, judging, and results are all
             driven through the same API this page calls.
           </p>
@@ -31,35 +32,33 @@ export default function HomePage() {
         {user && (
           <Link
             href="/events/new"
-            className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:bg-accent-dark"
+            className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark"
           >
             Create event
           </Link>
         )}
       </div>
 
-      {error && <p className="mt-6 text-sm text-red-600">{error}</p>}
+      {error && <p className="mt-6 text-sm text-danger">{error}</p>}
 
-      {events === null && !error && <p className="mt-6 text-sm text-gray-500">Loading…</p>}
+      {events === null && !error && <p className="mt-6 text-sm text-muted">Loading…</p>}
 
-      {events?.length === 0 && (
-        <p className="mt-6 text-sm text-gray-500">No public events yet.</p>
-      )}
+      {events?.length === 0 && <p className="mt-6 text-sm text-muted">No public events yet.</p>}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {events?.map((event) => (
           <Link
             key={event.id}
             href={`/events/${event.id}`}
-            className="rounded-lg border border-gray-200 bg-white p-4 hover:border-accent hover:shadow-sm"
+            className="group relative overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-gray-900">{event.name}</h2>
-              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
-                {event.status.replace("_", " ")}
-              </span>
+            <span className="absolute inset-y-0 left-0 w-1 bg-pulse opacity-0 transition group-hover:opacity-100" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <StatusBadge status={event.status} />
+              {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
             </div>
-            <p className="mt-1 text-sm text-gray-500">{event.description}</p>
+            <h2 className="mt-3 font-display text-lg font-bold text-ink">{event.name}</h2>
+            <p className="mt-1 line-clamp-2 text-sm text-muted">{event.description}</p>
           </Link>
         ))}
       </div>

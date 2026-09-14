@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import type { Team, TeamMember } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
+import { Avatar } from "../../../../components/ui";
 
 type TeamWithMembers = Team & { members: TeamMember[] };
 
@@ -52,24 +53,25 @@ export default function TeamPage() {
     }
   }
 
-  if (team === undefined) return <p className="text-sm text-gray-500">Loading…</p>;
+  if (team === undefined) return <p className="text-sm text-muted">Loading…</p>;
 
   if (team) {
     return (
       <div className="max-w-lg">
-        <h1 className="text-xl font-bold text-gray-900">{team.name}</h1>
-        <p className="mt-1 text-sm text-gray-500">
+        <h1 className="text-xl font-bold text-ink">{team.name}</h1>
+        <p className="mt-1 text-sm text-muted">
           Invite code:{" "}
-          <span data-testid="team-invite-code" className="font-mono font-medium text-gray-800">
+          <span data-testid="team-invite-code" className="font-mono font-medium text-ink">
             {team.inviteCode}
           </span>
         </p>
-        <h2 className="mt-6 text-sm font-semibold text-gray-700">Members</h2>
-        <ul data-testid="team-members" className="mt-2 space-y-1 text-sm text-gray-600">
+        <h2 className="mt-6 text-sm font-semibold text-ink">Members</h2>
+        <ul data-testid="team-members" className="mt-2 space-y-2">
           {team.members.map((m) => (
-            <li key={m.id}>
+            <li key={m.id} className="flex items-center gap-2 text-sm text-ink">
+              <Avatar name={m.userName} size={26} />
               {m.userName}
-              {m.userId === team.ownerUserId ? " (owner)" : ""}
+              {m.userId === team.ownerUserId ? <span className="text-muted"> (owner)</span> : ""}
             </li>
           ))}
         </ul>
@@ -80,14 +82,14 @@ export default function TeamPage() {
   return (
     <div className="grid max-w-2xl gap-8 sm:grid-cols-2">
       <form onSubmit={createTeam} className="space-y-3">
-        <h2 className="font-semibold text-gray-900">Create a team</h2>
+        <h2 className="font-semibold text-ink">Create a team</h2>
         <input
           required
           placeholder="Team name"
           data-testid="team-create-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          className="w-full rounded-md border border-line px-3 py-2 text-sm"
         />
         <button
           type="submit"
@@ -99,25 +101,25 @@ export default function TeamPage() {
         </button>
       </form>
       <form onSubmit={joinTeam} className="space-y-3">
-        <h2 className="font-semibold text-gray-900">Join with an invite code</h2>
+        <h2 className="font-semibold text-ink">Join with an invite code</h2>
         <input
           required
           placeholder="Invite code"
           data-testid="team-join-code"
           value={inviteCode}
           onChange={(e) => setInviteCode(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          className="w-full rounded-md border border-line px-3 py-2 text-sm"
         />
         <button
           type="submit"
           disabled={busy}
           data-testid="team-join-submit"
-          className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+          className="w-full rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
         >
           Join
         </button>
       </form>
-      {error && <p data-testid="team-error" className="text-sm text-red-600 sm:col-span-2">{error}</p>}
+      {error && <p data-testid="team-error" className="text-sm text-danger sm:col-span-2">{error}</p>}
     </div>
   );
 }

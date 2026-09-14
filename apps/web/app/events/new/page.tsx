@@ -22,7 +22,7 @@ export default function NewEventPage() {
   const [busy, setBusy] = useState(false);
 
   if (!loading && !user) {
-    return <p className="text-sm text-gray-600">Sign in first to create an event.</p>;
+    return <p className="text-sm text-muted">Sign in first to create an event.</p>;
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -53,44 +53,44 @@ export default function NewEventPage() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-bold text-gray-900">Create an event</h1>
-      <p className="mt-1 text-sm text-gray-500">
+      <h1 className="text-xl font-bold text-ink">Create an event</h1>
+      <p className="mt-1 text-sm text-muted">
         Deadlines default to a sensible schedule starting today — edit them from the organizer
         dashboard once the event exists.
       </p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700">Name</label>
+          <label className="block text-sm font-medium text-ink">Name</label>
           <input
             required
             data-testid="event-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700">
-            Slug <span className="text-gray-400">(optional — derived from name if blank)</span>
+          <label className="block text-sm font-medium text-ink">
+            Slug <span className="text-muted">(optional — derived from name if blank)</span>
           </label>
           <input
             data-testid="event-slug"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700">Description</label>
+          <label className="block text-sm font-medium text-ink">Description</label>
           <textarea
             rows={3}
             data-testid="event-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-danger">{error}</p>}
         <button
           type="submit"
           disabled={busy}

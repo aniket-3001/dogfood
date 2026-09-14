@@ -32,31 +32,31 @@ export default function RegisterPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="text-xl font-bold text-gray-900">Create an account</h1>
+      <h1 className="text-xl font-bold text-ink">Create an account</h1>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700">Name</label>
+          <label className="block text-sm font-medium text-ink">Name</label>
           <input
             required
             data-testid="register-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700">Email</label>
+          <label className="block text-sm font-medium text-ink">Email</label>
           <input
             type="email"
             required
             data-testid="register-email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700">Password</label>
+          <label className="block text-sm font-medium text-ink">Password</label>
           <input
             type="password"
             required
@@ -64,11 +64,11 @@ export default function RegisterPage() {
             data-testid="register-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
-          <p className="mt-1 text-xs text-gray-400">At least 10 characters.</p>
+          <p className="mt-1 text-xs text-muted">At least 10 characters.</p>
         </div>
-        {error && <p data-testid="register-error" className="text-sm text-red-600">{error}</p>}
+        {error && <p data-testid="register-error" className="text-sm text-danger">{error}</p>}
         <button
           type="submit"
           disabled={submitting}

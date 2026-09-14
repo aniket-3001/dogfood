@@ -3,5 +3,32 @@
 @tailwind utilities;
 
 body {
-  @apply bg-gray-50 text-gray-900;
+  @apply bg-paper text-ink;
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+}
+
+/* Every <select> in the app used to render as unstyled browser chrome —
+   white background, black text — while every input/button around it was
+   custom-styled. That mismatch was the exact "white on the dropdowns"
+   clash. The closed control is fully our own styling below; the open
+   option list stays OS-native (no CSS can restyle that popup), which is
+   normal and true of every site, not a defect. */
+select {
+  appearance: none;
+  background-color: #FFFFFF;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2363636E' stroke-width='1.6'%3E%3Cpath d='M6 8l4 4 4-4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 1rem;
+  padding-right: 2.25rem;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: #5B4FE0;
+  box-shadow: 0 0 0 3px rgba(91, 79, 224, 0.15);
 }

@@ -31,31 +31,31 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="text-xl font-bold text-gray-900">Sign in</h1>
+      <h1 className="text-xl font-bold text-ink">Sign in</h1>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700">Email</label>
+          <label className="block text-sm font-medium text-ink">Email</label>
           <input
             type="email"
             required
             data-testid="login-email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700">Password</label>
+          <label className="block text-sm font-medium text-ink">Password</label>
           <input
             type="password"
             required
             data-testid="login-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
-        {error && <p data-testid="login-error" className="text-sm text-red-600">{error}</p>}
+        {error && <p data-testid="login-error" className="text-sm text-danger">{error}</p>}
         <button
           type="submit"
           disabled={submitting}

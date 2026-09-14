@@ -64,18 +64,18 @@ export default function VotePage() {
     }
   }
 
-  if (error && !ballot) return <p className="text-sm text-red-600">{error}</p>;
-  if (!ballot) return <p className="text-sm text-gray-500">Loading…</p>;
+  if (error && !ballot) return <p className="text-sm text-danger">{error}</p>;
+  if (!ballot) return <p className="text-sm text-muted">Loading…</p>;
 
   return (
     <div>
-      <h1 className="text-xl font-bold text-gray-900">Cast your vote</h1>
-      <p className="mt-1 text-sm text-gray-500">
+      <h1 className="text-xl font-bold text-ink">Cast your vote</h1>
+      <p className="mt-1 text-sm text-muted">
         Ballot order is randomized per voter to avoid position bias.
       </p>
       {emailGated && (
         <div className="mt-4 max-w-sm">
-          <label className="block text-sm font-medium text-gray-700">Your email</label>
+          <label className="block text-sm font-medium text-ink">Your email</label>
           <input
             type="email"
             required
@@ -83,27 +83,27 @@ export default function VotePage() {
             data-testid="voter-email"
             value={voterEmail}
             onChange={(e) => setVoterEmail(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-muted">
             This event limits one vote per email address. We don&rsquo;t verify you own it — it&rsquo;s
             only used to prevent one person voting many times from the same browser.
           </p>
         </div>
       )}
-      {error && <p data-testid="vote-error" className="mt-2 text-sm text-red-600">{error}</p>}
-      {message && <p data-testid="vote-message" className="mt-2 text-sm text-green-700">{message}</p>}
+      {error && <p data-testid="vote-error" className="mt-2 text-sm text-danger">{error}</p>}
+      {message && <p data-testid="vote-message" className="mt-2 text-sm text-success">{message}</p>}
 
       <div className="mt-6 space-y-3">
         {ballot.map((s) => (
           <div
             key={s.id}
             data-testid="ballot-item"
-            className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4"
+            className="flex items-center justify-between rounded-lg border border-line bg-surface p-4"
           >
             <div>
-              <div className="font-medium text-gray-900">{s.name}</div>
-              <div className="text-sm text-gray-500">{s.tagline}</div>
+              <div className="font-medium text-ink">{s.name}</div>
+              <div className="text-sm text-muted">{s.tagline}</div>
             </div>
             <div className="flex items-center gap-2">
               <input
@@ -112,7 +112,7 @@ export default function VotePage() {
                 defaultValue={1}
                 data-testid="vote-count-input"
                 onChange={(e) => setVotesInput({ ...votesInput, [s.id]: Number(e.target.value) })}
-                className="w-16 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                className="w-16 rounded-md border border-line px-2 py-1 text-sm"
               />
               <button
                 onClick={() => castVote(s.id)}

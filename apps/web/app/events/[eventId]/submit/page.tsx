@@ -96,36 +96,36 @@ export default function SubmitPage() {
 
   return (
     <div className="max-w-xl">
-      <h1 className="text-xl font-bold text-gray-900">
+      <h1 className="text-xl font-bold text-ink">
         {existing ? "Your submission" : "Submit a project"}
       </h1>
       {locked && (
-        <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+        <p className="mt-2 rounded-md bg-success-soft px-3 py-2 text-sm text-success">
           Submitted — this project can no longer be edited.
         </p>
       )}
 
       <form onSubmit={save} className="mt-6 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700">Project name</label>
+          <label className="block text-sm font-medium text-ink">Project name</label>
           <input
             required
             disabled={locked}
             data-testid="submission-name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
           />
         </div>
         {!existing && (
           <div>
-            <label className="block text-sm font-medium text-gray-700">Track</label>
+            <label className="block text-sm font-medium text-ink">Track</label>
             <select
               required
               data-testid="submission-track"
               value={form.trackId}
               onChange={(e) => setForm({ ...form, trackId: e.target.value })}
-              className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
             >
               <option value="" disabled>
                 Choose a track
@@ -139,49 +139,49 @@ export default function SubmitPage() {
           </div>
         )}
         <div>
-          <label className="block text-sm font-medium text-gray-700">Tagline</label>
+          <label className="block text-sm font-medium text-ink">Tagline</label>
           <input
             disabled={locked}
             data-testid="submission-tagline"
             value={form.tagline}
             onChange={(e) => setForm({ ...form, tagline: e.target.value })}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700">Description</label>
+          <label className="block text-sm font-medium text-ink">Description</label>
           <textarea
             disabled={locked}
             rows={4}
             data-testid="submission-description"
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700">Repository URL</label>
+          <label className="block text-sm font-medium text-ink">Repository URL</label>
           <input
             disabled={locked}
             data-testid="submission-repo-url"
             value={form.repoUrl}
             onChange={(e) => setForm({ ...form, repoUrl: e.target.value })}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700">Live / demo URL</label>
+          <label className="block text-sm font-medium text-ink">Live / demo URL</label>
           <input
             disabled={locked}
             data-testid="submission-live-url"
             value={form.liveUrl}
             onChange={(e) => setForm({ ...form, liveUrl: e.target.value })}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
           />
         </div>
 
-        {error && <p data-testid="submission-error" className="text-sm text-red-600">{error}</p>}
-        {message && <p data-testid="submission-message" className="text-sm text-green-700">{message}</p>}
+        {error && <p data-testid="submission-error" className="text-sm text-danger">{error}</p>}
+        {message && <p data-testid="submission-message" className="text-sm text-success">{message}</p>}
 
         {!locked && (
           <div className="flex gap-3">
@@ -189,7 +189,7 @@ export default function SubmitPage() {
               type="submit"
               disabled={busy}
               data-testid="submission-save-draft"
-              className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+              className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
             >
               Save draft
             </button>

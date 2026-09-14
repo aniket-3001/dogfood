@@ -85,23 +85,23 @@ export default function OrganizerPage() {
   return (
     <div className="space-y-10">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Organizer dashboard</h1>
-        {error && <p data-testid="dashboard-error" className="mt-2 text-sm text-red-600">{error}</p>}
-        {status && <p data-testid="dashboard-status" className="mt-2 text-sm text-green-700">{status}</p>}
+        <h1 className="text-2xl font-bold text-ink">Organizer dashboard</h1>
+        {error && <p data-testid="dashboard-error" className="mt-2 text-sm text-danger">{error}</p>}
+        {status && <p data-testid="dashboard-status" className="mt-2 text-sm text-success">{status}</p>}
       </div>
 
       <section>
-        <h2 className="text-lg font-semibold text-gray-900">Event settings</h2>
-        <p className="mt-1 text-xs text-gray-500">
+        <h2 className="text-lg font-semibold text-ink">Event settings</h2>
+        <p className="mt-1 text-xs text-muted">
           A new event starts as a hidden draft. Move it to a later status (and open the gallery /
           enable voting) once you&rsquo;re ready for participants and visitors to see it.
         </p>
         {!event ? (
-          <p className="mt-2 text-sm text-gray-500">Loading…</p>
+          <p className="mt-2 text-sm text-muted">Loading…</p>
         ) : (
           <div className="mt-3 flex max-w-lg flex-wrap gap-3">
             <div>
-              <label className="block text-xs text-gray-500">Status</label>
+              <label className="block text-xs text-muted">Status</label>
               <select
                 data-testid="event-status-select"
                 value={event.status}
@@ -111,7 +111,7 @@ export default function OrganizerPage() {
                     `Event status set to "${e.target.value}".`,
                   )
                 }
-                className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
               >
                 {EVENT_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -121,7 +121,7 @@ export default function OrganizerPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs text-gray-500">Gallery visibility</label>
+              <label className="block text-xs text-muted">Gallery visibility</label>
               <select
                 data-testid="event-gallery-select"
                 value={event.galleryVisibility}
@@ -131,7 +131,7 @@ export default function OrganizerPage() {
                     `Gallery visibility set to "${e.target.value}".`,
                   )
                 }
-                className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
               >
                 {GALLERY_VISIBILITIES.map((v) => (
                   <option key={v} value={v}>
@@ -141,7 +141,7 @@ export default function OrganizerPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs text-gray-500">Voting mode</label>
+              <label className="block text-xs text-muted">Voting mode</label>
               <select
                 data-testid="event-voting-select"
                 value={event.votingMode}
@@ -151,7 +151,7 @@ export default function OrganizerPage() {
                     `Voting mode set to "${e.target.value}".`,
                   )
                 }
-                className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
               >
                 {VOTING_MODES.map((v) => (
                   <option key={v} value={v}>
@@ -161,7 +161,7 @@ export default function OrganizerPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs text-gray-500">Voting access</label>
+              <label className="block text-xs text-muted">Voting access</label>
               <select
                 data-testid="event-voting-access-select"
                 value={event.votingAccess}
@@ -171,7 +171,7 @@ export default function OrganizerPage() {
                     `Voting access set to "${e.target.value}".`,
                   )
                 }
-                className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
               >
                 {VOTING_ACCESS_LEVELS.map((v) => (
                   <option key={v} value={v}>
@@ -185,22 +185,22 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-gray-900">Judging progress</h2>
+        <h2 className="text-lg font-semibold text-ink">Judging progress</h2>
         {!progress ? (
-          <p className="mt-2 text-sm text-gray-500">Loading…</p>
+          <p className="mt-2 text-sm text-muted">Loading…</p>
         ) : progress.byJudge.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-500">No assignments yet.</p>
+          <p className="mt-2 text-sm text-muted">No assignments yet.</p>
         ) : (
           <table className="mt-3 w-full max-w-lg text-sm">
             <thead>
-              <tr className="text-left text-gray-500">
+              <tr className="text-left text-muted">
                 <th className="pb-1">Judge</th>
                 <th className="pb-1">Completed</th>
               </tr>
             </thead>
             <tbody>
               {progress.byJudge.map((j) => (
-                <tr key={j.judgeUserId} className="border-t border-gray-100">
+                <tr key={j.judgeUserId} className="border-t border-line">
                   <td className="py-1 font-mono text-xs">{j.judgeUserId}</td>
                   <td className="py-1">
                     {j.completed} / {j.total}
@@ -214,7 +214,7 @@ export default function OrganizerPage() {
 
       <section className="grid gap-8 sm:grid-cols-2">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Add a track</h2>
+          <h2 className="text-lg font-semibold text-ink">Add a track</h2>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -231,13 +231,13 @@ export default function OrganizerPage() {
               data-testid="track-name"
               value={trackName}
               onChange={(e) => setTrackName(e.target.value)}
-              className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="flex-1 rounded-md border border-line px-3 py-2 text-sm"
             />
             <button type="submit" data-testid="track-add-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
               Add
             </button>
           </form>
-          <ul data-testid="track-list" className="mt-3 space-y-1 text-sm text-gray-600">
+          <ul data-testid="track-list" className="mt-3 space-y-1 text-sm text-muted">
             {tracks.map((t) => (
               <li key={t.id}>{t.name}</li>
             ))}
@@ -245,7 +245,7 @@ export default function OrganizerPage() {
         </div>
 
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Invite a judge</h2>
+          <h2 className="text-lg font-semibold text-ink">Invite a judge</h2>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -267,14 +267,14 @@ export default function OrganizerPage() {
               data-testid="judge-email"
               value={judgeEmail}
               onChange={(e) => setJudgeEmail(e.target.value)}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-line px-3 py-2 text-sm"
             />
             <select
               required
               data-testid="judge-track-select"
               value={judgeTrackId}
               onChange={(e) => setJudgeTrackId(e.target.value)}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-line px-3 py-2 text-sm"
             >
               <option value="" disabled>
                 Scope to track
@@ -293,7 +293,7 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-gray-900">Prizes</h2>
+        <h2 className="text-lg font-semibold text-ink">Prizes</h2>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -306,23 +306,23 @@ export default function OrganizerPage() {
           className="mt-3 flex flex-wrap items-end gap-3"
         >
           <div>
-            <label className="block text-xs text-gray-500">Prize name</label>
+            <label className="block text-xs text-muted">Prize name</label>
             <input
               required
               placeholder="e.g. Best AI/ML Hack"
               data-testid="prize-name"
               value={prizeName}
               onChange={(e) => setPrizeName(e.target.value)}
-              className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs text-gray-500">Track</label>
+            <label className="block text-xs text-muted">Track</label>
             <select
               data-testid="prize-track-select"
               value={prizeTrackId}
               onChange={(e) => setPrizeTrackId(e.target.value)}
-              className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
             >
               <option value="">Overall (event-wide)</option>
               {tracks.map((t) => (
@@ -336,7 +336,7 @@ export default function OrganizerPage() {
             Add
           </button>
         </form>
-        <ul data-testid="prize-list" className="mt-3 space-y-1 text-sm text-gray-600">
+        <ul data-testid="prize-list" className="mt-3 space-y-1 text-sm text-muted">
           {prizes.map((p) => (
             <li key={p.id}>
               {p.name}
@@ -347,8 +347,8 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-gray-900">Create a rubric</h2>
-        <p className="mt-1 text-xs text-gray-500">
+        <h2 className="text-lg font-semibold text-ink">Create a rubric</h2>
+        <p className="mt-1 text-xs text-muted">
           Criterion weights must sum to 1.0. Leave track blank for an event-wide rubric.
         </p>
         <form
@@ -372,13 +372,13 @@ export default function OrganizerPage() {
             data-testid="rubric-name"
             value={rubricName}
             onChange={(e) => setRubricName(e.target.value)}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-md border border-line px-3 py-2 text-sm"
           />
           <select
             data-testid="rubric-track-select"
             value={rubricTrackId}
             onChange={(e) => setRubricTrackId(e.target.value)}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-md border border-line px-3 py-2 text-sm"
           >
             <option value="">All tracks (event-wide)</option>
             {tracks.map((t) => (
@@ -400,7 +400,7 @@ export default function OrganizerPage() {
                   next[i] = { ...next[i], name: e.target.value };
                   setCriteria(next);
                 }}
-                className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="flex-1 rounded-md border border-line px-3 py-2 text-sm"
               />
               <input
                 required
@@ -415,18 +415,18 @@ export default function OrganizerPage() {
                   next[i] = { ...next[i], weight: Number(e.target.value) };
                   setCriteria(next);
                 }}
-                className="w-24 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="w-24 rounded-md border border-line px-3 py-2 text-sm"
               />
               <button
                 type="button"
                 onClick={() => setCriteria(criteria.filter((_, j) => j !== i))}
-                className="rounded-md border border-gray-300 px-2 text-sm text-gray-500 hover:bg-gray-50"
+                className="rounded-md border border-line px-2 text-sm text-muted hover:bg-surface-alt"
               >
                 ✕
               </button>
             </div>
           ))}
-          <div className="flex items-center justify-between text-xs text-gray-500">
+          <div className="flex items-center justify-between text-xs text-muted">
             <button
               type="button"
               onClick={() => setCriteria([...criteria, { name: "", weight: 0 }])}
@@ -445,7 +445,7 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-gray-900">Assign judges (algorithmic)</h2>
+        <h2 className="text-lg font-semibold text-ink">Assign judges (algorithmic)</h2>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -462,13 +462,13 @@ export default function OrganizerPage() {
           className="mt-3 flex flex-wrap items-end gap-3"
         >
           <div>
-            <label className="block text-xs text-gray-500">Track</label>
+            <label className="block text-xs text-muted">Track</label>
             <select
               required
               data-testid="assign-track-select"
               value={assignTrackId}
               onChange={(e) => setAssignTrackId(e.target.value)}
-              className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
             >
               <option value="" disabled>
                 Choose
@@ -481,14 +481,14 @@ export default function OrganizerPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs text-gray-500">Min judges/submission</label>
+            <label className="block text-xs text-muted">Min judges/submission</label>
             <input
               type="number"
               min={1}
               data-testid="assign-min-judges"
               value={minJudges}
               onChange={(e) => setMinJudges(Number(e.target.value))}
-              className="mt-1 w-24 rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="mt-1 w-24 rounded-md border border-line px-3 py-2 text-sm"
             />
           </div>
           <button type="submit" data-testid="assign-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
@@ -498,31 +498,31 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-gray-900">Results</h2>
+        <h2 className="text-lg font-semibold text-ink">Results</h2>
         <div className="mt-3 flex gap-3">
           <button
             data-testid="publish-results"
             onClick={() => run(() => api.post(`/events/${eventId}/results/publish`), "Results published.")}
-            className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+            className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink/90"
           >
             Publish results
           </button>
           <a
             href={`/events/${eventId}/results`}
             data-testid="view-results-link"
-            className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50"
+            className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface-alt"
           >
             View results
           </a>
         </div>
-        <p className="mt-2 text-xs text-gray-500">
+        <p className="mt-2 text-xs text-muted">
           Scores and vote tallies stay hidden from everyone but organizers until &ldquo;Publish
           results&rdquo; is clicked.
         </p>
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-gray-900">Duplicate submissions</h2>
+        <h2 className="text-lg font-semibold text-ink">Duplicate submissions</h2>
         <DuplicatesReport eventId={eventId} />
       </section>
     </div>
@@ -541,13 +541,13 @@ function DuplicatesReport({ eventId }: { eventId: string }) {
       .catch(() => setGroups([]));
   }, [eventId]);
 
-  if (!groups) return <p className="mt-2 text-sm text-gray-500">Loading…</p>;
-  if (groups.length === 0) return <p className="mt-2 text-sm text-gray-500">No likely duplicates detected.</p>;
+  if (!groups) return <p className="mt-2 text-sm text-muted">Loading…</p>;
+  if (groups.length === 0) return <p className="mt-2 text-sm text-muted">No likely duplicates detected.</p>;
 
   return (
     <ul className="mt-3 space-y-2 text-sm">
       {groups.map((g) => (
-        <li key={g.contentHash} className="rounded-md border border-yellow-200 bg-yellow-50 p-3">
+        <li key={g.contentHash} className="rounded-md border border-warning/30 bg-warning-soft p-3">
           {g.submissions.map((s) => s.name).join(" ≈ ")}
         </li>
       ))}

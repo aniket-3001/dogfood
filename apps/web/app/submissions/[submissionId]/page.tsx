@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import type { Comment, Submission } from "@hackpulse/shared";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
+import { Avatar, TagPill, ThumbnailOrInitials } from "../../../components/ui";
 
 export default function SubmissionDetailPage() {
   const { submissionId } = useParams<{ submissionId: string }>();
@@ -42,20 +43,21 @@ export default function SubmissionDetailPage() {
     }
   }
 
-  if (error) return <p className="text-sm text-red-600">{error}</p>;
-  if (!submission) return <p className="text-sm text-gray-500">Loading…</p>;
+  if (error) return <p className="text-sm text-danger">{error}</p>;
+  if (!submission) return <p className="text-sm text-muted">Loading…</p>;
 
   return (
     <div className="max-w-2xl">
-      <h1 className="text-2xl font-bold text-gray-900">{submission.name}</h1>
-      <p className="mt-1 text-sm text-gray-500">{submission.tagline}</p>
-      <p className="mt-4 whitespace-pre-wrap text-sm text-gray-700">{submission.description}</p>
+      <div className="h-40 overflow-hidden rounded-xl border border-line">
+        <ThumbnailOrInitials thumbnailUrl={submission.thumbnailUrl} name={submission.name} />
+      </div>
+      <h1 className="mt-5 font-display text-2xl font-bold text-ink">{submission.name}</h1>
+      <p className="mt-1 text-sm text-muted">{submission.tagline}</p>
+      <p className="mt-4 whitespace-pre-wrap text-sm text-ink">{submission.description}</p>
 
       <div className="mt-3 flex flex-wrap gap-1">
         {submission.techTags.map((t) => (
-          <span key={t} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
-            {t}
-          </span>
+          <TagPill key={t}>{t}</TagPill>
         ))}
       </div>
 
@@ -72,13 +74,20 @@ export default function SubmissionDetailPage() {
         )}
       </div>
 
-      <h2 className="mt-10 text-lg font-semibold text-gray-900">Comments</h2>
+      <h2 className="mt-10 font-display text-lg font-bold text-ink">Comments</h2>
       <div data-testid="comment-list" className="mt-3 space-y-3">
-        {comments.length === 0 && <p className="text-sm text-gray-500">No comments yet.</p>}
+        {comments.length === 0 && <p className="text-sm text-muted">No comments yet.</p>}
         {comments.map((c) => (
-          <div key={c.id} data-testid="comment-item" className="rounded-md border border-gray-200 bg-white p-3 text-sm">
-            <div className="font-medium text-gray-800">{c.authorLabel}</div>
-            <div className="mt-1 text-gray-600">{c.body}</div>
+          <div
+            key={c.id}
+            data-testid="comment-item"
+            className="flex gap-3 rounded-md border border-line bg-surface p-3 text-sm"
+          >
+            <Avatar name={c.authorLabel} size={28} />
+            <div>
+              <div className="font-medium text-ink">{c.authorLabel}</div>
+              <div className="mt-0.5 text-muted">{c.body}</div>
+            </div>
           </div>
         ))}
       </div>
@@ -92,15 +101,15 @@ export default function SubmissionDetailPage() {
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Leave a comment…"
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-md border border-line px-3 py-2 text-sm"
           />
-          {commentError && <p data-testid="comment-error" className="text-sm text-red-600">{commentError}</p>}
+          {commentError && <p data-testid="comment-error" className="text-sm text-danger">{commentError}</p>}
           <button type="submit" data-testid="comment-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
             Post comment
           </button>
         </form>
       ) : (
-        <p className="mt-3 text-sm text-gray-500">Sign in to leave a comment.</p>
+        <p className="mt-3 text-sm text-muted">Sign in to leave a comment.</p>
       )}
     </div>
   );

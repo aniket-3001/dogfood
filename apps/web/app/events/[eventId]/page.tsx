@@ -6,6 +6,13 @@ import { useParams } from "next/navigation";
 import type { Event, Prize, Submission } from "@hackpulse/shared";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
+import { CountdownChip, PrizeChip, StatusBadge, ThumbnailOrInitials, VoteBadge } from "../../../components/ui";
+
+interface VoteTallyRow {
+  submissionId: string;
+  totalVotes: number;
+  voterCount: number;
+}
 
 export default function EventPage() {
   const { eventId } = useParams<{ eventId: string }>();
@@ -13,12 +20,24 @@ export default function EventPage() {
   const [event, setEvent] = useState<Event | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [prizes, setPrizes] = useState<Prize[]>([]);
+  const [tally, setTally] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api
       .get<Event>(`/events/${eventId}`)
-      .then(setEvent)
+      .then((e) => {
+        setEvent(e);
+        // Vote tallies stay hidden from the public until results are
+        // published (FR-RESULT-02) — only ask once we know that's true,
+        // rather than relying on the API's 403 to hide the UI reactively.
+        if (e.status === "results_published") {
+          api
+            .get<VoteTallyRow[]>(`/events/${eventId}/votes/tally`)
+            .then((rows) => setTally(Object.fromEntries(rows.map((r) => [r.submissionId, r.totalVotes]))))
+            .catch(() => {});
+        }
+      })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load event"));
     api
       .get<{ items: Submission[] }>(`/events/${eventId}/gallery`)
@@ -36,28 +55,32 @@ export default function EventPage() {
   const isOrganizer = user?.isAdmin || role === "organizer";
   const isJudge = role === "judge";
 
-  if (error) return <p className="text-sm text-red-600">{error}</p>;
-  if (!event) return <p className="text-sm text-gray-500">Loading…</p>;
+  if (error) return <p className="text-sm text-danger">{error}</p>;
+  if (!event) return <p className="text-sm text-muted">Loading…</p>;
 
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">{event.name}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-gray-500">{event.description}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={event.status} />
+            {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
+          </div>
+          <h1 className="mt-2 font-display text-2xl font-bold text-ink">{event.name}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted">{event.description}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {event.votingMode !== "disabled" && (
             <Link
               href={`/events/${eventId}/vote`}
-              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50"
+              className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-alt"
             >
               Vote
             </Link>
           )}
           <Link
             href={`/events/${eventId}/results`}
-            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50"
+            className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-alt"
           >
             Results
           </Link>
@@ -65,7 +88,7 @@ export default function EventPage() {
             <>
               <Link
                 href={`/events/${eventId}/team`}
-                className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50"
+                className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-alt"
               >
                 My team
               </Link>
@@ -98,50 +121,58 @@ export default function EventPage() {
 
       {prizes.length > 0 && (
         <div className="mt-8">
-          <h2 className="text-lg font-semibold text-gray-900">Prizes</h2>
-          <ul className="mt-2 space-y-1 text-sm text-gray-600">
+          <h2 className="font-display text-lg font-bold text-ink">Prizes</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
             {prizes.map((p) => (
-              <li key={p.id}>
-                <span className="font-medium text-gray-800">{p.name}</span>
-                {p.description ? ` — ${p.description}` : ""}
-              </li>
+              <PrizeChip key={p.id} name={p.description ? `${p.name} — ${p.description}` : p.name} />
             ))}
-          </ul>
+          </div>
         </div>
       )}
 
-      <h2 className="mt-8 text-lg font-semibold text-gray-900">Gallery</h2>
+      <h2 className="mt-8 font-display text-lg font-bold text-ink">Gallery</h2>
       {submissions.length === 0 ? (
-        <p className="mt-2 text-sm text-gray-500">No public submissions yet.</p>
+        <p className="mt-2 text-sm text-muted">No public submissions yet.</p>
       ) : (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {submissions.map((s) => (
-            <div key={s.id} className="rounded-lg border border-gray-200 bg-white p-4">
-              <Link href={`/submissions/${s.id}`}>
-                <h3 className="font-semibold text-gray-900 hover:text-accent">{s.name}</h3>
+            <div
+              key={s.id}
+              className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+            >
+              <Link href={`/submissions/${s.id}`} className="block h-28 w-full">
+                <ThumbnailOrInitials thumbnailUrl={s.thumbnailUrl} name={s.name} />
               </Link>
-              <p className="mt-1 text-sm text-gray-500">{s.tagline}</p>
-              <div className="mt-2 flex flex-wrap gap-1">
-                {s.techTags.map((t) => (
-                  <span key={t} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
-                    {t}
-                  </span>
-                ))}
-              </div>
-              <div className="mt-3 flex gap-3">
-                <Link href={`/submissions/${s.id}`} className="text-sm text-accent hover:underline">
-                  Details & comments →
-                </Link>
-                {s.liveUrl && (
-                  <a
-                    href={s.liveUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm text-gray-500 hover:underline"
-                  >
-                    Live demo
-                  </a>
-                )}
+              <div className="p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <Link href={`/submissions/${s.id}`}>
+                    <h3 className="font-display font-bold text-ink hover:text-accent">{s.name}</h3>
+                  </Link>
+                  {tally[s.id] !== undefined && <VoteBadge count={tally[s.id]} />}
+                </div>
+                <p className="mt-1 text-sm text-muted">{s.tagline}</p>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {s.techTags.map((t) => (
+                    <span key={t} className="rounded-full bg-surface-alt px-2 py-0.5 text-xs text-muted">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-3 flex gap-3">
+                  <Link href={`/submissions/${s.id}`} className="text-sm text-accent hover:underline">
+                    Details & comments →
+                  </Link>
+                  {s.liveUrl && (
+                    <a
+                      href={s.liveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-muted hover:underline"
+                    >
+                      Live demo
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
           ))}
