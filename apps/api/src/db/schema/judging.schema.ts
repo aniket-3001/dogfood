@@ -141,10 +141,10 @@ export const pairwiseComparisons = pgTable("pairwise_comparisons", {
     .references(() => user.id),
   submissionAId: uuid("submission_a_id")
     .notNull()
-    .references(() => submissions.id),
+    .references(() => submissions.id, { onDelete: "cascade" }),
   submissionBId: uuid("submission_b_id")
     .notNull()
-    .references(() => submissions.id),
+    .references(() => submissions.id, { onDelete: "cascade" }),
   winner: pairwiseWinnerEnum("winner").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

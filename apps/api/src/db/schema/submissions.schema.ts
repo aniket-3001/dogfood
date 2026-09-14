@@ -14,7 +14,7 @@ export const submissions = pgTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     trackId: uuid("track_id")
       .notNull()
-      .references(() => tracks.id),
+      .references(() => tracks.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     tagline: text("tagline").notNull().default(""),
     description: text("description").notNull().default(""),
