@@ -67,7 +67,10 @@ export default function TeamPage() {
         <h2 className="mt-6 text-sm font-semibold text-gray-700">Members</h2>
         <ul data-testid="team-members" className="mt-2 space-y-1 text-sm text-gray-600">
           {team.members.map((m) => (
-            <li key={m.id}>{m.userId === team.ownerUserId ? `${m.userId} (owner)` : m.userId}</li>
+            <li key={m.id}>
+              {m.userName}
+              {m.userId === team.ownerUserId ? " (owner)" : ""}
+            </li>
           ))}
         </ul>
       </div>

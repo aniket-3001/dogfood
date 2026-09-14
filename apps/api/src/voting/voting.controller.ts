@@ -32,11 +32,11 @@ export class VotingController {
     @Body(new ZodValidationPipe(CastVoteInput)) body: CastVoteInput,
     @CurrentUser() user: CurrentUserType | null,
     @Headers("x-voter-token") voterToken: string | undefined,
+    @Headers("x-voter-email") voterEmail: string | undefined,
     @Req() req: RequestWithIp,
   ) {
-    const voter = this.voting.resolveVoter(user, voterToken);
     const ipHash = createHash("sha256").update(req.ip).digest("hex");
-    return this.voting.castVote(eventId, body, voter, ipHash);
+    return this.voting.castVote(eventId, body, user, voterToken, voterEmail, ipHash);
   }
 
   @Get("votes/tally")

@@ -25,5 +25,6 @@ export const TeamMember = z.object({
   teamId: z.string().uuid(),
   userId: z.string(),
   joinedAt: z.string().datetime(),
+  userName: z.string(),
 });
 export type TeamMember = z.infer<typeof TeamMember>;

@@ -8,7 +8,8 @@ Named attacks against a hackathon platform, what actually stops each one in this
 
 **Mitigated**:
 - Authenticated voting: one vote row per `(event, submission, voter)` — enforced by a unique constraint (`votes` table), not just application logic, so even a raced double-submit can't create two rows (`onConflictDoUpdate` replaces, never duplicates).
-- Anonymous voting (`open_link`/`email_gated`): the client supplies an `X-Voter-Token`; the same unique constraint applies keyed on that token (`voting.service.ts`). This stops naive repeat-voting from the same browser session.
+- Anonymous voting (`open_link`): the client supplies an `X-Voter-Token`; the same unique constraint applies keyed on that token (`voting.service.ts`). This stops naive repeat-voting from the same browser session.
+- `email_gated`: the voter supplies an email address (`X-Voter-Email`) instead of a token, and the same unique constraint keys on it (normalized to lowercase) — raises the bar from "clear browser storage" to "type a different email each time." This is **not** verified-mailbox voting: there is no outbound email in this project (`NFR-OPS-01`), so nothing confirms the voter actually controls the address they typed. It is a self-reported identity, one notch stronger than `open_link` and no more.
 - Rate limiting: 20 votes/minute per voter identity (`RateLimiterService`, `voting.service.ts`), which bounds how fast even a determined script can hammer the endpoint.
 - Quadratic mode structurally reduces the payoff of Sybil accounts for concentrating influence on one project — each identity's budget is fixed and the marginal cost of votes on one target rises with the square, so splitting into two honest identities gets you *less* combined influence on one target than one identity with double the budget would, not more.
 

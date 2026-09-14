@@ -28,6 +28,8 @@ export interface VoterIdentity {
   isAuthenticated: boolean;
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 @Injectable()
 export class VotingService {
   constructor(
@@ -36,6 +38,10 @@ export class VotingService {
     private readonly audit: AuditService,
   ) {}
 
+  // Ballot viewing only needs a stable identity to seed the per-voter
+  // shuffle (FR-VOTE-03) — it isn't the "may this voter cast a vote" gate,
+  // so it stays access-mode-agnostic and keeps accepting either an account
+  // or a client-generated token.
   resolveVoter(currentUser: CurrentUser | null, voterToken: string | undefined): VoterIdentity {
     if (currentUser) {
       return { voterId: `user:${currentUser.id}`, isAuthenticated: true };
@@ -49,6 +55,48 @@ export class VotingService {
         message: "Anonymous voting requires an X-Voter-Token header (client-generated, persisted)",
       },
     });
+  }
+
+  // The actual "may this voter cast a vote" gate — branches on the event's
+  // configured votingAccess. Found live: email_gated was accepted as a
+  // valid value everywhere (schema, dashboard select) but nothing ever
+  // actually branched on it, so it silently behaved exactly like
+  // open_link. Honest about its own limits: this project has no outbound
+  // email (NFR-OPS-01), so there is no way to verify the voter actually
+  // controls the address they typed — this only raises the bar from "clear
+  // your browser storage to vote again" (open_link) to "type a new email
+  // address each time" (email_gated), not to verified-identity voting.
+  private resolveVoterForCasting(
+    event: { votingAccess: string },
+    currentUser: CurrentUser | null,
+    voterToken: string | undefined,
+    voterEmail: string | undefined,
+  ): VoterIdentity {
+    if (currentUser) {
+      return { voterId: `user:${currentUser.id}`, isAuthenticated: true };
+    }
+
+    if (event.votingAccess === "authenticated") {
+      throw new ForbiddenException({
+        error: { code: "FORBIDDEN", message: "This event requires an account to vote" },
+      });
+    }
+
+    if (event.votingAccess === "email_gated") {
+      const normalized = voterEmail?.trim().toLowerCase();
+      if (!normalized || !EMAIL_PATTERN.test(normalized)) {
+        throw new BadRequestException({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "This event requires a valid email address to vote (X-Voter-Email header)",
+          },
+        });
+      }
+      return { voterId: `email:${normalized}`, isAuthenticated: false };
+    }
+
+    // open_link
+    return this.resolveVoter(currentUser, voterToken);
   }
 
   // FR-VOTE-03 — deterministic-per-voter randomized order.
@@ -66,16 +114,11 @@ export class VotingService {
   async castVote(
     eventId: string,
     input: CastVoteInput,
-    voter: VoterIdentity,
+    currentUser: CurrentUser | null,
+    voterToken: string | undefined,
+    voterEmail: string | undefined,
     ipHash: string,
   ) {
-    if (!this.rateLimiter.consume("vote", voter.voterId, 60_000, 20)) {
-      throw new HttpException(
-        { error: { code: "RATE_LIMITED", message: "Too many votes cast — slow down" } },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
       throw new NotFoundException();
@@ -85,10 +128,17 @@ export class VotingService {
         error: { code: "FORBIDDEN", message: "Voting is not enabled for this event" },
       });
     }
-    if (event.votingAccess === "authenticated" && !voter.isAuthenticated) {
-      throw new ForbiddenException({
-        error: { code: "FORBIDDEN", message: "This event requires an account to vote" },
-      });
+
+    // Resolved here, after the event is loaded, because which identity is
+    // even acceptable (account / token / email) depends on the event's
+    // own votingAccess setting.
+    const voter = this.resolveVoterForCasting(event, currentUser, voterToken, voterEmail);
+
+    if (!this.rateLimiter.consume("vote", voter.voterId, 60_000, 20)) {
+      throw new HttpException(
+        { error: { code: "RATE_LIMITED", message: "Too many votes cast — slow down" } },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
 
     const [submission] = await this.db

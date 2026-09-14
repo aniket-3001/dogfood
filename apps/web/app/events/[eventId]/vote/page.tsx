@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import type { Submission } from "@hackpulse/shared";
+import type { Event, Submission } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
 
@@ -19,17 +19,24 @@ function getVoterToken(): string {
 export default function VotePage() {
   const { eventId } = useParams<{ eventId: string }>();
   const { user } = useAuth();
+  const [event, setEvent] = useState<Event | null>(null);
   const [ballot, setBallot] = useState<Submission[] | null>(null);
   const [votesInput, setVotesInput] = useState<Record<string, number>>({});
+  const [voterEmail, setVoterEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const emailGated = !user && event?.votingAccess === "email_gated";
+
   function headers(): Record<string, string> {
-    return user ? {} : { "X-Voter-Token": getVoterToken() };
+    if (user) return {};
+    if (emailGated) return { "X-Voter-Email": voterEmail.trim() };
+    return { "X-Voter-Token": getVoterToken() };
   }
 
   useEffect(() => {
-    fetch(`/api/v1/events/${eventId}/ballot`, { headers: headers() })
+    api.get<Event>(`/events/${eventId}`).then(setEvent).catch(() => {});
+    fetch(`/api/v1/events/${eventId}/ballot`, { headers: user ? {} : { "X-Voter-Token": getVoterToken() } })
       .then((r) => r.json())
       .then(setBallot)
       .catch(() => setError("Failed to load ballot"));
@@ -39,6 +46,10 @@ export default function VotePage() {
   async function castVote(submissionId: string) {
     setError(null);
     setMessage(null);
+    if (emailGated && !voterEmail.trim()) {
+      setError("Enter your email to vote in this event.");
+      return;
+    }
     try {
       const res = await fetch(`/api/v1/events/${eventId}/votes`, {
         method: "POST",
@@ -62,6 +73,24 @@ export default function VotePage() {
       <p className="mt-1 text-sm text-gray-500">
         Ballot order is randomized per voter to avoid position bias.
       </p>
+      {emailGated && (
+        <div className="mt-4 max-w-sm">
+          <label className="block text-sm font-medium text-gray-700">Your email</label>
+          <input
+            type="email"
+            required
+            placeholder="you@example.com"
+            data-testid="voter-email"
+            value={voterEmail}
+            onChange={(e) => setVoterEmail(e.target.value)}
+            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          />
+          <p className="mt-1 text-xs text-gray-400">
+            This event limits one vote per email address. We don&rsquo;t verify you own it — it&rsquo;s
+            only used to prevent one person voting many times from the same browser.
+          </p>
+        </div>
+      )}
       {error && <p data-testid="vote-error" className="mt-2 text-sm text-red-600">{error}</p>}
       {message && <p data-testid="vote-message" className="mt-2 text-sm text-green-700">{message}</p>}
 

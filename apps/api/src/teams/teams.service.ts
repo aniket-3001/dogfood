@@ -9,7 +9,7 @@ import { and, count, eq } from "drizzle-orm";
 import type { CreateTeamInput, CurrentUser } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
-import { events, teamMembers, teams } from "../db/schema";
+import { events, teamMembers, teams, user } from "../db/schema";
 import { generateInviteCode } from "./invite-code";
 
 function isOrganizerOrAdmin(user: CurrentUser | null, eventId: string): boolean {
@@ -46,8 +46,23 @@ export class TeamsService {
     });
   }
 
+  // Found live: the web team page had nothing but the bare userId to
+  // display ("A3ZIcGJ45m8o5dXoGKkoBARIXdpt0221 (owner)") because this
+  // never joined to the user table for a name. A teammate's display name
+  // is not sensitive the way an email address is — every member of a team
+  // already knows who's on it — so it's safe to include unconditionally.
   private async getMembers(teamId: string) {
-    return this.db.select().from(teamMembers).where(eq(teamMembers.teamId, teamId));
+    return this.db
+      .select({
+        id: teamMembers.id,
+        teamId: teamMembers.teamId,
+        userId: teamMembers.userId,
+        joinedAt: teamMembers.joinedAt,
+        userName: user.name,
+      })
+      .from(teamMembers)
+      .innerJoin(user, eq(user.id, teamMembers.userId))
+      .where(eq(teamMembers.teamId, teamId));
   }
 
   // Backs the web UI's "my team" view — there is no way to navigate to a
