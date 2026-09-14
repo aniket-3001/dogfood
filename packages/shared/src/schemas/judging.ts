@@ -15,13 +15,23 @@ export const RubricCriterionInput = z.object({
 });
 export type RubricCriterionInput = z.infer<typeof RubricCriterionInput>;
 
-export const CreateRubricInput = z.object({
-  name: z.string().min(1),
-  trackId: z.string().uuid().nullable().default(null),
-  scaleMin: z.number().int().default(1),
-  scaleMax: z.number().int().default(5),
-  criteria: z.array(RubricCriterionInput).min(1),
-});
+export const CreateRubricInput = z
+  .object({
+    name: z.string().min(1),
+    trackId: z.string().uuid().nullable().default(null),
+    // Bounded to fit criterion_scores.value's numeric(4,2) column (max
+    // 99.99) — found live: an unbounded scaleMax let an organizer
+    // configure a rubric (e.g. 0-100) that a judge could not actually be
+    // scored on, since any score near the top of the scale overflowed the
+    // column and 500'd instead of ever reaching a validation error.
+    scaleMin: z.number().int().min(0).max(99).default(1),
+    scaleMax: z.number().int().min(1).max(99).default(5),
+    criteria: z.array(RubricCriterionInput).min(1),
+  })
+  .refine((v) => v.scaleMax > v.scaleMin, {
+    message: "scaleMax must be greater than scaleMin",
+    path: ["scaleMax"],
+  });
 export type CreateRubricInput = z.infer<typeof CreateRubricInput>;
 
 // Output shapes, as returned by the API — distinct from the *Input schemas
