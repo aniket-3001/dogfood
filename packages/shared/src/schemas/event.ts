@@ -75,3 +75,41 @@ export type Track = z.infer<typeof Track>;
 
 export const CreateTrackInput = Track.omit({ id: true, eventId: true });
 export type CreateTrackInput = z.infer<typeof CreateTrackInput>;
+
+// FR-SUB-01 — organizer-defined custom questions, scoped event-wide
+// (trackId null) or to one track.
+export const CustomQuestionType = z.enum([
+  "text",
+  "long_text",
+  "url",
+  "number",
+  "single_select",
+  "multi_select",
+]);
+export type CustomQuestionType = z.infer<typeof CustomQuestionType>;
+
+export const CreateCustomQuestionInput = z
+  .object({
+    trackId: z.string().uuid().nullable().default(null),
+    label: z.string().min(1),
+    type: CustomQuestionType,
+    options: z.array(z.string().min(1)).nullable().default(null),
+    required: z.boolean().default(false),
+  })
+  .refine(
+    (v) => (v.type === "single_select" || v.type === "multi_select" ? !!v.options && v.options.length > 0 : true),
+    { message: "options is required for single_select/multi_select questions", path: ["options"] },
+  );
+export type CreateCustomQuestionInput = z.infer<typeof CreateCustomQuestionInput>;
+
+export const CustomQuestion = z.object({
+  id: z.string().uuid(),
+  eventId: z.string().uuid(),
+  trackId: z.string().uuid().nullable(),
+  label: z.string(),
+  type: CustomQuestionType,
+  options: z.array(z.string()).nullable(),
+  required: z.boolean(),
+  sortOrder: z.number().int(),
+});
+export type CustomQuestion = z.infer<typeof CustomQuestion>;

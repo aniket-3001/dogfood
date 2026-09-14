@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Put } from "@nestjs/common";
 import {
   CreateSubmissionInput,
+  SetCustomAnswersInput,
   UpdateSubmissionInput,
   type CurrentUser as CurrentUserType,
 } from "@hackpulse/shared";
@@ -61,5 +62,25 @@ export class SubmissionsController {
   @Get("submissions/:submissionId/revisions")
   revisions(@Param("submissionId") submissionId: string, @CurrentUser() user: CurrentUserType) {
     return this.submissions.revisions(submissionId, user);
+  }
+
+  @Put("submissions/:submissionId/custom-answers")
+  setCustomAnswers(
+    @Param("submissionId") submissionId: string,
+    @Body(new ZodValidationPipe(SetCustomAnswersInput)) body: SetCustomAnswersInput,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.submissions.setCustomAnswers(submissionId, body, user);
+  }
+
+  // @Public() to match GET submissions/:submissionId's own visibility
+  // rules (a public gallery visitor can view a submitted project's
+  // details without an account) — getCustomAnswers() re-checks the same
+  // draft/gallery-visibility gate findOne() enforces before returning
+  // anything, rather than trusting the route decorator alone.
+  @Get("submissions/:submissionId/custom-answers")
+  @Public()
+  getCustomAnswers(@Param("submissionId") submissionId: string, @CurrentUser() user: CurrentUserType | null) {
+    return this.submissions.getCustomAnswers(submissionId, user);
   }
 }
