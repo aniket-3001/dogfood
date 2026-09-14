@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { CurrentUser, SaveScoreInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
@@ -31,7 +31,7 @@ export class ScoringService {
     const candidates = await this.db
       .select()
       .from(rubrics)
-      .where(eq(rubrics.eventId, eventId));
+      .where(and(eq(rubrics.eventId, eventId), eq(rubrics.archived, false)));
     const trackSpecific = candidates.find((r) => r.trackId === trackId);
     return trackSpecific ?? candidates.find((r) => r.trackId === null) ?? null;
   }

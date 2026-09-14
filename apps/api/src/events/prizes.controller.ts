@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
 import { CreatePrizeInput } from "@hackpulse/shared";
 import { PrizesService } from "./prizes.service";
 import { Public } from "../common/decorators/public.decorator";
@@ -22,5 +22,11 @@ export class PrizesController {
   @Public()
   list(@Param("eventId") eventId: string) {
     return this.prizes.listForEvent(eventId);
+  }
+
+  @Delete(":prizeId")
+  @Roles("organizer")
+  delete(@Param("eventId") eventId: string, @Param("prizeId") prizeId: string) {
+    return this.prizes.delete(eventId, prizeId);
   }
 }

@@ -180,4 +180,34 @@ export class EventsService {
 
     return track;
   }
+
+  // Deleting a track cascades to its submissions, prizes, and rubrics
+  // (FK onDelete: cascade) — too destructive to allow once anyone has
+  // actually submitted into it, so that case is blocked outright rather
+  // than left to silently wipe data.
+  async deleteTrack(eventId: string, trackId: string) {
+    const [track] = await this.db
+      .select()
+      .from(tracks)
+      .where(and(eq(tracks.id, trackId), eq(tracks.eventId, eventId)));
+    if (!track) {
+      throw new NotFoundException();
+    }
+
+    const [submission] = await this.db
+      .select({ id: submissions.id })
+      .from(submissions)
+      .where(eq(submissions.trackId, trackId))
+      .limit(1);
+    if (submission) {
+      throw new ConflictException({
+        error: {
+          code: "CONFLICT",
+          message: "This track has submissions in it and can't be deleted",
+        },
+      });
+    }
+
+    await this.db.delete(tracks).where(eq(tracks.id, trackId));
+  }
 }

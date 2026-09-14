@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
 import { InviteJudgeInput } from "@hackpulse/shared";
 import { JudgesService } from "./judges.service";
 import { Roles } from "../common/decorators/roles.decorator";
@@ -15,5 +15,17 @@ export class JudgesController {
     @Body(new ZodValidationPipe(InviteJudgeInput)) body: InviteJudgeInput,
   ) {
     return this.judges.invite(eventId, body);
+  }
+
+  @Get()
+  @Roles("organizer")
+  list(@Param("eventId") eventId: string) {
+    return this.judges.listForEvent(eventId);
+  }
+
+  @Delete(":eventRoleId")
+  @Roles("organizer")
+  remove(@Param("eventId") eventId: string, @Param("eventRoleId") eventRoleId: string) {
+    return this.judges.remove(eventId, eventRoleId);
   }
 }

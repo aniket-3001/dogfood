@@ -105,6 +105,91 @@ export function TagPill({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Styled stand-in for window.confirm() — the native browser dialog ("this
+// site says...") can't be themed at all and looks jarring next to the
+// rest of the app's custom UI. Renders nothing when closed; the caller
+// owns the open/pending state (see useConfirm below for the common case).
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  confirmLabel = "Confirm",
+  danger = false,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title?: string;
+  message: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      onClick={onCancel}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        className="w-full max-w-sm rounded-lg border border-line bg-surface p-5 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {title && <h3 className="font-display text-base font-bold text-ink">{title}</h3>}
+        <p className={`text-sm text-muted ${title ? "mt-1.5" : ""}`}>{message}</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-alt"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            autoFocus
+            className={`rounded-md px-3 py-1.5 text-sm font-medium text-white ${
+              danger ? "bg-danger hover:bg-danger/90" : "bg-accent hover:bg-accent-dark"
+            }`}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Pairs with ConfirmDialog to replace `if (!confirm(msg)) return; doIt();`
+// call sites with `ask(msg, doIt)` — same call-site shape, styled dialog.
+export function useConfirm() {
+  const [pending, setPending] = useState<{ message: string; onConfirm: () => void } | null>(null);
+
+  function ask(message: string, onConfirm: () => void) {
+    setPending({ message, onConfirm });
+  }
+
+  const dialog = (
+    <ConfirmDialog
+      open={pending !== null}
+      message={pending?.message ?? ""}
+      danger
+      confirmLabel="Remove"
+      onConfirm={() => {
+        pending?.onConfirm();
+        setPending(null);
+      }}
+      onCancel={() => setPending(null)}
+    />
+  );
+
+  return { ask, dialog };
+}
+
 // A gradient placeholder used whenever a submission has no thumbnailUrl —
 // initials from its name, deterministic color from the same hash as
 // Avatar so a team's identity stays visually consistent across the app.

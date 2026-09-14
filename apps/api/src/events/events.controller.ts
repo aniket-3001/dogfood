@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import {
   CreateEventInput,
   CreateTrackInput,
@@ -61,5 +61,11 @@ export class EventsController {
     @Body(new ZodValidationPipe(CreateTrackInput)) body: CreateTrackInput,
   ) {
     return this.events.createTrack(eventId, body);
+  }
+
+  @Delete(":eventId/tracks/:trackId")
+  @Roles("organizer")
+  deleteTrack(@Param("eventId") eventId: string, @Param("trackId") trackId: string) {
+    return this.events.deleteTrack(eventId, trackId);
   }
 }

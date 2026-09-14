@@ -1,4 +1,5 @@
 import {
+  boolean,
   integer,
   jsonb,
   numeric,
@@ -51,6 +52,10 @@ export const rubrics = pgTable("rubrics", {
   name: text("name").notNull(),
   scaleMin: integer("scale_min").notNull().default(1),
   scaleMax: integer("scale_max").notNull().default(5),
+  // A rubric with scores against it can't be hard-deleted (would destroy
+  // judging data) — archiving is the way out: it stops being offered for
+  // new scoring while every existing score stays intact and traceable.
+  archived: boolean("archived").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

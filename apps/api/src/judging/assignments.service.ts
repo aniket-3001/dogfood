@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { CreateAssignmentsInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
-import { eventRoles, judgeAssignments, judgeTrackScopes, submissions, user } from "../db/schema";
+import { eventRoles, judgeAssignments, judgeTrackScopes, submissions, tracks, user } from "../db/schema";
 
 @Injectable()
 export class AssignmentsService {
@@ -189,6 +189,18 @@ export class AssignmentsService {
       bySubmission.set(a.submissionId, s);
     }
 
-    return { byJudge: [...byJudge.values()], bySubmission: [...bySubmission.values()] };
+    // Assignment is manual/organizer-triggered and doesn't re-run itself
+    // when a submission arrives after the last run — surfacing the count
+    // here lets the dashboard nudge the organizer to re-run it, instead of
+    // a late submission silently sitting invisible to every judge.
+    const assignedSubmissionIds = new Set(rows.map((a) => a.submissionId));
+    const submittedRows = await this.db
+      .select({ id: submissions.id })
+      .from(submissions)
+      .innerJoin(tracks, eq(tracks.id, submissions.trackId))
+      .where(and(eq(tracks.eventId, eventId), eq(submissions.status, "submitted")));
+    const unassignedCount = submittedRows.filter((s) => !assignedSubmissionIds.has(s.id)).length;
+
+    return { byJudge: [...byJudge.values()], bySubmission: [...bySubmission.values()], unassignedCount };
   }
 }

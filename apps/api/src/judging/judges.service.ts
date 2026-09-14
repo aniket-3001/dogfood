@@ -3,7 +3,7 @@ import { and, eq, ilike, inArray } from "drizzle-orm";
 import type { InviteJudgeInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
-import { events, eventRoles, judgeTrackScopes, tracks, user } from "../db/schema";
+import { events, eventRoles, judgeAssignments, judgeTrackScopes, tracks, user } from "../db/schema";
 
 @Injectable()
 export class JudgesService {
@@ -75,6 +75,53 @@ export class JudgesService {
       }
 
       return { userId: invitee.id, eventRoleId: role.id, trackIds: input.trackIds };
+    });
+  }
+
+  async listForEvent(eventId: string) {
+    const roles = await this.db
+      .select({ eventRoleId: eventRoles.id, userId: user.id, name: user.name, email: user.email })
+      .from(eventRoles)
+      .innerJoin(user, eq(user.id, eventRoles.userId))
+      .where(and(eq(eventRoles.eventId, eventId), eq(eventRoles.role, "judge")));
+
+    return Promise.all(
+      roles.map(async (r) => {
+        const scopedTracks = await this.db
+          .select({ id: tracks.id, name: tracks.name })
+          .from(judgeTrackScopes)
+          .innerJoin(tracks, eq(tracks.id, judgeTrackScopes.trackId))
+          .where(eq(judgeTrackScopes.eventRoleId, r.eventRoleId));
+        return { ...r, tracks: scopedTracks };
+      }),
+    );
+  }
+
+  // Deletes the eventRole (cascades judgeTrackScopes) and this judge's
+  // assignments for the event — judgeAssignments.judgeUserId points at
+  // user.id, not eventRoles, so it wouldn't otherwise be cleaned up.
+  // Cascades scores/criterionScores/scoreRevisions for those assignments;
+  // the frontend confirms with the organizer before calling this.
+  async remove(eventId: string, eventRoleId: string) {
+    const [role] = await this.db
+      .select()
+      .from(eventRoles)
+      .where(
+        and(
+          eq(eventRoles.id, eventRoleId),
+          eq(eventRoles.eventId, eventId),
+          eq(eventRoles.role, "judge"),
+        ),
+      );
+    if (!role) {
+      throw new NotFoundException();
+    }
+
+    await this.db.transaction(async (tx) => {
+      await tx
+        .delete(judgeAssignments)
+        .where(and(eq(judgeAssignments.eventId, eventId), eq(judgeAssignments.judgeUserId, role.userId)));
+      await tx.delete(eventRoles).where(eq(eventRoles.id, eventRoleId));
     });
   }
 }

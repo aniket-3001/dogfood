@@ -77,19 +77,51 @@ export default function SubmissionDetailPage() {
       <h2 className="mt-10 font-display text-lg font-bold text-ink">Comments</h2>
       <div data-testid="comment-list" className="mt-3 space-y-3">
         {comments.length === 0 && <p className="text-sm text-muted">No comments yet.</p>}
-        {comments.map((c) => (
-          <div
-            key={c.id}
-            data-testid="comment-item"
-            className="flex gap-3 rounded-md border border-line bg-surface p-3 text-sm"
-          >
-            <Avatar name={c.authorLabel} size={28} />
-            <div>
-              <div className="font-medium text-ink">{c.authorLabel}</div>
-              <div className="mt-0.5 text-muted">{c.body}</div>
+        {comments.map((c) => {
+          // The backend is the real authority (author or organizer/admin
+          // of *this* comment's event) — Submission doesn't carry its
+          // parent eventId, so this is a client-side heuristic that only
+          // decides whether to show the button, not whether the action
+          // succeeds. An organizer of a different event sees it too and
+          // gets a clean 403 if they try; nothing unsafe about that.
+          const canRemove =
+            !!user &&
+            (c.authorUserId === user.id ||
+              user.isAdmin ||
+              user.eventRoles.some((r) => r.role === "organizer"));
+          return (
+            <div
+              key={c.id}
+              data-testid="comment-item"
+              className="flex items-start justify-between gap-3 rounded-md border border-line bg-surface p-3 text-sm"
+            >
+              <div className="flex gap-3">
+                <Avatar name={c.authorLabel} size={28} />
+                <div>
+                  <div className="font-medium text-ink">{c.authorLabel}</div>
+                  <div className="mt-0.5 text-muted">{c.body}</div>
+                </div>
+              </div>
+              {canRemove && (
+                <button
+                  type="button"
+                  data-testid={`comment-remove-${c.id}`}
+                  onClick={async () => {
+                    try {
+                      await api.delete(`/comments/${c.id}`);
+                      loadComments();
+                    } catch (err) {
+                      setCommentError(err instanceof ApiError ? err.message : "Failed to remove comment");
+                    }
+                  }}
+                  className="shrink-0 rounded-md border border-line px-2 py-0.5 text-xs text-muted hover:bg-surface-alt"
+                >
+                  Remove
+                </button>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {user ? (

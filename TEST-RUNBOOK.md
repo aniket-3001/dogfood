@@ -1,0 +1,236 @@
+# HackPulse Test Runbook
+
+Every feature in the brief, one row each, with the exact click-path or the exact `curl` call to prove it works.
+
+## Quickstart
+
+```bash
+# from the repo root
+docker compose up
+```
+
+| | |
+|---|---|
+| Web app | `http://localhost:3000` |
+| API direct | `http://localhost:3001/api/v1` (health check: `/health`) |
+| Seeded event | slug `demo-hackathon` — 2 tracks, a weighted rubric, 2 teams with submitted projects, one already-scored |
+
+**Seeded accounts** — password `correct-horse-battery` for all:
+
+| Role | Email |
+|---|---|
+| Instance admin | `admin@hackpulse.local` |
+| Organizer | `organizer@hackpulse.local` |
+| Judges | `judge1@hackpulse.local`, `judge2@hackpulse.local` |
+| Participants | `alice@`, `bob@`, `carol@hackpulse.local` |
+
+---
+
+## T1 — Core
+
+The required gate — unscored if missed. Auth, roles, events, teams, submissions, the public gallery.
+
+- [ ] **Auth & sessions** — `Browser`
+  Register at `/register`, sign out, sign back in at `/login`. Try a wrong password — should fail cleanly, not 500.
+
+- [ ] **Backend-enforced role model** — `Browser`
+  Sign in as `organizer@`, `judge1@`, and `alice@` in turn (or three browser profiles at once). Each should see a different action set on the event page — organizer dashboard link, judge queue link, or team/submit links.
+
+- [ ] **Event creation** — `Browser`
+  As any signed-in user, `/events/new`. New events start hidden (`draft`) — open the organizer dashboard's **Event settings** panel and move status to `submissions_open` to make it live.
+
+- [ ] **Tracks** — `Browser`
+  Organizer dashboard → **Add a track**.
+
+- [ ] **Prizes** — `Browser`
+  Organizer dashboard → **Prizes** — add one event-wide and one scoped to a track. Both appear on the public event page.
+
+- [ ] **Custom questions** — `API only`
+  No dashboard form yet — create and answer via `curl`. Backend enforces required questions at submit time.
+  ```bash
+  # as the organizer (see the auth recipe under T4 for cookies.txt)
+  curl -b cookies.txt -X POST http://localhost:3001/api/v1/events/EVENT_ID/custom-questions \
+    -H "Content-Type: application/json" -H "Origin: http://localhost:3001" \
+    -d '{"label":"Elevator pitch","type":"text","required":true}'
+  ```
+
+- [ ] **Team formation by invite link** — `Browser`
+  As a participant, `/events/:id/team` → create a team, copy the invite code. In another account, join with that code.
+
+- [ ] **Team size limit (4)** — `Browser`
+  Join a 5th distinct account to a team that already has 4 members — should be rejected, not silently accepted.
+
+- [ ] **Draft → submit lifecycle** — `Browser`
+  `/events/:id/submit` — save a draft, edit it, then **Submit for judging**. Fields lock once submitted.
+
+- [ ] **Deadline enforcement (server-side)** — `API only`
+  Dashboard doesn't expose deadline editing yet — create an event via `curl` with `submissionCloseAt` a few seconds out, wait, then try to submit. Should be a clean 409, not a 500.
+
+- [ ] **Public gallery** — `Browser`
+  Visit an event's page while signed out — submitted projects with an open gallery should be visible; drafts never are.
+
+- [ ] **Gallery search / track / tag filter** — `API only`
+  No search box in the UI yet — query params work directly.
+  ```bash
+  curl "http://localhost:3001/api/v1/events/EVENT_ID/gallery?search=neural"
+  curl "http://localhost:3001/api/v1/events/EVENT_ID/gallery?tag=react"
+  ```
+
+---
+
+## T2 — Judging
+
+Weighted rubrics, backend-enforced assignment isolation, and cross-judge normalization.
+
+- [ ] **Create a weighted rubric** — `Browser`
+  Organizer dashboard → **Create a rubric**. Criterion weights must sum to 1.00 — try submitting with them off (e.g. 0.9) and confirm it's rejected.
+
+- [ ] **Judge invitation, scoped to a track** — `Browser`
+  Organizer dashboard → **Invite a judge** (the judge needs an account already — no email delivery, see Limitations). Try an email with different casing than they registered with — should still find the account.
+
+- [ ] **Algorithmic assignment** — `Browser`
+  Organizer dashboard → **Assign judges (algorithmic)**, pick a track and minimum judges per submission.
+
+- [ ] **Role isolation, backend-enforced** — `API only`
+  As a participant (not a judge), try hitting a judging route directly — e.g. `GET /events/:id/judging/queue`. Should be 403, regardless of what the UI shows.
+
+- [ ] **Judge scoring queue** — `Browser`
+  As an assigned judge, `/events/:id/judge` — open a queue item, move the sliders, add feedback, submit.
+
+- [ ] **Live progress dashboard** — `Browser`
+  Organizer dashboard's **Judging progress** table updates once a judge submits a score.
+
+- [ ] **Cross-judge normalization (rank flip)** — `API only`
+  Have one generous judge and one harsh judge score the same two submissions. The raw average and the normalized ranking can disagree on the winner — that's the point. See `JUDGING.md` for the worked numbers.
+  ```bash
+  curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/judging/results/normalization-proof?rubricId=RUBRIC_ID"
+  ```
+
+- [ ] **CSV export at every stage** — `API only`
+  Resources: `registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log`.
+  ```bash
+  curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/export/scores.csv" -o scores.csv
+  ```
+
+---
+
+## T3 — Public
+
+Voting, comments, a results-publish gate, and the anti-abuse layer underneath all of it.
+
+- [ ] **Community voting** — `Browser`
+  Set **Voting mode** and **Voting access** in the organizer dashboard's Event settings, then `/events/:id/vote`.
+
+- [ ] **Quadratic voting cost** — `Browser`
+  Set voting mode to `quadratic`. Casting *n* votes on one project costs √n of a fixed voice budget — per the brief's own spec, not the textbook n² formula. 1 vote costs 1; 4 votes costs 2.
+
+- [ ] **Comments on gallery projects** — `Browser`
+  Open a submission's detail page (click through from the gallery), post a comment while signed in. Signed out, you're prompted to sign in instead.
+
+- [ ] **Results hidden until published** — `Browser`
+  `/events/:id/results` before the organizer clicks **Publish results** — should say so, not show scores.
+
+- [ ] **Randomized ballot order** — `Browser`
+  Open the vote page in two different browser profiles (or an incognito window) — project order differs per voter, but stays the same for one voter across reloads.
+
+- [ ] **Rate limits** — `API only`
+  Post more than 10 comments in a minute as the same user, or attempt more than 10 sign-ins in a minute — both should start returning 429.
+
+- [ ] **Duplicate-content detection** — `Browser`
+  Organizer dashboard's **Duplicate submissions** panel flags two projects with near-identical name/description/repo (whitespace and casing don't defeat it).
+
+- [ ] **Readable, tamper-evident audit trail** — `API only`
+  The verify endpoint is public — no login needed. It recomputes the whole hash chain and reports exactly where it breaks, if it breaks.
+  ```bash
+  curl "http://localhost:3001/api/v1/events/EVENT_ID/audit-log/verify"
+  # -> {"valid":true,"entriesChecked":N}
+  ```
+
+---
+
+## T4 — Stretch
+
+Everything here is a real, documented API route — none of it has a dashboard page yet, so every row uses `curl`.
+
+- [ ] **Getting a session for curl** — `API only`
+  Every authenticated route below needs this first. The `Origin` header is required — Better Auth rejects requests without one.
+  ```bash
+  curl -c cookies.txt -X POST http://localhost:3001/api/v1/auth/sign-in/email \
+    -H "Content-Type: application/json" -H "Origin: http://localhost:3001" \
+    -d '{"email":"organizer@hackpulse.local","password":"correct-horse-battery"}'
+  ```
+
+- [ ] **Signed webhooks** — `API only`
+  Register a target, trigger it (e.g. submit a project), inspect the delivery log. The payload is HMAC-SHA256-signed with the secret returned here.
+  ```bash
+  curl -b cookies.txt -X POST http://localhost:3001/api/v1/events/EVENT_ID/webhooks \
+    -H "Content-Type: application/json" -H "Origin: http://localhost:3001" \
+    -d '{"targetUrl":"https://webhook.site/your-id","subscribedEvents":["submission.received"]}'
+  ```
+
+- [ ] **Certificate generation & download** — `API only`
+  `type` is `participation`, `winner`, or `judge`. Rendering happens on a queue — wait a couple seconds before downloading.
+  ```bash
+  curl -b cookies.txt -X POST http://localhost:3001/api/v1/events/EVENT_ID/certificates/generate \
+    -H "Content-Type: application/json" -H "Origin: http://localhost:3001" \
+    -d '{"type":"judge","recipientIds":["JUDGE_USER_ID"]}'
+  ```
+
+- [ ] **Publicly verifiable judge record** — `API only`
+  The `judge`-type certificate embeds a QR code pointing at this — anyone can check it, no account needed.
+  ```bash
+  curl "http://localhost:3001/api/v1/verify/judge-record/RECORD_ID"
+  ```
+
+- [ ] **Embeddable gallery widget** — `API only`
+  Standalone HTML, no auth, safe to drop in an `<iframe>` on an organizer's own site.
+  ```bash
+  curl "http://localhost:3001/api/v1/events/EVENT_ID/gallery/widget?theme=dark"
+  ```
+
+- [ ] **Bulk archive export / import round-trip** — `API only`
+  Export a full event, import it back — you get a genuinely independent copy of it, owned by whoever imports.
+  ```bash
+  curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/export/archive" -o archive.json
+  curl -b cookies.txt -X POST http://localhost:3001/api/v1/import/archive \
+    -H "Content-Type: application/json" -H "Origin: http://localhost:3001" \
+    --data-binary @archive.json
+  ```
+
+---
+
+## Bonus — Named challenges
+
+The four extra-credit tracks from the brief.
+
+- [ ] **Normalization Proof** — `API only`
+  Same endpoint as the T2 row above — `rankChanged: true` on real, freshly-scored data is the proof. Statistician-grade writeup in `JUDGING.md` §3.
+
+- [ ] **Pairwise mode (Bradley-Terry)** — `API only`
+  Set an event's `scoringMode` to `pairwise` at creation. A judge is shown two submissions and picks a winner; rankings come from bootstrapped confidence intervals, not a raw average.
+  ```bash
+  curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/pairwise/next?trackId=TRACK_ID"
+  curl -b cookies.txt -X POST http://localhost:3001/api/v1/events/EVENT_ID/pairwise/compare \
+    -H "Content-Type: application/json" -H "Origin: http://localhost:3001" \
+    -d '{"trackId":"TRACK_ID","submissionA":"A_ID","submissionB":"B_ID","winner":"a"}'
+  ```
+
+- [ ] **Threat model** — `Doc`
+  `THREAT-MODEL.md` — nine named attacks, each marked mitigated (with a code reference) or honestly not.
+
+- [ ] **API First** — `Doc`
+  Every action above is the same API the web app calls — nothing is UI-only. `docs/openapi.yaml` is the original design-time draft; treat the controllers under `apps/api/src/` as the source of truth where they've drifted.
+
+---
+
+## Known limitations
+
+- **No email delivery.** A judge "invite" grants a role to an *existing* account. They need to register first — there's no invite-by-email flow.
+- **Auth rate limits will bite a fast manual test.** Sign-up allows 30 requests/min, sign-in 10/min, per IP. Creating a dozen throwaway test accounts back-to-back is fine; scripting fifty in ten seconds isn't.
+- **Background jobs run in-process with the API**, not a separate worker. Certificate rendering and webhook delivery are correct and queued, but under heavy concurrent load they share the same event loop as request handling — a real concern at hackathon scale, a non-issue for one person testing.
+- **The web UI is deliberately plain** and doesn't expose every capability the API has: pairwise judging, certificate download, webhook management, bulk import/export, gallery search/filter, custom-question creation/answering, and deadline editing are all real and tested, but `curl`-only for now.
+- **No automated judge-collusion detection** beyond the zero-variance case normalization already handles on its own — see `THREAT-MODEL.md` §4 for what that does and doesn't cover.
+
+---
+
+*Built against the live Docker stack — every row above was exercised for real (browser automation or a direct API call), not just unit-tested. See `README.md` and `.dogfood.toml` for the project's own honesty ledger.*

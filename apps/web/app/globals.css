@@ -29,8 +29,17 @@ select {
   background-repeat: no-repeat;
   background-position: right 0.65rem center;
   background-size: 1rem;
-  padding-right: 2.5rem;
   line-height: 1.4;
+  /* !important: every <select> in the app also carries Tailwind's `px-3`
+     utility class in its JSX, and a class selector always beats this bare
+     element selector on specificity regardless of source order — so
+     without this, px-3's `padding-right: 0.75rem` silently wins and only
+     leaves 12px of clearance for the chevron icon above, instead of the
+     40px it needs. That's what caused the icon to sit on top of the
+     option text on any select whose text runs close to the edge
+     ("submissions open", "participants only", "authenticated", ...),
+     which is every long-label select across the site. */
+  padding-right: 2.5rem !important;
 }
 
 input:focus, select:focus, textarea:focus {

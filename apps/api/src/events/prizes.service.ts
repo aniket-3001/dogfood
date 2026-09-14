@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { CreatePrizeInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
@@ -27,5 +27,17 @@ export class PrizesService {
   // before they have any role in it, same reasoning as the public gallery.
   async listForEvent(eventId: string) {
     return this.db.select().from(prizes).where(eq(prizes.eventId, eventId));
+  }
+
+  async delete(eventId: string, prizeId: string) {
+    const [prize] = await this.db
+      .select()
+      .from(prizes)
+      .where(and(eq(prizes.id, prizeId), eq(prizes.eventId, eventId)));
+    if (!prize) {
+      throw new NotFoundException();
+    }
+
+    await this.db.delete(prizes).where(eq(prizes.id, prizeId));
   }
 }
