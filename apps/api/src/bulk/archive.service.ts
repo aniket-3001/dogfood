@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { eq, inArray } from "drizzle-orm";
+import { eq, ilike, inArray } from "drizzle-orm";
 import type { CurrentUser } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
@@ -158,7 +158,7 @@ export class ArchiveService {
     const warnings: string[] = [];
     const emailToId = new Map<string, string>();
     for (const u of archive.users ?? []) {
-      const [existing] = await this.db.select({ id: user.id }).from(user).where(eq(user.email, u.email));
+      const [existing] = await this.db.select({ id: user.id }).from(user).where(ilike(user.email, u.email));
       if (existing) emailToId.set(u.id, existing.id);
     }
     const resolveUser = (oldId: string): string | null => {

@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, ilike, inArray } from "drizzle-orm";
 import type { InviteJudgeInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
@@ -19,7 +19,11 @@ export class JudgesService {
       throw new NotFoundException();
     }
 
-    const [invitee] = await this.db.select().from(user).where(eq(user.email, input.email));
+    // Better Auth lowercases email at sign-up, but an organizer typing or
+    // pasting a judge's email (from a signature, a spreadsheet) can easily
+    // preserve different casing — found live via a test invite using
+    // "Judge@..." against a stored "judge@...". Match case-insensitively.
+    const [invitee] = await this.db.select().from(user).where(ilike(user.email, input.email));
     if (!invitee) {
       throw new NotFoundException({
         error: {
