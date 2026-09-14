@@ -33,7 +33,7 @@ No external services, no cloud account, no API keys — the whole stack runs off
 ## What it does
 
 - **Auth & roles**: session-based (Better Auth), backend-enforced role model (visitor/participant/judge/organizer/admin), scoped per event.
-- **Events, teams, submissions**: full draft → submit lifecycle with server-side deadline enforcement and a public gallery (search/filter, visibility modes).
+- **Events, teams, submissions**: full draft → submit lifecycle with server-side deadline enforcement, organizer-defined custom questions (event-wide or per-track, with required-question enforcement at submit time), and a public gallery (search/filter, visibility modes).
 - **Judging**: judge invitation with track scoping, weighted rubrics, manual/algorithmic assignment, and a live organizer progress dashboard.
 - **Two scoring modes**: rubric scoring with per-judge z-score normalization, or pairwise comparisons with a Bradley-Terry ranking (bootstrap confidence intervals included) — see `JUDGING.md` for the maths, defended with a real worked example.
 - **Public**: community voting (single-vote or quadratic), comments, and a results-publish gate that hides scores/tallies from everyone but organizers until explicitly published.
