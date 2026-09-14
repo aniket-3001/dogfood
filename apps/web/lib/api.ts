@@ -50,12 +50,21 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 // ADR-002 — this is the only place apps/web talks to @hackpulse/api. Every
 // call goes through the same-origin /api/v1/* proxy
 // (app/api/v1/[...path]/route.ts), never a direct cross-origin fetch.
+// `body ?? {}` matters here, not just `body`: a caller that omits the body
+// argument entirely (submit, publish, sign-out — actions, not data) must
+// still send *some* non-empty JSON, never an empty request body. Fastify's
+// own routes reject Content-Type: application/json paired with a truly
+// empty body ("Body cannot be empty..."), but Better Auth's native routes
+// (e.g. /auth/sign-out) go the other way and require Content-Type:
+// application/json even when there's nothing to say — found live when
+// sign-out silently 415'd and the button appeared to do nothing. Sending
+// "{}" satisfies both: never empty, and routes with no @Body() parameter
+// simply never look at it.
 export const api = {
   get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "POST", body: body !== undefined ? JSON.stringify(body) : undefined }),
+  post: <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body: JSON.stringify(body ?? {}) }),
   patch: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
-  put: <T>(path: string, body?: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
+    request<T>(path, { method: "PATCH", body: JSON.stringify(body ?? {}) }),
+  put: <T>(path: string, body?: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body ?? {}) }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
 };
