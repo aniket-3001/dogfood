@@ -34,17 +34,26 @@ export default function EventPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [trackFilter, setTrackFilter] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [allTags, setAllTags] = useState<string[]>([]);
   const [wonIn, setWonIn] = useState<string[]>([]);
   const searchDebounceRef = useRef<number | null>(null);
 
-  const loadGallery = (opts: { search: string; track: string }) => {
+  const loadGallery = (opts: { search: string; track: string; tag: string }) => {
     const params = new URLSearchParams();
     if (opts.search) params.set("search", opts.search);
     if (opts.track) params.set("track", opts.track);
+    if (opts.tag) params.set("tag", opts.tag);
     const qs = params.toString();
     api
       .get<{ items: Submission[] }>(`/events/${eventId}/gallery${qs ? `?${qs}` : ""}`)
-      .then((r) => setSubmissions(r.items))
+      .then((r) => {
+        setSubmissions(r.items);
+        // Only widen the known tag set, never shrink it as a filter
+        // narrows the visible results — otherwise picking a tag would
+        // make every other tag option disappear from the dropdown.
+        setAllTags((prev) => [...new Set([...prev, ...r.items.flatMap((s) => s.techTags)])].sort());
+      })
       .catch(() => {
         /* gallery may be private — the event detail error, if any, already covers it */
       });
@@ -66,7 +75,7 @@ export default function EventPage() {
         }
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load event"));
-    loadGallery({ search: "", track: "" });
+    loadGallery({ search: "", track: "", tag: "" });
     api
       .get<Prize[]>(`/events/${eventId}/prizes`)
       .then(setPrizes)
@@ -79,15 +88,15 @@ export default function EventPage() {
   }, [eventId]);
 
   // Search is debounced (network round-trip per keystroke would be
-  // wasteful); the track filter re-fetches immediately since it's a
-  // discrete choice, not free text.
+  // wasteful); the track/tag filters re-fetch immediately since they're
+  // discrete choices, not free text.
   useEffect(() => {
     if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
     searchDebounceRef.current = window.setTimeout(() => {
-      loadGallery({ search, track: trackFilter });
+      loadGallery({ search, track: trackFilter, tag: tagFilter });
     }, 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, trackFilter]);
+  }, [search, trackFilter, tagFilter]);
 
   // Found requested live: there's no explicit "winner" record anywhere in
   // the data model — a prize is just a name/description, never linked to
@@ -256,10 +265,25 @@ export default function EventPage() {
             ))}
           </select>
         )}
+        {allTags.length > 0 && (
+          <select
+            data-testid="gallery-tag-filter"
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            className="rounded-md border border-line px-3 py-2 text-sm"
+          >
+            <option value="">All tags</option>
+            {allTags.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       {submissions.length === 0 ? (
         <p className="mt-4 text-sm text-muted">
-          {search || trackFilter ? "No projects match." : "No public submissions yet."}
+          {search || trackFilter || tagFilter ? "No projects match." : "No public submissions yet."}
         </p>
       ) : (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

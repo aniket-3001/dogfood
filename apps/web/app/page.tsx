@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Event } from "@hackpulse/shared";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
-import { CountdownChip, PrizeChip, StatusBadge } from "../components/ui";
+import { CountdownChip, StatusBadge } from "../components/ui";
+
+interface InstanceStats {
+  eventCount: number;
+  submissionCount: number;
+  judgeCount: number;
+}
 
 interface EventListItem extends Event {
   submissionCount: number;
@@ -14,155 +19,159 @@ interface EventListItem extends Event {
   createdAt: string;
 }
 
-const NEW_WINDOW_MS = 48 * 60 * 60 * 1000;
+const FEATURES = [
+  {
+    title: "Weighted, organizer-configurable rubrics",
+    body: "Define per-criterion weights for each track or the whole event — not a single fixed rubric everyone shares. The math is enforced server-side, not just in the form.",
+  },
+  {
+    title: "Cross-judge normalization",
+    body: "A z-score correction runs automatically so one harsh or lenient judge doesn't skew the ranking. Raw and normalized scores are both kept, always.",
+  },
+  {
+    title: "A tamper-evident audit log",
+    body: "Every sensitive action is hash-chained to the one before it. An organizer can verify the whole chain independently, not just trust that nothing was edited.",
+  },
+  {
+    title: "Signed, verifiable certificates",
+    body: "Judge-participation records are Ed25519-signed and publicly verifiable — anyone can confirm one is genuine without an account or asking the organizer.",
+  },
+];
 
-// useSearchParams() opts the whole subtree into client-side rendering and
-// needs a Suspense boundary around it per Next's own requirement — kept
-// as a thin wrapper so the rest of the page doesn't have to think about
-// it. This is what lets the navbar's search icon deep-link here via
-// /?search=... and have the box pre-filled on load.
+// This is the marketing landing page — the actual events browser lives
+// at /events (linked from the nav and both CTAs below). Kept separate on
+// purpose: a first-time visitor and a returning participant want
+// different things from "/", and cramming both onto one page was making
+// neither work well.
 export default function HomePage() {
-  return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
-      <HomePageInner />
-    </Suspense>
-  );
-}
-
-function HomePageInner() {
   const { user } = useAuth();
-  const searchParams = useSearchParams();
-  const [phase, setPhase] = useState<"active" | "past" | "mine">("active");
-  const [search, setSearch] = useState(searchParams.get("search") ?? "");
-  const [events, setEvents] = useState<EventListItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const searchDebounceRef = useRef<number | null>(null);
+  const [stats, setStats] = useState<InstanceStats | null>(null);
+  const [activeEvents, setActiveEvents] = useState<EventListItem[] | null>(null);
 
   useEffect(() => {
-    // "Mine" isn't meaningful while signed out — fall back to Active
-    // rather than showing an empty list with no explanation.
-    if (phase === "mine" && !user) {
-      setPhase("active");
-      return;
-    }
-    setEvents(null);
-    setError(null);
-    if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
-    searchDebounceRef.current = window.setTimeout(() => {
-      const params = new URLSearchParams({ phase });
-      if (search) params.set("search", search);
-      api
-        .get<{ items: EventListItem[]; nextCursor: string | null }>(`/events?${params.toString()}`)
-        .then((r) => setEvents(r.items))
-        .catch((e) => setError(e.message));
-    }, 250);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, search, user]);
+    api
+      .get<InstanceStats>("/events/stats")
+      .then(setStats)
+      .catch(() => {});
+    api
+      .get<{ items: EventListItem[] }>("/events?phase=active&limit=3")
+      .then((r) => setActiveEvents(r.items))
+      .catch(() => {});
+  }, []);
 
   return (
     <div>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-ink">Events</h1>
-          <p className="mt-1 text-sm text-muted">
-            Browse hackathons running on this instance. Submissions, judging, and results are all
-            driven through the same API this page calls.
-          </p>
-        </div>
-        {user && (
-          <Link
-            href="/events/new"
-            className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark"
-          >
-            Create event
-          </Link>
-        )}
-      </div>
-
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 border-b border-line" data-testid="event-phase-tabs">
-          {(user ? (["active", "past", "mine"] as const) : (["active", "past"] as const)).map((p) => (
-            <button
-              key={p}
-              type="button"
-              data-testid={`event-phase-${p}`}
-              onClick={() => setPhase(p)}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium capitalize ${
-                phase === p ? "border-accent text-accent-dark" : "border-transparent text-muted hover:text-ink"
-              }`}
-            >
-              {p === "mine" ? "My events" : p}
-            </button>
-          ))}
-        </div>
-        <input
-          type="search"
-          placeholder="Search events…"
-          data-testid="event-search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full max-w-xs rounded-md border border-line px-3 py-1.5 text-sm"
-        />
-      </div>
-
-      {error && <p className="mt-6 text-sm text-danger">{error}</p>}
-
-      {events === null && !error && <p className="mt-6 text-sm text-muted">Loading…</p>}
-
-      {events?.length === 0 && (
-        <p className="mt-6 text-sm text-muted">
-          {search
-            ? "No events match your search."
-            : phase === "active"
-              ? "No active events right now."
-              : phase === "mine"
-                ? "You're not on any events yet."
-                : "No past events yet."}
+      {/* Hero */}
+      <section className="py-10 text-center sm:py-16">
+        <h1 className="mx-auto max-w-2xl font-display text-3xl font-extrabold leading-tight text-ink sm:text-4xl">
+          Run a hackathon end to end, with judging you can actually trust.
+        </h1>
+        <p className="mx-auto mt-4 max-w-xl text-sm text-muted sm:text-base">
+          Registration, teams, submissions, weighted judging, cross-judge normalization, and
+          signed certificates — one self-hosted product, not a gallery bolted onto a scoring
+          spreadsheet.
         </p>
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/events"
+            className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent-dark"
+          >
+            Browse events
+          </Link>
+          <Link
+            href={user ? "/events/new" : "/register"}
+            className="rounded-md border border-line px-5 py-2.5 text-sm font-medium text-ink hover:bg-surface-alt"
+          >
+            Host an event
+          </Link>
+        </div>
+      </section>
+
+      {/* Real, live stats — not aspirational numbers */}
+      {stats && (stats.eventCount > 0 || stats.submissionCount > 0) && (
+        <section
+          data-testid="instance-stats"
+          className="grid grid-cols-3 gap-4 border-y border-line py-8 text-center"
+        >
+          <div>
+            <div className="font-mono text-3xl font-bold text-ink sm:text-4xl">{stats.eventCount}</div>
+            <div className="mt-1 text-xs uppercase tracking-wide text-muted">
+              Event{stats.eventCount === 1 ? "" : "s"} hosted
+            </div>
+          </div>
+          <div>
+            <div className="font-mono text-3xl font-bold text-ink sm:text-4xl">{stats.submissionCount}</div>
+            <div className="mt-1 text-xs uppercase tracking-wide text-muted">Submissions</div>
+          </div>
+          <div>
+            <div className="font-mono text-3xl font-bold text-ink sm:text-4xl">{stats.judgeCount}</div>
+            <div className="mt-1 text-xs uppercase tracking-wide text-muted">
+              Judge{stats.judgeCount === 1 ? "" : "s"}
+            </div>
+          </div>
+        </section>
       )}
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        {events?.map((event) => {
-          const isNew = Date.now() - new Date(event.createdAt).getTime() < NEW_WINDOW_MS;
-          return (
-            <Link
-              key={event.id}
-              href={`/events/${event.id}`}
-              className="group relative overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
-            >
-              <span className="absolute inset-y-0 left-0 w-1 bg-pulse opacity-0 transition group-hover:opacity-100" />
-              <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* What actually makes this different, stated plainly */}
+      <section className="py-12">
+        <h2 className="text-center font-display text-xl font-bold text-ink">What you get</h2>
+        <div className="mt-8 grid gap-6 sm:grid-cols-2">
+          {FEATURES.map((f) => (
+            <div key={f.title} className="rounded-xl border border-line bg-surface p-5">
+              <h3 className="font-display text-base font-bold text-ink">{f.title}</h3>
+              <p className="mt-2 text-sm text-muted">{f.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Real product screenshots, not stock illustration */}
+      <section className="py-12">
+        <h2 className="text-center font-display text-xl font-bold text-ink">
+          Built for organizers, judges, and participants
+        </h2>
+        <div className="mt-8 grid gap-6 sm:grid-cols-3">
+          {[
+            { src: "/screenshots/dashboard.png", label: "Organizer dashboard" },
+            { src: "/screenshots/gallery.png", label: "Public gallery" },
+            { src: "/screenshots/scoring.png", label: "Judge scoring" },
+          ].map((shot) => (
+            <div key={shot.src} className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={shot.src} alt={shot.label} className="w-full border-b border-line" />
+              <p className="p-3 text-center text-sm font-medium text-ink">{shot.label}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Active events preview, feeding into the full browser */}
+      {activeEvents && activeEvents.length > 0 && (
+        <section className="py-12">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-xl font-bold text-ink">Happening now</h2>
+            <Link href="/events" className="text-sm text-accent hover:underline">
+              View all →
+            </Link>
+          </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {activeEvents.map((event) => (
+              <Link
+                key={event.id}
+                href={`/events/${event.id}`}
+                className="rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+              >
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={event.status} />
-                  {isNew && (
-                    <span
-                      data-testid="event-new-badge"
-                      className="inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-accent-dark"
-                    >
-                      New
-                    </span>
-                  )}
+                  {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
                 </div>
-                {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
-              </div>
-              <h2 className="mt-3 font-display text-lg font-bold text-ink">{event.name}</h2>
-              <p className="mt-1 line-clamp-2 text-sm text-muted">{event.description}</p>
-              {(event.submissionCount > 0 || event.prizeNames.length > 0) && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {event.submissionCount > 0 && (
-                    <span className="text-xs text-muted">
-                      {event.submissionCount} submission{event.submissionCount === 1 ? "" : "s"}
-                    </span>
-                  )}
-                  {event.prizeNames.map((name) => (
-                    <PrizeChip key={name} name={name} />
-                  ))}
-                </div>
-              )}
-            </Link>
-          );
-        })}
-      </div>
+                <h3 className="mt-3 font-display text-base font-bold text-ink">{event.name}</h3>
+                <p className="mt-1 line-clamp-2 text-sm text-muted">{event.description}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

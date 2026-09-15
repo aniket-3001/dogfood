@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, count, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { CreateEventInput, CreateTrackInput, CurrentUser, UpdateEventInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
@@ -168,6 +168,24 @@ export class EventsService {
     }));
 
     return { items: itemsWithSummary, nextCursor };
+  }
+
+  // Backs the homepage's real-data stat block — deliberately public and
+  // deliberately just three aggregate counts, nothing that could leak
+  // anything about a specific event, submission, or user. Draft events
+  // are excluded from the count for the same reason the public event
+  // list excludes them: an organizer's not-yet-announced event isn't
+  // "instance activity" a visitor should see evidence of.
+  async getInstanceStats() {
+    const [[{ value: eventCount }], [{ value: submissionCount }], [{ value: judgeCount }]] = await Promise.all([
+      this.db.select({ value: count() }).from(events).where(ne(events.status, "draft")),
+      this.db.select({ value: count() }).from(submissions).where(eq(submissions.status, "submitted")),
+      this.db
+        .select({ value: countDistinct(eventRoles.userId) })
+        .from(eventRoles)
+        .where(eq(eventRoles.role, "judge")),
+    ]);
+    return { eventCount, submissionCount, judgeCount };
   }
 
   async findOne(eventId: string, currentUser: CurrentUser | null) {
