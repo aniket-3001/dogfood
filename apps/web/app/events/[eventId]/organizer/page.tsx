@@ -301,7 +301,7 @@ export default function OrganizerPage() {
                     `Event status set to "${e.target.value}".`,
                   )
                 }
-                className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               >
                 {EVENT_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -321,7 +321,7 @@ export default function OrganizerPage() {
                     `Gallery visibility set to "${e.target.value}".`,
                   )
                 }
-                className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               >
                 {GALLERY_VISIBILITIES.map((v) => (
                   <option key={v} value={v}>
@@ -341,7 +341,7 @@ export default function OrganizerPage() {
                     `Voting mode set to "${e.target.value}".`,
                   )
                 }
-                className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               >
                 {VOTING_MODES.map((v) => (
                   <option key={v} value={v}>
@@ -361,7 +361,7 @@ export default function OrganizerPage() {
                     `Voting access set to "${e.target.value}".`,
                   )
                 }
-                className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               >
                 {VOTING_ACCESS_LEVELS.map((v) => (
                   <option key={v} value={v}>

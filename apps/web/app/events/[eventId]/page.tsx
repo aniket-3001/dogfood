@@ -14,6 +14,15 @@ interface VoteTallyRow {
   voterCount: number;
 }
 
+interface RankingRow {
+  submissionId: string;
+  rank: number;
+}
+interface ResultsResponse {
+  rubricResults: { rubricName: string; rankings: RankingRow[] }[];
+  pairwiseResults: { trackName: string; rankings: RankingRow[] }[];
+}
+
 export default function EventPage() {
   const { eventId } = useParams<{ eventId: string }>();
   const { user } = useAuth();
@@ -25,6 +34,7 @@ export default function EventPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [trackFilter, setTrackFilter] = useState("");
+  const [wonIn, setWonIn] = useState<string[]>([]);
   const searchDebounceRef = useRef<number | null>(null);
 
   const loadGallery = (opts: { search: string; track: string }) => {
@@ -79,6 +89,43 @@ export default function EventPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, trackFilter]);
 
+  // Found requested live: there's no explicit "winner" record anywhere in
+  // the data model — a prize is just a name/description, never linked to
+  // a submission (certificate generation asks the organizer to type in
+  // recipient ids by hand). The only thing that unambiguously means "won"
+  // is rank 1 in a published result set, so that's what this derives from
+  // — no backend change. Kept as its own effect keyed on [eventId, event,
+  // user]: the auth session resolves asynchronously, often after the
+  // initial event fetch, so folding this into that effect (keyed only on
+  // [eventId]) would silently skip it whenever user was still null on
+  // that first run and never get a second chance to fire.
+  useEffect(() => {
+    if (!user || !event || event.status !== "results_published") {
+      setWonIn([]);
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      api.get<Submission[]>(`/events/${eventId}/submissions/mine`).catch(() => []),
+      api.get<ResultsResponse>(`/events/${eventId}/results`).catch(() => null),
+    ]).then(([mine, results]) => {
+      if (cancelled || !results || mine.length === 0) return;
+      const mineIds = new Set(mine.map((s) => s.id));
+      const wins = [
+        ...results.rubricResults
+          .filter((r) => r.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)))
+          .map((r) => r.rubricName),
+        ...results.pairwiseResults
+          .filter((p) => p.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)))
+          .map((p) => p.trackName),
+      ];
+      setWonIn(wins);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, event, user]);
+
   const role = user?.eventRoles.find((r) => r.eventId === eventId)?.role;
   const isOrganizer = user?.isAdmin || role === "organizer";
   const isJudge = role === "judge";
@@ -88,6 +135,14 @@ export default function EventPage() {
 
   return (
     <div>
+      {wonIn.length > 0 && (
+        <div
+          data-testid="win-banner"
+          className="mb-6 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm text-ink"
+        >
+          Your team placed <strong>#1</strong> in <strong>{wonIn.join(", ")}</strong> — congratulations!
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
