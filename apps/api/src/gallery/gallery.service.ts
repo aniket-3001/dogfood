@@ -73,8 +73,15 @@ export class GalleryService {
       .limit(limit + 1);
 
     const hasMore = rows.length > limit;
-    const items = rows.slice(0, limit).map((r) => r.submission);
-    const last = items.at(-1);
+    // Found live alongside the same leak on GET /submissions/:id:
+    // contentHash is an internal duplicate-detection fingerprint
+    // (findDuplicates(), organizer-only) that has no reason to reach a
+    // gallery viewer. This listing is inherently the public-facing view —
+    // an organizer auditing duplicates uses the dedicated report, not
+    // this endpoint — so it's stripped unconditionally here rather than
+    // branching on privilege the way the single-submission GET does.
+    const items = rows.slice(0, limit).map(({ submission: { contentHash: _contentHash, ...rest } }) => rest);
+    const last = rows.slice(0, limit).at(-1)?.submission;
 
     return {
       items,

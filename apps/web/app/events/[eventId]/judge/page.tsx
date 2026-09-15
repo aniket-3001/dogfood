@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import type { Rubric, RubricCriterion, Submission } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
+import { TagPill, ThumbnailOrInitials } from "../../../../components/ui";
 
 interface QueueEntry {
   assignment: { id: string; status: string; submissionId: string };
@@ -90,8 +91,50 @@ export default function JudgePage() {
         <button onClick={() => setActive(null)} className="text-sm text-accent hover:underline">
           ← Back to queue
         </button>
-        <h1 className="mt-2 font-display text-xl font-bold text-ink">{active.submission.name}</h1>
-        <p className="mt-1 text-sm text-muted">{active.submission.description}</p>
+        {/* Found live: a judge could only ever see name + description here
+            — no repo/live/demo links, tags, or images, so they had no way
+            to actually evaluate the project they were scoring. */}
+        <div className="mt-3 h-40 overflow-hidden rounded-xl border border-line">
+          <ThumbnailOrInitials thumbnailUrl={active.submission.thumbnailUrl} name={active.submission.name} />
+        </div>
+        <h1 className="mt-4 font-display text-xl font-bold text-ink">{active.submission.name}</h1>
+        {active.submission.tagline && <p className="mt-1 text-sm text-muted">{active.submission.tagline}</p>}
+        <p className="mt-3 whitespace-pre-wrap text-sm text-ink">{active.submission.description}</p>
+
+        {active.submission.techTags.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1">
+            {active.submission.techTags.map((t) => (
+              <TagPill key={t}>{t}</TagPill>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-3 flex flex-wrap gap-4 text-sm">
+          {active.submission.repoUrl && (
+            <a href={active.submission.repoUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+              Repository →
+            </a>
+          )}
+          {active.submission.liveUrl && (
+            <a href={active.submission.liveUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+              Live demo →
+            </a>
+          )}
+          {active.submission.demoVideoUrl && (
+            <a href={active.submission.demoVideoUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+              Demo video →
+            </a>
+          )}
+        </div>
+
+        {active.submission.galleryImageUrls.length > 0 && (
+          <div className="mt-3 flex gap-2 overflow-x-auto">
+            {active.submission.galleryImageUrls.map((url) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={url} src={url} alt="" className="h-24 w-32 shrink-0 rounded-md border border-line object-cover" />
+            ))}
+          </div>
+        )}
 
         {!rubric ? (
           <p className="mt-6 text-sm text-muted">No rubric configured for this track yet.</p>

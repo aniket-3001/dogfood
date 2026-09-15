@@ -7,10 +7,21 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { CountdownChip, StatusBadge } from "../components/ui";
 
+interface QueueEntry {
+  assignment: { id: string; status: string };
+}
+
+interface PendingJudging {
+  eventId: string;
+  eventName: string;
+  pendingCount: number;
+}
+
 export default function HomePage() {
   const { user } = useAuth();
   const [events, setEvents] = useState<Event[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pendingJudging, setPendingJudging] = useState<PendingJudging[]>([]);
 
   useEffect(() => {
     api
@@ -19,8 +30,59 @@ export default function HomePage() {
       .catch((e) => setError(e.message));
   }, []);
 
+  // Found requested live: a judge with unscored work had no way to find
+  // out short of remembering to open each event's queue themselves.
+  // Fetched per-event (not from a bulk endpoint — none exists, and a
+  // judge is realistically on a small number of events at once) directly
+  // by id from user.eventRoles rather than the public /events list, since
+  // a judge can be assigned on an event that hasn't reached a publicly
+  // listed status yet.
+  useEffect(() => {
+    const judgeEventIds = (user?.eventRoles ?? [])
+      .filter((r) => r.role === "judge")
+      .map((r) => r.eventId);
+    if (judgeEventIds.length === 0) {
+      setPendingJudging([]);
+      return;
+    }
+    let cancelled = false;
+    Promise.all(
+      judgeEventIds.map(async (eventId) => {
+        const [event, queue] = await Promise.all([
+          api.get<Event>(`/events/${eventId}`).catch(() => null),
+          api.get<QueueEntry[]>(`/events/${eventId}/judging/queue`).catch(() => []),
+        ]);
+        const pendingCount = queue.filter((q) => q.assignment.status !== "completed").length;
+        return event && pendingCount > 0 ? { eventId, eventName: event.name, pendingCount } : null;
+      }),
+    ).then((results) => {
+      if (!cancelled) setPendingJudging(results.filter((r): r is PendingJudging => r !== null));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
   return (
     <div>
+      {pendingJudging.length > 0 && (
+        <div data-testid="pending-judging-banner" className="mb-6 space-y-2">
+          {pendingJudging.map((p) => (
+            <Link
+              key={p.eventId}
+              href={`/events/${p.eventId}/judge`}
+              className="flex items-center justify-between gap-3 rounded-lg border border-pulse/30 bg-pulse-soft px-4 py-3 text-sm hover:border-pulse"
+            >
+              <span className="text-ink">
+                <strong>{p.pendingCount}</strong> submission{p.pendingCount === 1 ? "" : "s"} waiting for your
+                review in <strong>{p.eventName}</strong>
+              </span>
+              <span className="shrink-0 font-medium text-pulse">Score now →</span>
+            </Link>
+          ))}
+        </div>
+      )}
+
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-ink">Events</h1>
