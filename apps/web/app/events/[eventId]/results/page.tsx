@@ -60,12 +60,44 @@ export default function ResultsPage() {
   if (error) return <p className="text-sm text-muted">{error}</p>;
   if (!results) return <p className="text-sm text-muted">Loading…</p>;
 
+  const pairwiseWithRankings = results.pairwiseResults.filter((p) => p.rankings.length > 0);
+  const sectionCount = results.rubricResults.length + pairwiseWithRankings.length + 1;
+
   return (
     <div className="space-y-10">
       <h1 className="text-2xl font-bold text-ink">Results</h1>
 
+      {sectionCount > 3 && (
+        <nav className="-mt-6 flex flex-wrap gap-1.5" aria-label="Jump to section">
+          {results.rubricResults.map((r) => (
+            <a
+              key={r.rubricId}
+              href={`#rubric-${r.rubricId}`}
+              className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+            >
+              {r.rubricName}
+            </a>
+          ))}
+          {pairwiseWithRankings.map((p) => (
+            <a
+              key={p.trackId}
+              href={`#pairwise-${p.trackId}`}
+              className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+            >
+              {p.trackName} (pairwise)
+            </a>
+          ))}
+          <a
+            href="#votes"
+            className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+          >
+            Community votes
+          </a>
+        </nav>
+      )}
+
       {results.rubricResults.map((r) => (
-        <section key={r.rubricId}>
+        <section key={r.rubricId} id={`rubric-${r.rubricId}`} className="scroll-mt-4">
           <h2 className="text-lg font-semibold text-ink">{r.rubricName}</h2>
           <table className="mt-3 w-full max-w-lg text-sm">
             <thead>
@@ -93,7 +125,7 @@ export default function ResultsPage() {
       {results.pairwiseResults
         .filter((p) => p.rankings.length > 0)
         .map((p) => (
-          <section key={p.trackId}>
+          <section key={p.trackId} id={`pairwise-${p.trackId}`} className="scroll-mt-4">
             <h2 className="text-lg font-semibold text-ink">{p.trackName} (pairwise)</h2>
             <table className="mt-3 w-full max-w-lg text-sm">
               <thead>
@@ -120,7 +152,7 @@ export default function ResultsPage() {
           </section>
         ))}
 
-      <section>
+      <section id="votes" className="scroll-mt-4">
         <h2 className="text-lg font-semibold text-ink">Community votes</h2>
         {results.voteTally.length === 0 ? (
           <p className="mt-2 text-sm text-muted">No votes cast.</p>

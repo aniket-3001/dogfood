@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import type { Team, TeamMember } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
-import { Avatar } from "../../../../components/ui";
+import { useAuth } from "../../../../lib/auth-context";
+import { Avatar, useConfirm } from "../../../../components/ui";
 
 type TeamWithMembers = Team & { members: TeamMember[] };
 
 export default function TeamPage() {
   const { eventId } = useParams<{ eventId: string }>();
+  const { user } = useAuth();
+  const { ask, dialog } = useConfirm();
   const [team, setTeam] = useState<TeamWithMembers | null | undefined>(undefined);
   const [name, setName] = useState("");
   const [inviteCode, setInviteCode] = useState("");
@@ -56,8 +59,20 @@ export default function TeamPage() {
   if (team === undefined) return <p className="text-sm text-muted">Loading…</p>;
 
   if (team) {
+    const isOwner = user?.id === team.ownerUserId;
+
+    function removeMember(userId: string, label: string) {
+      ask(`Remove ${label} from the team?`, () => {
+        api
+          .delete(`/teams/${team!.id}/members/${userId}`)
+          .then(() => load())
+          .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to remove member"));
+      });
+    }
+
     return (
       <div className="max-w-lg">
+        {dialog}
         <h1 className="text-xl font-bold text-ink">{team.name}</h1>
         <p className="mt-1 text-sm text-muted">
           Invite code:{" "}
@@ -65,16 +80,46 @@ export default function TeamPage() {
             {team.inviteCode}
           </span>
         </p>
+        {error && <p data-testid="team-error" className="mt-2 text-sm text-danger">{error}</p>}
         <h2 className="mt-6 text-sm font-semibold text-ink">Members</h2>
         <ul data-testid="team-members" className="mt-2 space-y-2">
           {team.members.map((m) => (
-            <li key={m.id} className="flex items-center gap-2 text-sm text-ink">
-              <Avatar name={m.userName} size={26} />
-              {m.userName}
-              {m.userId === team.ownerUserId ? <span className="text-muted"> (owner)</span> : ""}
+            <li key={m.id} className="flex items-center justify-between gap-2 text-sm text-ink">
+              <span className="flex items-center gap-2">
+                <Avatar name={m.userName} size={26} />
+                {m.userName}
+                {m.userId === team.ownerUserId ? <span className="text-muted"> (owner)</span> : ""}
+              </span>
+              {isOwner && m.userId !== team.ownerUserId && (
+                <button
+                  type="button"
+                  data-testid={`team-remove-member-${m.userId}`}
+                  onClick={() => removeMember(m.userId, m.userName)}
+                  className="rounded-md border border-line px-2 py-0.5 text-xs text-muted hover:bg-surface-alt"
+                >
+                  Remove
+                </button>
+              )}
             </li>
           ))}
         </ul>
+        {!isOwner && user && (
+          <button
+            type="button"
+            data-testid="team-leave"
+            onClick={() =>
+              ask("Leave this team?", () => {
+                api
+                  .delete(`/teams/${team.id}/members/${user.id}`)
+                  .then(() => load())
+                  .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to leave team"));
+              })
+            }
+            className="mt-6 rounded-md border border-line px-3 py-1.5 text-sm text-muted hover:bg-surface-alt"
+          >
+            Leave team
+          </button>
+        )}
       </div>
     );
   }

@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
 import { CreateTeamInput, JoinTeamInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
 import { TeamsService } from "./teams.service";
 import { CurrentUser } from "../auth/current-user.decorator";
+import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 
 @Controller()
@@ -15,6 +16,12 @@ export class TeamsController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.teams.create(eventId, body, user.id);
+  }
+
+  @Get("events/:eventId/teams")
+  @Roles("organizer")
+  listForEvent(@Param("eventId") eventId: string) {
+    return this.teams.listForEvent(eventId);
   }
 
   @Get("teams/:teamId")

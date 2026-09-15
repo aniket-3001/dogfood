@@ -99,6 +99,15 @@ export class TeamsService {
     return { ...team, members };
   }
 
+  // Organizer-only roster view — backs the certificate recipient picker,
+  // which otherwise has no way to enumerate an event's participants.
+  async listForEvent(eventId: string) {
+    const eventTeams = await this.db.select().from(teams).where(eq(teams.eventId, eventId));
+    return Promise.all(
+      eventTeams.map(async (t) => ({ ...t, members: await this.getMembers(t.id) })),
+    );
+  }
+
   // FR-TEAM-02 — subject to the event's configured max team size.
   async join(inviteCode: string, userId: string) {
     const [team] = await this.db.select().from(teams).where(eq(teams.inviteCode, inviteCode));
@@ -156,16 +165,19 @@ export class TeamsService {
     return updated;
   }
 
-  // FR-TEAM-04 — the owner can remove members; the owner cannot be removed
-  // this way (ownership transfer/team deletion is a separate, not-yet-built
-  // concern — removing the owner would leave the team without one).
+  // FR-TEAM-04 — the owner (or an organizer/admin) can remove any member;
+  // a non-owner member can also remove themselves (leave). The owner
+  // cannot be removed this way, including by themselves — ownership
+  // transfer/team deletion is a separate, not-yet-built concern, so
+  // leaving would strand the team without an owner.
   async removeMember(teamId: string, targetUserId: string, currentUser: CurrentUser) {
     const [team] = await this.db.select().from(teams).where(eq(teams.id, teamId));
     if (!team) {
       throw new NotFoundException();
     }
 
-    if (team.ownerUserId !== currentUser.id && !isOrganizerOrAdmin(currentUser, team.eventId)) {
+    const isSelf = targetUserId === currentUser.id;
+    if (!isSelf && team.ownerUserId !== currentUser.id && !isOrganizerOrAdmin(currentUser, team.eventId)) {
       throw new ForbiddenException();
     }
 

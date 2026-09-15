@@ -6,10 +6,16 @@ import type { Event } from "@hackpulse/shared";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
 
-function isoInDays(days: number): string {
+// datetime-local inputs both read and write local time with no timezone
+// info, so defaults/conversion have to go through local getters/setters
+// rather than the UTC-based isoInDays() this replaced — using UTC here
+// would silently shift every default by the viewer's UTC offset.
+function localInputValueInDays(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString();
+  d.setSeconds(0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export default function NewEventPage() {
@@ -18,6 +24,12 @@ export default function NewEventPage() {
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
+  const [registrationOpenAt, setRegistrationOpenAt] = useState(localInputValueInDays(0));
+  const [registrationCloseAt, setRegistrationCloseAt] = useState(localInputValueInDays(7));
+  const [submissionOpenAt, setSubmissionOpenAt] = useState(localInputValueInDays(0));
+  const [submissionCloseAt, setSubmissionCloseAt] = useState(localInputValueInDays(14));
+  const [judgingOpenAt, setJudgingOpenAt] = useState(localInputValueInDays(14));
+  const [judgingCloseAt, setJudgingCloseAt] = useState(localInputValueInDays(21));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -35,12 +47,12 @@ export default function NewEventPage() {
         slug: slug || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""),
         description,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        registrationOpenAt: isoInDays(0),
-        registrationCloseAt: isoInDays(7),
-        submissionOpenAt: isoInDays(0),
-        submissionCloseAt: isoInDays(14),
-        judgingOpenAt: isoInDays(14),
-        judgingCloseAt: isoInDays(21),
+        registrationOpenAt: new Date(registrationOpenAt).toISOString(),
+        registrationCloseAt: new Date(registrationCloseAt).toISOString(),
+        submissionOpenAt: new Date(submissionOpenAt).toISOString(),
+        submissionCloseAt: new Date(submissionCloseAt).toISOString(),
+        judgingOpenAt: new Date(judgingOpenAt).toISOString(),
+        judgingCloseAt: new Date(judgingCloseAt).toISOString(),
         galleryVisibility: "open",
       });
       router.push(`/events/${event.id}`);
@@ -55,8 +67,8 @@ export default function NewEventPage() {
     <div className="mx-auto max-w-lg">
       <h1 className="text-xl font-bold text-ink">Create an event</h1>
       <p className="mt-1 text-sm text-muted">
-        Deadlines default to a sensible schedule starting today — edit them from the organizer
-        dashboard once the event exists.
+        Dates default to a sensible schedule starting today, in your local timezone — edit
+        anything below, or change it later from the organizer dashboard.
       </p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <div>
@@ -90,6 +102,76 @@ export default function NewEventPage() {
             className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block text-sm font-medium text-ink">Registration opens</label>
+            <input
+              required
+              type="datetime-local"
+              data-testid="event-registration-open"
+              value={registrationOpenAt}
+              onChange={(e) => setRegistrationOpenAt(e.target.value)}
+              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-ink">Registration closes</label>
+            <input
+              required
+              type="datetime-local"
+              data-testid="event-registration-close"
+              value={registrationCloseAt}
+              onChange={(e) => setRegistrationCloseAt(e.target.value)}
+              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-ink">Submissions open</label>
+            <input
+              required
+              type="datetime-local"
+              data-testid="event-submission-open"
+              value={submissionOpenAt}
+              onChange={(e) => setSubmissionOpenAt(e.target.value)}
+              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-ink">Submission deadline</label>
+            <input
+              required
+              type="datetime-local"
+              data-testid="event-submission-close"
+              value={submissionCloseAt}
+              onChange={(e) => setSubmissionCloseAt(e.target.value)}
+              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-ink">Judging opens</label>
+            <input
+              required
+              type="datetime-local"
+              data-testid="event-judging-open"
+              value={judgingOpenAt}
+              onChange={(e) => setJudgingOpenAt(e.target.value)}
+              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-ink">Judging closes</label>
+            <input
+              required
+              type="datetime-local"
+              data-testid="event-judging-close"
+              value={judgingCloseAt}
+              onChange={(e) => setJudgingCloseAt(e.target.value)}
+              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+
         {error && <p className="text-sm text-danger">{error}</p>}
         <button
           type="submit"

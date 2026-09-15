@@ -77,13 +77,55 @@ interface Rubric {
   criteria: Criterion[];
 }
 
+// datetime-local reads/writes local time with no timezone info — convert
+// the event's stored UTC ISO string to what the input expects to display.
+function toLocalInputValue(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "setup", label: "Setup" },
   { id: "judges", label: "Judges" },
   { id: "results", label: "Results" },
+  { id: "data", label: "Data" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
+
+const EXPORTABLE_RESOURCES = [
+  "registrations",
+  "teams",
+  "submissions",
+  "assignments",
+  "scores",
+  "normalized-results",
+  "votes",
+  "audit-log",
+] as const;
+
+interface AuditEntry {
+  id: string;
+  actorUserId: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  createdAt: string;
+}
+
+interface TeamForCert {
+  id: string;
+  name: string;
+  members: { userId: string; userName: string }[];
+}
+
+interface GeneratedCertificate {
+  id: string;
+  type: string;
+  recipientUserId: string;
+  recipientLabel: string;
+}
 
 export default function OrganizerPage() {
   const { eventId } = useParams<{ eventId: string }>();
@@ -116,6 +158,35 @@ export default function OrganizerPage() {
     undoTimeoutRef.current = window.setTimeout(() => setUndoAction(null), 10000);
   }
 
+  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
+  const [auditVerify, setAuditVerify] = useState<{ valid: boolean; brokenAt?: string; reason?: string } | null>(
+    null,
+  );
+  const [teamsForEvent, setTeamsForEvent] = useState<TeamForCert[]>([]);
+  const [certType, setCertType] = useState<"participation" | "winner" | "judge">("participation");
+  const [certRecipients, setCertRecipients] = useState<string[]>([]);
+  const [generatedCertificates, setGeneratedCertificates] = useState<GeneratedCertificate[]>([]);
+  const [importWarnings, setImportWarnings] = useState<string[] | null>(null);
+  const [widgetTrackId, setWidgetTrackId] = useState("");
+  const [widgetLimit, setWidgetLimit] = useState(12);
+  const [widgetTheme, setWidgetTheme] = useState<"light" | "dark">("light");
+
+  const loadAuditLog = () => {
+    api
+      .get<{ items: AuditEntry[] }>(`/events/${eventId}/audit-log`)
+      .then((r) => setAuditEntries(r.items))
+      .catch(() => {});
+    api
+      .get<{ valid: boolean; brokenAt?: string; reason?: string }>(`/events/${eventId}/audit-log/verify`)
+      .then(setAuditVerify)
+      .catch(() => {});
+  };
+  const loadTeamsForEvent = () =>
+    api
+      .get<TeamForCert[]>(`/events/${eventId}/teams`)
+      .then(setTeamsForEvent)
+      .catch(() => {});
+
   const loadTracks = () => api.get<Track[]>(`/events/${eventId}/tracks`).then(setTracks).catch(() => {});
   const loadPrizes = () => api.get<Prize[]>(`/events/${eventId}/prizes`).then(setPrizes).catch(() => {});
   const loadJudges = () => api.get<Judge[]>(`/events/${eventId}/judges`).then(setJudges).catch(() => {});
@@ -138,6 +209,8 @@ export default function OrganizerPage() {
     loadRubrics();
     loadProgress();
     loadEvent();
+    loadAuditLog();
+    loadTeamsForEvent();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
@@ -215,6 +288,7 @@ export default function OrganizerPage() {
         {!event ? (
           <p className="mt-2 text-sm text-muted">Loading…</p>
         ) : (
+          <>
           <div className="mt-3 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-4">
             <div>
               <label className="block text-xs text-muted">Status</label>
@@ -297,6 +371,37 @@ export default function OrganizerPage() {
               </select>
             </div>
           </div>
+
+          <div className="mt-4 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-3">
+            {(
+              [
+                ["registrationOpenAt", "Registration opens"],
+                ["registrationCloseAt", "Registration closes"],
+                ["submissionOpenAt", "Submissions open"],
+                ["submissionCloseAt", "Submission deadline"],
+                ["judgingOpenAt", "Judging opens"],
+                ["judgingCloseAt", "Judging closes"],
+              ] as const
+            ).map(([field, label]) => (
+              <div key={field}>
+                <label className="block text-xs text-muted">{label}</label>
+                <input
+                  type="datetime-local"
+                  data-testid={`event-${field}`}
+                  defaultValue={toLocalInputValue(event[field])}
+                  onBlur={(e) => {
+                    if (!e.target.value) return;
+                    run(
+                      () => api.patch(`/events/${eventId}`, { [field]: new Date(e.target.value).toISOString() }),
+                      `${label} updated.`,
+                    );
+                  }}
+                  className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                />
+              </div>
+            ))}
+          </div>
+          </>
         )}
       </section>
 
@@ -929,6 +1034,320 @@ export default function OrganizerPage() {
       <section>
         <h2 className="text-lg font-semibold text-ink">Duplicate submissions</h2>
         <DuplicatesReport eventId={eventId} />
+      </section>
+      </>
+      )}
+
+      {tab === "data" && (
+      <>
+      <section>
+        <h2 className="text-lg font-semibold text-ink">CSV export</h2>
+        <p className="mt-1 text-xs text-muted">
+          Every export respects your organizer access — nothing here contains data you couldn&rsquo;t
+          otherwise see through the API.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {EXPORTABLE_RESOURCES.map((resource) => (
+            <a
+              key={resource}
+              href={`/api/v1/events/${eventId}/export/${resource}.csv`}
+              data-testid={`export-${resource}`}
+              className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+            >
+              {resource}.csv
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold text-ink">Audit log</h2>
+        {auditVerify && (
+          <p
+            data-testid="audit-verify-status"
+            className={`mt-1 text-xs ${auditVerify.valid ? "text-success" : "text-danger"}`}
+          >
+            {auditVerify.valid
+              ? "Chain verified — no tampering detected."
+              : `Chain broken at entry ${auditVerify.brokenAt} (${auditVerify.reason}).`}
+          </p>
+        )}
+        {auditEntries.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">No audit entries yet.</p>
+        ) : (
+          <table className="mt-3 w-full text-sm">
+            <thead>
+              <tr className="text-left text-muted">
+                <th className="pb-1">When</th>
+                <th className="pb-1">Action</th>
+                <th className="pb-1">Resource</th>
+                <th className="pb-1">Actor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {auditEntries.map((a) => (
+                <tr key={a.id} className="border-t border-line">
+                  <td className="py-1 text-xs text-muted">{new Date(a.createdAt).toLocaleString()}</td>
+                  <td className="py-1">{a.action}</td>
+                  <td className="py-1 text-xs text-muted">
+                    {a.resourceType}/{a.resourceId.slice(0, 8)}
+                  </td>
+                  <td className="py-1 text-xs text-muted">{a.actorUserId?.slice(0, 8) ?? "system"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold text-ink">Certificates</h2>
+        <p className="mt-1 text-xs text-muted">
+          PDF generation is queued and may take a few seconds — if a download link 404s, it&rsquo;s
+          still rendering, try again shortly.
+        </p>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-xs text-muted">Type</label>
+            <select
+              data-testid="certificate-type"
+              value={certType}
+              onChange={(e) => {
+                setCertType(e.target.value as typeof certType);
+                setCertRecipients([]);
+              }}
+              className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
+            >
+              <option value="participation">Participation</option>
+              <option value="winner">Winner</option>
+              <option value="judge">Judge</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1.5" data-testid="certificate-recipients">
+          {(certType === "judge"
+            ? judges.map((j) => ({ userId: j.userId, label: j.name }))
+            : teamsForEvent.flatMap((t) => t.members.map((m) => ({ userId: m.userId, label: `${m.userName} (${t.name})` })))
+          ).map((r) => {
+            const checked = certRecipients.includes(r.userId);
+            return (
+              <label
+                key={r.userId}
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs ${
+                  checked ? "border-accent bg-accent-soft text-accent-dark" : "border-line text-muted"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={checked}
+                  onChange={() =>
+                    setCertRecipients((prev) =>
+                      checked ? prev.filter((id) => id !== r.userId) : [...prev, r.userId],
+                    )
+                  }
+                />
+                {r.label}
+              </label>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          disabled={certRecipients.length === 0}
+          data-testid="certificate-generate"
+          onClick={() => {
+            const labelById = new Map(
+              (certType === "judge"
+                ? judges.map((j) => ({ userId: j.userId, label: j.name }))
+                : teamsForEvent.flatMap((t) => t.members.map((m) => ({ userId: m.userId, label: m.userName })))
+              ).map((r) => [r.userId, r.label]),
+            );
+            run(
+              () =>
+                api
+                  .post<{ id: string; type: string; recipientUserId: string }[]>(
+                    `/events/${eventId}/certificates/generate`,
+                    { type: certType, recipientIds: certRecipients },
+                  )
+                  .then((created) => {
+                    setGeneratedCertificates((prev) => [
+                      ...prev,
+                      ...created.map((c) => ({
+                        ...c,
+                        recipientLabel: labelById.get(c.recipientUserId) ?? c.recipientUserId,
+                      })),
+                    ]);
+                    loadAuditLog();
+                  }),
+              "Certificates queued.",
+            );
+          }}
+          className="mt-3 rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark disabled:opacity-50"
+        >
+          Generate
+        </button>
+
+        {generatedCertificates.length > 0 && (
+          <ul className="mt-4 space-y-1 text-sm" data-testid="certificate-list">
+            {generatedCertificates.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-2">
+                <span>
+                  {c.type} — {c.recipientLabel}
+                </span>
+                <a
+                  href={`/api/v1/events/${eventId}/certificates/${c.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-accent hover:underline"
+                >
+                  Download
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <p className="mt-4 text-xs text-muted">
+          Judge participation records are Ed25519-signed and independently verifiable at{" "}
+          <code className="rounded bg-surface-alt px-1">/verify/judge-record/:recordId</code>, without
+          authentication.
+        </p>
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold text-ink">Bulk import / export</h2>
+        <p className="mt-1 text-xs text-muted">
+          Export this event as a full archive to migrate it to another HackPulse instance, or import
+          one to recreate an event here.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <a
+            href={`/api/v1/events/${eventId}/export/archive`}
+            data-testid="export-archive"
+            className="rounded-md border border-line px-4 py-2 text-sm hover:bg-surface-alt"
+          >
+            Download full event archive
+          </a>
+          <label className="rounded-md border border-line px-4 py-2 text-sm hover:bg-surface-alt cursor-pointer">
+            Import archive…
+            <input
+              type="file"
+              accept="application/json"
+              data-testid="import-archive-input"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                setError(null);
+                setStatus(null);
+                setImportWarnings(null);
+                try {
+                  const text = await file.text();
+                  const parsed = JSON.parse(text);
+                  const result = await api.post<{ event: { id: string; name: string }; warnings: string[] }>(
+                    "/import/archive",
+                    parsed,
+                  );
+                  setStatus(`Imported "${result.event.name}" as a new event.`);
+                  setImportWarnings(result.warnings.length > 0 ? result.warnings : null);
+                } catch (err) {
+                  setError(err instanceof ApiError ? err.message : "Failed to import archive");
+                }
+              }}
+            />
+          </label>
+        </div>
+        {importWarnings && (
+          <ul className="mt-3 space-y-1 text-xs text-warning" data-testid="import-warnings">
+            {importWarnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold text-ink">Embeddable gallery widget</h2>
+        <p className="mt-1 text-xs text-muted">
+          Drop this into any page to show a live snapshot of your public gallery. Only works while
+          gallery visibility is set to &ldquo;open&rdquo;.
+        </p>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-xs text-muted">Track</label>
+            <select
+              data-testid="widget-track"
+              value={widgetTrackId}
+              onChange={(e) => setWidgetTrackId(e.target.value)}
+              className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
+            >
+              <option value="">All tracks</option>
+              {tracks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-muted">Limit</label>
+            <input
+              type="number"
+              min={1}
+              max={24}
+              data-testid="widget-limit"
+              value={widgetLimit}
+              onChange={(e) => setWidgetLimit(Math.min(24, Math.max(1, Number(e.target.value) || 1)))}
+              className="mt-1 w-20 rounded-md border border-line px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-muted">Theme</label>
+            <select
+              data-testid="widget-theme"
+              value={widgetTheme}
+              onChange={(e) => setWidgetTheme(e.target.value as "light" | "dark")}
+              className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
+            >
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </div>
+        </div>
+        {(() => {
+          const params = new URLSearchParams();
+          if (widgetTrackId) params.set("track", widgetTrackId);
+          params.set("limit", String(widgetLimit));
+          params.set("theme", widgetTheme);
+          const widgetUrl =
+            typeof window !== "undefined"
+              ? `${window.location.origin}/api/v1/events/${eventId}/gallery/widget?${params.toString()}`
+              : "";
+          const snippet = `<iframe src="${widgetUrl}" width="100%" height="480" style="border:0"></iframe>`;
+          return (
+            <div className="mt-3">
+              <textarea
+                readOnly
+                rows={2}
+                data-testid="widget-snippet"
+                value={snippet}
+                className="w-full rounded-md border border-line bg-surface-alt px-3 py-2 font-mono text-xs"
+                onFocus={(e) => e.target.select()}
+              />
+              <button
+                type="button"
+                onClick={() => navigator.clipboard?.writeText(snippet).then(() => setStatus("Embed code copied."))}
+                className="mt-2 rounded-md border border-line px-3 py-1.5 text-xs hover:bg-surface-alt"
+              >
+                Copy
+              </button>
+            </div>
+          );
+        })()}
       </section>
       </>
       )}

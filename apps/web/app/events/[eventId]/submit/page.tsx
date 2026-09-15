@@ -49,6 +49,7 @@ export default function SubmitPage() {
     setMessage(null);
     try {
       if (existing) {
+        const wasSubmitted = existing.status === "submitted";
         const updated = await api.patch<Submission>(`/submissions/${existing.id}`, {
           name: form.name,
           tagline: form.tagline,
@@ -57,7 +58,11 @@ export default function SubmitPage() {
           liveUrl: form.liveUrl || null,
         });
         setExisting(updated);
-        setMessage("Draft saved.");
+        setMessage(
+          wasSubmitted
+            ? "Draft saved — this reverted to draft, so you'll need to submit again for judging."
+            : "Draft saved.",
+        );
       } else {
         const created = await api.post<Submission>(`/events/${eventId}/submissions`, {
           name: form.name,
@@ -92,16 +97,17 @@ export default function SubmitPage() {
     }
   }
 
-  const locked = existing?.status === "submitted";
+  const submitted = existing?.status === "submitted";
 
   return (
     <div className="max-w-xl">
       <h1 className="text-xl font-bold text-ink">
         {existing ? "Your submission" : "Submit a project"}
       </h1>
-      {locked && (
+      {submitted && (
         <p className="mt-2 rounded-md bg-success-soft px-3 py-2 text-sm text-success">
-          Submitted — this project can no longer be edited.
+          Submitted — you can still edit until the deadline, but editing will revert it to a draft
+          and you&rsquo;ll need to submit again for judging.
         </p>
       )}
 
@@ -110,11 +116,10 @@ export default function SubmitPage() {
           <label className="block text-sm font-medium text-ink">Project name</label>
           <input
             required
-            disabled={locked}
             data-testid="submission-name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
         {!existing && (
@@ -141,71 +146,65 @@ export default function SubmitPage() {
         <div>
           <label className="block text-sm font-medium text-ink">Tagline</label>
           <input
-            disabled={locked}
             data-testid="submission-tagline"
             value={form.tagline}
             onChange={(e) => setForm({ ...form, tagline: e.target.value })}
-            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
         <div>
           <label className="block text-sm font-medium text-ink">Description</label>
           <textarea
-            disabled={locked}
             rows={4}
             data-testid="submission-description"
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
-            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
         <div>
           <label className="block text-sm font-medium text-ink">Repository URL</label>
           <input
-            disabled={locked}
             data-testid="submission-repo-url"
             value={form.repoUrl}
             onChange={(e) => setForm({ ...form, repoUrl: e.target.value })}
-            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
         <div>
           <label className="block text-sm font-medium text-ink">Live / demo URL</label>
           <input
-            disabled={locked}
             data-testid="submission-live-url"
             value={form.liveUrl}
             onChange={(e) => setForm({ ...form, liveUrl: e.target.value })}
-            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-surface-alt"
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
 
         {error && <p data-testid="submission-error" className="text-sm text-danger">{error}</p>}
         {message && <p data-testid="submission-message" className="text-sm text-success">{message}</p>}
 
-        {!locked && (
-          <div className="flex gap-3">
+        <div className="flex gap-3">
+          <button
+            type="submit"
+            disabled={busy}
+            data-testid="submission-save-draft"
+            className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
+          >
+            Save draft
+          </button>
+          {existing && !submitted && (
             <button
-              type="submit"
+              type="button"
               disabled={busy}
-              data-testid="submission-save-draft"
-              className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
+              onClick={submitFinal}
+              data-testid="submission-submit-final"
+              className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
             >
-              Save draft
+              Submit for judging
             </button>
-            {existing && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={submitFinal}
-                data-testid="submission-submit-final"
-                className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
-              >
-                Submit for judging
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </form>
     </div>
   );
