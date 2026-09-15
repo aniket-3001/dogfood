@@ -1,9 +1,9 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { CreateEventInput, CreateTrackInput, CurrentUser, UpdateEventInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
-import { eventRoles, events, submissions, teams, tracks } from "../db/schema";
+import { eventRoles, events, prizes, submissions, teamMembers, teams, tracks } from "../db/schema";
 
 const DATE_FIELDS = [
   "registrationOpenAt",
@@ -65,9 +65,16 @@ export class EventsService {
   // type-level check on either side alone wouldn't.
   async list(
     currentUser: CurrentUser | null,
-    opts: { cursor?: string; limit?: number; phase?: "active" | "past" } = {},
+    opts: { cursor?: string; limit?: number; phase?: "active" | "past" | "mine"; search?: string } = {},
   ) {
     const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
+
+    // "mine" has no meaning for an anonymous caller — matches the same
+    // posture as every other /mine-style endpoint in this app (empty,
+    // not an error).
+    if (opts.phase === "mine" && !currentUser) {
+      return { items: [], nextCursor: null };
+    }
 
     const conditions = [];
     if (!currentUser?.isAdmin) {
@@ -87,6 +94,22 @@ export class EventsService {
       conditions.push(sql`${events.submissionCloseAt} + interval '24 hours' > now()`);
     } else if (opts.phase === "past") {
       conditions.push(sql`${events.submissionCloseAt} + interval '24 hours' <= now()`);
+    } else if (opts.phase === "mine" && currentUser) {
+      // "Mine" = organizer or judge (eventRoles) OR a team member on the
+      // event (teamMembers carries no role of its own — a participant's
+      // only trace of standing on an event is their team membership).
+      const roleEventIds = currentUser.eventRoles.map((r) => r.eventId);
+      const teamEventRows = await this.db
+        .select({ eventId: teams.eventId })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+        .where(eq(teamMembers.userId, currentUser.id));
+      const allIds = [...new Set([...roleEventIds, ...teamEventRows.map((r) => r.eventId)])];
+      conditions.push(allIds.length > 0 ? inArray(events.id, allIds) : sql`false`);
+    }
+    if (opts.search) {
+      const term = `%${opts.search}%`;
+      conditions.push(or(ilike(events.name, term), ilike(events.description, term))!);
     }
     if (opts.cursor) {
       const [createdAt, id] = Buffer.from(opts.cursor, "base64url").toString("utf8").split("|");
@@ -110,7 +133,41 @@ export class EventsService {
         ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`, "utf8").toString("base64url")
         : null;
 
-    return { items, nextCursor };
+    // Homepage summary badges (submission count, top prize names) —
+    // batched over the page's event ids rather than a correlated
+    // subquery per row, same "aggregate in process" posture the judging
+    // progress dashboard already uses at this data scale.
+    const eventIds = items.map((e) => e.id);
+    const [submissionCountRows, prizeRows] = eventIds.length
+      ? await Promise.all([
+          this.db
+            .select({ eventId: teams.eventId, value: count() })
+            .from(submissions)
+            .innerJoin(teams, eq(teams.id, submissions.teamId))
+            .where(and(inArray(teams.eventId, eventIds), eq(submissions.status, "submitted")))
+            .groupBy(teams.eventId),
+          this.db
+            .select({ eventId: prizes.eventId, name: prizes.name })
+            .from(prizes)
+            .where(inArray(prizes.eventId, eventIds)),
+        ])
+      : [[], []];
+
+    const submissionCountByEvent = new Map(submissionCountRows.map((r) => [r.eventId, r.value]));
+    const prizeNamesByEvent = new Map<string, string[]>();
+    for (const p of prizeRows) {
+      const list = prizeNamesByEvent.get(p.eventId) ?? [];
+      if (list.length < 2) list.push(p.name);
+      prizeNamesByEvent.set(p.eventId, list);
+    }
+
+    const itemsWithSummary = items.map((e) => ({
+      ...e,
+      submissionCount: submissionCountByEvent.get(e.id) ?? 0,
+      prizeNames: prizeNamesByEvent.get(e.id) ?? [],
+    }));
+
+    return { items: itemsWithSummary, nextCursor };
   }
 
   async findOne(eventId: string, currentUser: CurrentUser | null) {

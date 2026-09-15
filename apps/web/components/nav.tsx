@@ -24,6 +24,9 @@ export function Nav() {
         <nav className="flex items-center gap-4 text-sm">
           {loading ? null : user ? (
             <>
+              <Link href="/teams/mine" className="text-muted hover:text-ink">
+                My teams
+              </Link>
               <Link
                 href={`/users/${user.id}`}
                 data-testid="nav-profile-link"

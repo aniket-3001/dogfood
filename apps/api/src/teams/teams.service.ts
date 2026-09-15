@@ -103,6 +103,25 @@ export class TeamsService {
     return { ...row.team, members };
   }
 
+  // Backs the nav's "My teams" link — a signed-in user otherwise has no
+  // way to find their way back to a team on an event they aren't
+  // currently looking at (each event's own "my team" view only knows
+  // about that one event).
+  async findAllMine(userId: string) {
+    return this.db
+      .select({
+        teamId: teams.id,
+        teamName: teams.name,
+        eventId: events.id,
+        eventName: events.name,
+        eventStatus: events.status,
+      })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .innerJoin(events, eq(events.id, teams.eventId))
+      .where(eq(teamMembers.userId, userId));
+  }
+
   async findOne(teamId: string, currentUser: CurrentUser | null) {
     const [team] = await this.db.select().from(teams).where(eq(teams.id, teamId));
     if (!team) {

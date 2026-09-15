@@ -1,11 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Event } from "@hackpulse/shared";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
-import { CountdownChip, StatusBadge } from "../components/ui";
+import { CountdownChip, PrizeChip, StatusBadge } from "../components/ui";
+
+interface EventListItem extends Event {
+  submissionCount: number;
+  prizeNames: string[];
+  createdAt: string;
+}
 
 interface QueueEntry {
   assignment: { id: string; status: string };
@@ -17,21 +23,37 @@ interface PendingJudging {
   pendingCount: number;
 }
 
+const NEW_WINDOW_MS = 48 * 60 * 60 * 1000;
+
 export default function HomePage() {
   const { user } = useAuth();
-  const [phase, setPhase] = useState<"active" | "past">("active");
-  const [events, setEvents] = useState<Event[] | null>(null);
+  const [phase, setPhase] = useState<"active" | "past" | "mine">("active");
+  const [search, setSearch] = useState("");
+  const [events, setEvents] = useState<EventListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingJudging, setPendingJudging] = useState<PendingJudging[]>([]);
+  const searchDebounceRef = useRef<number | null>(null);
 
   useEffect(() => {
+    // "Mine" isn't meaningful while signed out — fall back to Active
+    // rather than showing an empty list with no explanation.
+    if (phase === "mine" && !user) {
+      setPhase("active");
+      return;
+    }
     setEvents(null);
     setError(null);
-    api
-      .get<{ items: Event[]; nextCursor: string | null }>(`/events?phase=${phase}`)
-      .then((r) => setEvents(r.items))
-      .catch((e) => setError(e.message));
-  }, [phase]);
+    if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
+    searchDebounceRef.current = window.setTimeout(() => {
+      const params = new URLSearchParams({ phase });
+      if (search) params.set("search", search);
+      api
+        .get<{ items: EventListItem[]; nextCursor: string | null }>(`/events?${params.toString()}`)
+        .then((r) => setEvents(r.items))
+        .catch((e) => setError(e.message));
+    }, 250);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, search, user]);
 
   // Found requested live: a judge with unscored work had no way to find
   // out short of remembering to open each event's queue themselves.
@@ -104,20 +126,30 @@ export default function HomePage() {
         )}
       </div>
 
-      <div className="mt-6 flex gap-1 border-b border-line" data-testid="event-phase-tabs">
-        {(["active", "past"] as const).map((p) => (
-          <button
-            key={p}
-            type="button"
-            data-testid={`event-phase-${p}`}
-            onClick={() => setPhase(p)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium capitalize ${
-              phase === p ? "border-accent text-accent-dark" : "border-transparent text-muted hover:text-ink"
-            }`}
-          >
-            {p}
-          </button>
-        ))}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1 border-b border-line" data-testid="event-phase-tabs">
+          {(user ? (["active", "past", "mine"] as const) : (["active", "past"] as const)).map((p) => (
+            <button
+              key={p}
+              type="button"
+              data-testid={`event-phase-${p}`}
+              onClick={() => setPhase(p)}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium capitalize ${
+                phase === p ? "border-accent text-accent-dark" : "border-transparent text-muted hover:text-ink"
+              }`}
+            >
+              {p === "mine" ? "My events" : p}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          placeholder="Search events…"
+          data-testid="event-search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full max-w-xs rounded-md border border-line px-3 py-1.5 text-sm"
+        />
       </div>
 
       {error && <p className="mt-6 text-sm text-danger">{error}</p>}
@@ -126,26 +158,57 @@ export default function HomePage() {
 
       {events?.length === 0 && (
         <p className="mt-6 text-sm text-muted">
-          {phase === "active" ? "No active events right now." : "No past events yet."}
+          {search
+            ? "No events match your search."
+            : phase === "active"
+              ? "No active events right now."
+              : phase === "mine"
+                ? "You're not on any events yet."
+                : "No past events yet."}
         </p>
       )}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        {events?.map((event) => (
-          <Link
-            key={event.id}
-            href={`/events/${event.id}`}
-            className="group relative overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
-          >
-            <span className="absolute inset-y-0 left-0 w-1 bg-pulse opacity-0 transition group-hover:opacity-100" />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <StatusBadge status={event.status} />
-              {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
-            </div>
-            <h2 className="mt-3 font-display text-lg font-bold text-ink">{event.name}</h2>
-            <p className="mt-1 line-clamp-2 text-sm text-muted">{event.description}</p>
-          </Link>
-        ))}
+        {events?.map((event) => {
+          const isNew = Date.now() - new Date(event.createdAt).getTime() < NEW_WINDOW_MS;
+          return (
+            <Link
+              key={event.id}
+              href={`/events/${event.id}`}
+              className="group relative overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+            >
+              <span className="absolute inset-y-0 left-0 w-1 bg-pulse opacity-0 transition group-hover:opacity-100" />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={event.status} />
+                  {isNew && (
+                    <span
+                      data-testid="event-new-badge"
+                      className="inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-accent-dark"
+                    >
+                      New
+                    </span>
+                  )}
+                </div>
+                {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
+              </div>
+              <h2 className="mt-3 font-display text-lg font-bold text-ink">{event.name}</h2>
+              <p className="mt-1 line-clamp-2 text-sm text-muted">{event.description}</p>
+              {(event.submissionCount > 0 || event.prizeNames.length > 0) && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {event.submissionCount > 0 && (
+                    <span className="text-xs text-muted">
+                      {event.submissionCount} submission{event.submissionCount === 1 ? "" : "s"}
+                    </span>
+                  )}
+                  {event.prizeNames.map((name) => (
+                    <PrizeChip key={name} name={name} />
+                  ))}
+                </div>
+              )}
+            </Link>
+          );
+        })}
       </div>
     </div>
   );
