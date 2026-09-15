@@ -19,16 +19,19 @@ interface PendingJudging {
 
 export default function HomePage() {
   const { user } = useAuth();
+  const [phase, setPhase] = useState<"active" | "past">("active");
   const [events, setEvents] = useState<Event[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingJudging, setPendingJudging] = useState<PendingJudging[]>([]);
 
   useEffect(() => {
+    setEvents(null);
+    setError(null);
     api
-      .get<{ items: Event[]; nextCursor: string | null }>("/events")
+      .get<{ items: Event[]; nextCursor: string | null }>(`/events?phase=${phase}`)
       .then((r) => setEvents(r.items))
       .catch((e) => setError(e.message));
-  }, []);
+  }, [phase]);
 
   // Found requested live: a judge with unscored work had no way to find
   // out short of remembering to open each event's queue themselves.
@@ -101,11 +104,31 @@ export default function HomePage() {
         )}
       </div>
 
+      <div className="mt-6 flex gap-1 border-b border-line" data-testid="event-phase-tabs">
+        {(["active", "past"] as const).map((p) => (
+          <button
+            key={p}
+            type="button"
+            data-testid={`event-phase-${p}`}
+            onClick={() => setPhase(p)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium capitalize ${
+              phase === p ? "border-accent text-accent-dark" : "border-transparent text-muted hover:text-ink"
+            }`}
+          >
+            {p}
+          </button>
+        ))}
+      </div>
+
       {error && <p className="mt-6 text-sm text-danger">{error}</p>}
 
       {events === null && !error && <p className="mt-6 text-sm text-muted">Loading…</p>}
 
-      {events?.length === 0 && <p className="mt-6 text-sm text-muted">No public events yet.</p>}
+      {events?.length === 0 && (
+        <p className="mt-6 text-sm text-muted">
+          {phase === "active" ? "No active events right now." : "No past events yet."}
+        </p>
+      )}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {events?.map((event) => (

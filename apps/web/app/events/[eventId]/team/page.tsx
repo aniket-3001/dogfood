@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import type { Team, TeamMember } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
+import Link from "next/link";
 import { Avatar, useConfirm } from "../../../../components/ui";
 
 type TeamWithMembers = Team & { members: TeamMember[] };
@@ -87,7 +88,9 @@ export default function TeamPage() {
             <li key={m.id} className="flex items-center justify-between gap-2 text-sm text-ink">
               <span className="flex items-center gap-2">
                 <Avatar name={m.userName} size={26} />
-                {m.userName}
+                <Link href={`/users/${m.userId}`} className="hover:underline">
+                  {m.userName}
+                </Link>
                 {m.userId === team.ownerUserId ? <span className="text-muted"> (owner)</span> : ""}
               </span>
               {isOwner && m.userId !== team.ownerUserId && (

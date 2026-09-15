@@ -63,7 +63,10 @@ export class EventsService {
   // array) by the frontend's first real fetch against it, which is exactly
   // the kind of contract mismatch a live integration catches that a
   // type-level check on either side alone wouldn't.
-  async list(currentUser: CurrentUser | null, opts: { cursor?: string; limit?: number } = {}) {
+  async list(
+    currentUser: CurrentUser | null,
+    opts: { cursor?: string; limit?: number; phase?: "active" | "past" } = {},
+  ) {
     const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
 
     const conditions = [];
@@ -74,6 +77,16 @@ export class EventsService {
           ? or(ne(events.status, "draft"), inArray(events.id, ownedEventIds))!
           : ne(events.status, "draft"),
       );
+    }
+    // Homepage active/past split — "active" means submissions aren't done
+    // yet, with a 24h grace window past the deadline so an event doesn't
+    // vanish from the front page the instant it closes (a participant
+    // mid-demo or an organizer double-checking the gallery right after
+    // close would otherwise lose the page they were just looking at).
+    if (opts.phase === "active") {
+      conditions.push(sql`${events.submissionCloseAt} + interval '24 hours' > now()`);
+    } else if (opts.phase === "past") {
+      conditions.push(sql`${events.submissionCloseAt} + interval '24 hours' <= now()`);
     }
     if (opts.cursor) {
       const [createdAt, id] = Buffer.from(opts.cursor, "base64url").toString("utf8").split("|");

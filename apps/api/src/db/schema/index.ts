@@ -9,3 +9,4 @@ export * from "./audit.schema";
 export * from "./certificates.schema";
 export * from "./webhooks.schema";
 export * from "./signing.schema";
+export * from "./profiles.schema";

@@ -7,6 +7,7 @@ import { AuthModule } from "./auth/auth.module";
 import { AuthGuard } from "./auth/auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
 import { UsersModule } from "./users/users.module";
+import { ProfilesModule } from "./profiles/profiles.module";
 import { EventsModule } from "./events/events.module";
 import { TeamsModule } from "./teams/teams.module";
 import { SubmissionsModule } from "./submissions/submissions.module";
@@ -29,6 +30,7 @@ import { BulkModule } from "./bulk/bulk.module";
     AuthModule,
     HealthModule,
     UsersModule,
+    ProfilesModule,
     EventsModule,
     TeamsModule,
     SubmissionsModule,

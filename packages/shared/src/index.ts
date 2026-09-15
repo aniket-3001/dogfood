@@ -7,3 +7,4 @@ export * from "./schemas/judging";
 export * from "./schemas/voting";
 export * from "./schemas/webhook";
 export * from "./schemas/certificate";
+export * from "./schemas/profile";

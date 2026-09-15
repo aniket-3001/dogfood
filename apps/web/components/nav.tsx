@@ -12,17 +12,26 @@ export function Nav() {
   return (
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold text-ink">
-          <span className="h-2 w-2 rounded-full bg-pulse" aria-hidden="true" />
-          HackPulse
-        </Link>
+        <div className="flex items-center gap-6">
+          <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold text-ink">
+            <span className="h-2 w-2 rounded-full bg-pulse" aria-hidden="true" />
+            HackPulse
+          </Link>
+          <Link href="/" className="text-sm text-muted hover:text-ink">
+            Events
+          </Link>
+        </div>
         <nav className="flex items-center gap-4 text-sm">
           {loading ? null : user ? (
             <>
-              <span className="flex items-center gap-2 text-muted">
+              <Link
+                href={`/users/${user.id}`}
+                data-testid="nav-profile-link"
+                className="flex items-center gap-2 text-muted hover:text-ink"
+              >
                 <Avatar name={user.name} size={22} />
                 {user.name}
-              </span>
+              </Link>
               <button
                 onClick={async () => {
                   await logout();

@@ -29,8 +29,13 @@ export class EventsController {
     @CurrentUser() user: CurrentUserType | null,
     @Query("cursor") cursor: string | undefined,
     @Query("limit") limit: string | undefined,
+    @Query("phase") phase: string | undefined,
   ) {
-    return this.events.list(user, { cursor, limit: limit ? Number(limit) : undefined });
+    return this.events.list(user, {
+      cursor,
+      limit: limit ? Number(limit) : undefined,
+      phase: phase === "past" ? "past" : phase === "active" ? "active" : undefined,
+    });
   }
 
   @Get(":eventId")
