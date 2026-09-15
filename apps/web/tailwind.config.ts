@@ -5,32 +5,39 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        paper: "#FAFAF8",
-        surface: "#FFFFFF",
-        "surface-alt": "#F1F0EA",
-        line: "#E3E1D8",
-        ink: "#17181D",
-        muted: "#63636E",
+        // Each entry wraps a CSS custom property (defined in globals.css,
+        // one value set under :root for light, another under
+        // :root[data-theme="dark"]) rather than a static hex, so the
+        // same "bg-accent" class renders correctly in both themes without
+        // any dark: variant needed anywhere in JSX. The rgb(... /
+        // <alpha-value>) form is what lets an opacity modifier like
+        // `border-pulse/30` still work on top of a variable.
+        paper: "rgb(var(--color-paper) / <alpha-value>)",
+        surface: "rgb(var(--color-surface) / <alpha-value>)",
+        "surface-alt": "rgb(var(--color-surface-alt) / <alpha-value>)",
+        line: "rgb(var(--color-line) / <alpha-value>)",
+        ink: "rgb(var(--color-ink) / <alpha-value>)",
+        muted: "rgb(var(--color-muted) / <alpha-value>)",
         accent: {
-          DEFAULT: "#5B4FE0",
-          dark: "#4438B8",
-          soft: "#EEECFB",
+          DEFAULT: "rgb(var(--color-accent) / <alpha-value>)",
+          dark: "rgb(var(--color-accent-dark) / <alpha-value>)",
+          soft: "rgb(var(--color-accent-soft) / <alpha-value>)",
         },
         pulse: {
-          DEFAULT: "#EF5A2A",
-          soft: "#FDEAE1",
+          DEFAULT: "rgb(var(--color-pulse) / <alpha-value>)",
+          soft: "rgb(var(--color-pulse-soft) / <alpha-value>)",
         },
         success: {
-          DEFAULT: "#1C8A5C",
-          soft: "#E4F3EA",
+          DEFAULT: "rgb(var(--color-success) / <alpha-value>)",
+          soft: "rgb(var(--color-success-soft) / <alpha-value>)",
         },
         warning: {
-          DEFAULT: "#A9760B",
-          soft: "#F6EEDA",
+          DEFAULT: "rgb(var(--color-warning) / <alpha-value>)",
+          soft: "rgb(var(--color-warning-soft) / <alpha-value>)",
         },
         danger: {
-          DEFAULT: "#C4432E",
-          soft: "#FAE7E1",
+          DEFAULT: "rgb(var(--color-danger) / <alpha-value>)",
+          soft: "rgb(var(--color-danger-soft) / <alpha-value>)",
         },
       },
       fontFamily: {

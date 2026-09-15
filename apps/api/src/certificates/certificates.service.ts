@@ -117,4 +117,42 @@ export class CertificatesService {
     const [row] = await this.db.select({ name: user.name }).from(user).where(eq(user.id, userId));
     return row?.name ?? "Participant";
   }
+
+  // Found live: a certificate's only download link lived in the
+  // organizer's own dashboard, generated on demand — the actual
+  // recipient (a winning participant, or a judge) had no page anywhere
+  // that showed them what had been issued to them. They'd have needed to
+  // ask the organizer to resend the link. Two separate tables (PDF
+  // certificates, signed judge records) — both scoped by recipient here.
+  async findMineForUser(userId: string) {
+    const [certRows, judgeRecordRows] = await Promise.all([
+      this.db
+        .select({
+          id: certificates.id,
+          eventId: certificates.eventId,
+          eventName: events.name,
+          type: certificates.type,
+          issuedAt: certificates.issuedAt,
+          ready: certificates.pdfObjectKey,
+        })
+        .from(certificates)
+        .innerJoin(events, eq(events.id, certificates.eventId))
+        .where(eq(certificates.recipientUserId, userId)),
+      this.db
+        .select({
+          id: judgeParticipationRecords.id,
+          eventId: judgeParticipationRecords.eventId,
+          eventName: events.name,
+          issuedAt: judgeParticipationRecords.issuedAt,
+        })
+        .from(judgeParticipationRecords)
+        .innerJoin(events, eq(events.id, judgeParticipationRecords.eventId))
+        .where(eq(judgeParticipationRecords.judgeUserId, userId)),
+    ]);
+
+    return {
+      certificates: certRows.map((c) => ({ ...c, ready: c.ready !== null })),
+      judgeRecords: judgeRecordRows,
+    };
+  }
 }

@@ -221,3 +221,53 @@ export function ThumbnailOrInitials({
     </div>
   );
 }
+
+// Manual, explicit toggle only — deliberately never follows
+// prefers-color-scheme. Reads the initial state from the DOM attribute
+// app/layout.tsx's blocking init script already set (not from
+// localStorage directly), so this component's first render always
+// matches what's already painted and never causes its own flash.
+export function ThemeToggle() {
+  const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    setIsDark(document.documentElement.getAttribute("data-theme") === "dark");
+  }, []);
+
+  function toggle() {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.setAttribute("data-theme", next ? "dark" : "light");
+    try {
+      localStorage.setItem("theme", next ? "dark" : "light");
+    } catch {
+      // Private browsing / storage disabled — the toggle still works for
+      // this page load, it just won't be remembered next visit.
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      data-testid="theme-toggle"
+      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+      title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+      className="rounded-md p-1.5 text-muted hover:bg-surface-alt hover:text-ink"
+    >
+      {isDark ? (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.5" />
+          <path
+            strokeLinecap="round"
+            d="M12 2.5v2M12 19.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2.5 12h2M19.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"
+          />
+        </svg>
+      ) : (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" />
+        </svg>
+      )}
+    </button>
+  );
+}

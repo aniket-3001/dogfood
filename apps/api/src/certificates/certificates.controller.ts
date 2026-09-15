@@ -42,4 +42,9 @@ export class CertificatesController {
   verify(@Param("recordId") recordId: string) {
     return this.certificates.verifyJudgeRecord(recordId);
   }
+
+  @Get("users/me/certificates")
+  findMine(@CurrentUser() user: CurrentUserType) {
+    return this.certificates.findMineForUser(user.id);
+  }
 }

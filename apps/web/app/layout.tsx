@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import { AuthProvider } from "../lib/auth-context";
 import { Nav } from "../components/nav";
@@ -29,20 +30,42 @@ export const metadata: Metadata = {
   description: "A self-hosted, API-first hackathon submission-and-judging portal.",
 };
 
-// The app deliberately ships one considered light theme, not two — but
-// without this, a browser that auto-forces dark mode on undeclared pages
-// (Brave and Chrome both ship this) repaints our custom palette and
-// inverts image backgrounds, including the <select> chevron SVG, which is
-// what caused it to render as an oversized block sitting on top of the
-// selected text. Declaring the scheme is what stops that.
+// The app ships two considered themes (light default, dark opt-in via
+// the navbar toggle), never an OS-driven third option — a browser that
+// auto-forces dark mode on an undeclared-scheme page (Brave and Chrome
+// both ship this) once repainted our custom palette and inverted image
+// backgrounds, including the <select> chevron SVG, sitting it as an
+// oversized block on top of the selected text. "light dark" here just
+// tells the browser both are genuinely supported; :root's own
+// `color-scheme` declaration in globals.css (kept in sync with the
+// data-theme attribute below) is what actually controls which one
+// renders, so the browser never has to guess.
 export const viewport: Viewport = {
-  colorScheme: "light",
+  colorScheme: "light dark",
 };
+
+// Runs before paint, blocking (a plain inline <script>, not deferred) —
+// the only way to apply a stored dark-mode preference without a flash of
+// the wrong theme on first render. Reads directly from localStorage
+// rather than a cookie/header because the choice is purely a client-side
+// preference with no server-rendering dependency on it.
+const THEME_INIT_SCRIPT = `
+(function () {
+  try {
+    if (localStorage.getItem("theme") === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`}>
       <body>
+        <Script id="theme-init" strategy="beforeInteractive">
+          {THEME_INIT_SCRIPT}
+        </Script>
         <AuthProvider>
           <Nav />
           <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>

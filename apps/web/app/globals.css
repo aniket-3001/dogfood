@@ -2,8 +2,70 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Design tokens as RGB triples (not hex) so tailwind.config.ts can wrap
+   each one in rgb(var(--x) / <alpha-value>) — that's what lets utilities
+   like `border-pulse/30` or `bg-ink/40` keep working with an opacity
+   modifier on top of a variable. Light values live on :root; the dark
+   values only ever apply under the explicit [data-theme="dark"]
+   attribute the toggle sets — never via a prefers-color-scheme media
+   query. This is deliberate: the whole reason `color-scheme` is
+   hardcoded below is a past incident where Brave/Chrome's forced-dark
+   heuristic repainted an undeclared-scheme page and mangled a chevron
+   SVG. A manual, explicit toggle avoids reintroducing that class of bug
+   — the page always declares a color-scheme, so the browser never has
+   to guess one for us. */
 :root {
   color-scheme: light;
+
+  --color-paper: 250 250 248;
+  --color-surface: 255 255 255;
+  --color-surface-alt: 241 240 234;
+  --color-line: 227 225 216;
+  --color-ink: 23 24 29;
+  --color-muted: 99 99 110;
+
+  --color-accent: 91 79 224;
+  --color-accent-dark: 68 56 184;
+  --color-accent-soft: 238 236 251;
+
+  --color-pulse: 239 90 42;
+  --color-pulse-soft: 253 234 225;
+
+  --color-success: 28 138 92;
+  --color-success-soft: 228 243 234;
+
+  --color-warning: 169 118 11;
+  --color-warning-soft: 246 238 218;
+
+  --color-danger: 196 67 46;
+  --color-danger-soft: 250 231 225;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-paper: 18 17 22;
+  --color-surface: 27 26 32;
+  --color-surface-alt: 38 37 44;
+  --color-line: 56 54 63;
+  --color-ink: 241 240 236;
+  --color-muted: 156 154 166;
+
+  --color-accent: 124 111 255;
+  --color-accent-dark: 91 79 224;
+  --color-accent-soft: 30 27 58;
+
+  --color-pulse: 255 122 77;
+  --color-pulse-soft: 58 35 24;
+
+  --color-success: 52 196 134;
+  --color-success-soft: 15 42 30;
+
+  --color-warning: 224 168 61;
+  --color-warning-soft: 58 46 16;
+
+  --color-danger: 240 106 82;
+  --color-danger-soft: 58 23 18;
 }
 
 body {
@@ -23,8 +85,8 @@ h1, h2, h3 {
    normal and true of every site, not a defect. */
 select {
   appearance: none;
-  background-color: #FFFFFF;
-  color: #17181D;
+  background-color: rgb(var(--color-surface));
+  color: rgb(var(--color-ink));
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2363636E' stroke-width='1.6'%3E%3Cpath d='M6 8l4 4 4-4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.65rem center;
@@ -42,8 +104,15 @@ select {
   padding-right: 2.5rem !important;
 }
 
+/* Same chevron, redrawn in the dark-mode muted tone — a data: URI can't
+   read a CSS variable, so this is a second static SVG rather than one
+   shared image. */
+:root[data-theme="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239C9AA6' stroke-width='1.6'%3E%3Cpath d='M6 8l4 4 4-4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
 input:focus, select:focus, textarea:focus {
   outline: none;
-  border-color: #5B4FE0;
-  box-shadow: 0 0 0 3px rgba(91, 79, 224, 0.15);
+  border-color: rgb(var(--color-accent));
+  box-shadow: 0 0 0 3px rgb(var(--color-accent) / 0.15);
 }

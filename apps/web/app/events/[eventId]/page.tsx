@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import type { Event, Prize, Submission, Track } from "@hackpulse/shared";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
-import { CountdownChip, PrizeChip, StatusBadge, ThumbnailOrInitials, VoteBadge } from "../../../components/ui";
+import { CountdownChip, StatusBadge, ThumbnailOrInitials, VoteBadge } from "../../../components/ui";
 
 interface VoteTallyRow {
   submissionId: string;
@@ -205,10 +205,28 @@ export default function EventPage() {
       {prizes.length > 0 && (
         <div className="mt-8">
           <h2 className="font-display text-lg font-bold text-ink">Prizes</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {prizes.map((p) => (
-              <PrizeChip key={p.id} name={p.description ? `${p.name} — ${p.description}` : p.name} />
-            ))}
+          {/* Found live: this used to render just PrizeChip's name (+
+              description if set) and nothing else — a prize scoped to a
+              specific track was visually indistinguishable from an
+              event-wide one, and a prize with no description looked like
+              a single bare word with no other context at all. Every
+              prize now shows which track it's for (or "Overall"), plus
+              its description when there is one. */}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {prizes.map((p) => {
+              const track = p.trackId ? tracks.find((t) => t.id === p.trackId) : null;
+              return (
+                <div key={p.id} className="rounded-lg border border-line bg-surface-alt px-3 py-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-ink">{p.name}</span>
+                    <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] uppercase tracking-wide text-muted">
+                      {track ? track.name : "Overall"}
+                    </span>
+                  </div>
+                  {p.description && <p className="mt-1 text-sm text-muted">{p.description}</p>}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

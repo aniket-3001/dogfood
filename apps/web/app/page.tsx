@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { Event } from "@hackpulse/shared";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
@@ -13,25 +14,28 @@ interface EventListItem extends Event {
   createdAt: string;
 }
 
-interface QueueEntry {
-  assignment: { id: string; status: string };
-}
-
-interface PendingJudging {
-  eventId: string;
-  eventName: string;
-  pendingCount: number;
-}
-
 const NEW_WINDOW_MS = 48 * 60 * 60 * 1000;
 
+// useSearchParams() opts the whole subtree into client-side rendering and
+// needs a Suspense boundary around it per Next's own requirement — kept
+// as a thin wrapper so the rest of the page doesn't have to think about
+// it. This is what lets the navbar's search icon deep-link here via
+// /?search=... and have the box pre-filled on load.
 export default function HomePage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <HomePageInner />
+    </Suspense>
+  );
+}
+
+function HomePageInner() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
   const [phase, setPhase] = useState<"active" | "past" | "mine">("active");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(searchParams.get("search") ?? "");
   const [events, setEvents] = useState<EventListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pendingJudging, setPendingJudging] = useState<PendingJudging[]>([]);
   const searchDebounceRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -55,59 +59,8 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, search, user]);
 
-  // Found requested live: a judge with unscored work had no way to find
-  // out short of remembering to open each event's queue themselves.
-  // Fetched per-event (not from a bulk endpoint — none exists, and a
-  // judge is realistically on a small number of events at once) directly
-  // by id from user.eventRoles rather than the public /events list, since
-  // a judge can be assigned on an event that hasn't reached a publicly
-  // listed status yet.
-  useEffect(() => {
-    const judgeEventIds = (user?.eventRoles ?? [])
-      .filter((r) => r.role === "judge")
-      .map((r) => r.eventId);
-    if (judgeEventIds.length === 0) {
-      setPendingJudging([]);
-      return;
-    }
-    let cancelled = false;
-    Promise.all(
-      judgeEventIds.map(async (eventId) => {
-        const [event, queue] = await Promise.all([
-          api.get<Event>(`/events/${eventId}`).catch(() => null),
-          api.get<QueueEntry[]>(`/events/${eventId}/judging/queue`).catch(() => []),
-        ]);
-        const pendingCount = queue.filter((q) => q.assignment.status !== "completed").length;
-        return event && pendingCount > 0 ? { eventId, eventName: event.name, pendingCount } : null;
-      }),
-    ).then((results) => {
-      if (!cancelled) setPendingJudging(results.filter((r): r is PendingJudging => r !== null));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
-
   return (
     <div>
-      {pendingJudging.length > 0 && (
-        <div data-testid="pending-judging-banner" className="mb-6 space-y-2">
-          {pendingJudging.map((p) => (
-            <Link
-              key={p.eventId}
-              href={`/events/${p.eventId}/judge`}
-              className="flex items-center justify-between gap-3 rounded-lg border border-pulse/30 bg-pulse-soft px-4 py-3 text-sm hover:border-pulse"
-            >
-              <span className="text-ink">
-                <strong>{p.pendingCount}</strong> submission{p.pendingCount === 1 ? "" : "s"} waiting for your
-                review in <strong>{p.eventName}</strong>
-              </span>
-              <span className="shrink-0 font-medium text-pulse">Score now →</span>
-            </Link>
-          ))}
-        </div>
-      )}
-
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-ink">Events</h1>
