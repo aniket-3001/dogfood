@@ -22,12 +22,34 @@ function isOrganizerOrAdmin(user: CurrentUser | null, eventId: string): boolean 
 export class TeamsService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
+  // FR-EVT-01 — registrationOpenAt/registrationCloseAt existed as
+  // organizer-configurable fields but were never actually checked
+  // anywhere; a participant could create or join a team at any time
+  // regardless of them. "Registering" for this event has always meant
+  // creating or joining a team (there's no separate signup step), so this
+  // is where the window belongs. Server clock only, never trusting the
+  // client's — same posture as the submission deadline.
+  private assertRegistrationOpen(event: typeof events.$inferSelect) {
+    const now = new Date();
+    if (now < event.registrationOpenAt) {
+      throw new ConflictException({
+        error: { code: "REGISTRATION_NOT_OPEN", message: "Registration hasn't opened yet" },
+      });
+    }
+    if (now > event.registrationCloseAt) {
+      throw new ConflictException({
+        error: { code: "REGISTRATION_CLOSED", message: "Registration has closed" },
+      });
+    }
+  }
+
   // FR-TEAM-01 — creator becomes the team's first member and owner.
   async create(eventId: string, input: CreateTeamInput, ownerUserId: string) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
       throw new NotFoundException();
     }
+    this.assertRegistrationOpen(event);
 
     return this.db.transaction(async (tx) => {
       const [team] = await tx
@@ -128,6 +150,11 @@ export class TeamsService {
       if (existing) {
         return team;
       }
+
+      // Rejoining an existing membership is always allowed above (it's a
+      // no-op, not a new registration) — the window only gates actually
+      // becoming a new member.
+      this.assertRegistrationOpen(event);
 
       const [{ value: memberCount }] = await tx
         .select({ value: count() })
