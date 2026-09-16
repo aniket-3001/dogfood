@@ -144,6 +144,14 @@ export default function EventPage() {
 
   return (
     <div>
+      {event.bannerImageUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={event.bannerImageUrl}
+          alt=""
+          className="mb-6 h-48 w-full rounded-xl border border-line object-cover sm:h-64"
+        />
+      )}
       {wonIn.length > 0 && (
         <div
           data-testid="win-banner"

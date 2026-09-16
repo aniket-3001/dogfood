@@ -128,8 +128,13 @@ function EventsPageInner() {
             <Link
               key={event.id}
               href={`/events/${event.id}`}
-              className="group relative overflow-hidden rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+              className="group relative overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
             >
+              {event.bannerImageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={event.bannerImageUrl} alt="" className="h-28 w-full border-b border-line object-cover" />
+              )}
+              <div className="p-4">
               <span className="absolute inset-y-0 left-0 w-1 bg-pulse opacity-0 transition group-hover:opacity-100" />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -159,6 +164,7 @@ function EventsPageInner() {
                   ))}
                 </div>
               )}
+              </div>
             </Link>
           );
         })}

@@ -401,6 +401,28 @@ export default function OrganizerPage() {
               </div>
             ))}
           </div>
+
+          <div className="mt-4 max-w-2xl">
+            <label className="block text-xs text-muted">Banner image URL</label>
+            <p className="mt-0.5 text-[11px] text-muted">
+              Shown at the top of the event page and on its card in the events list and homepage.
+              Leave blank for a plain card — same posture as a submission&rsquo;s thumbnail image:
+              a URL you supply, not a file upload.
+            </p>
+            <input
+              type="url"
+              placeholder="https://…"
+              data-testid="event-banner-url"
+              defaultValue={event.bannerImageUrl ?? ""}
+              onBlur={(e) =>
+                run(
+                  () => api.patch(`/events/${eventId}`, { bannerImageUrl: e.target.value || null }),
+                  "Banner image updated.",
+                )
+              }
+              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+            />
+          </div>
           </>
         )}
       </section>

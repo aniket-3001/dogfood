@@ -61,17 +61,37 @@ export default function HomePage() {
 
   return (
     <div>
-      {/* Hero */}
-      <section className="py-10 text-center sm:py-16">
-        <h1 className="mx-auto max-w-2xl font-display text-3xl font-extrabold leading-tight text-ink sm:text-4xl">
+      {/* Hero — a handful of decorative accents built from the app's own
+          brand shapes (the nav dot, simple rings/squares in the existing
+          palette), not stock illustration or generic clipart. Hidden
+          below sm: at hero-text width they'd sit on top of the copy
+          instead of around it. */}
+      <section className="relative overflow-hidden py-10 text-center sm:py-16">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-[8%] top-6 hidden h-10 w-10 rounded-full border-2 border-accent-soft sm:block"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-[12%] top-14 hidden h-4 w-4 rounded-full bg-pulse-soft sm:block"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-8 left-[15%] hidden h-6 w-6 rotate-12 rounded-md border-2 border-line sm:block"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-4 right-[10%] hidden h-14 w-14 rounded-full border-2 border-accent-soft sm:block"
+        />
+        <h1 className="relative mx-auto max-w-2xl font-display text-3xl font-extrabold leading-tight text-ink sm:text-4xl">
           Run a hackathon end to end, with judging you can actually trust.
         </h1>
-        <p className="mx-auto mt-4 max-w-xl text-sm text-muted sm:text-base">
+        <p className="relative mx-auto mt-4 max-w-xl text-sm text-muted sm:text-base">
           Registration, teams, submissions, weighted judging, cross-judge normalization, and
           signed certificates — one self-hosted product, not a gallery bolted onto a scoring
           spreadsheet.
         </p>
-        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+        <div className="relative mt-7 flex flex-wrap items-center justify-center gap-3">
           <Link
             href="/events"
             className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent-dark"
@@ -159,14 +179,20 @@ export default function HomePage() {
               <Link
                 key={event.id}
                 href={`/events/${event.id}`}
-                className="rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+                className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
               >
+                {event.bannerImageUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={event.bannerImageUrl} alt="" className="h-28 w-full border-b border-line object-cover" />
+                )}
+                <div className="p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={event.status} />
                   {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
                 </div>
                 <h3 className="mt-3 font-display text-base font-bold text-ink">{event.name}</h3>
                 <p className="mt-1 line-clamp-2 text-sm text-muted">{event.description}</p>
+                </div>
               </Link>
             ))}
           </div>

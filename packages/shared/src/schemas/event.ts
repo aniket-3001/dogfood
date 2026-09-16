@@ -20,6 +20,7 @@ export const Event = z.object({
   slug: z.string().min(1),
   name: z.string().min(1),
   description: z.string().default(""),
+  bannerImageUrl: z.string().url().nullable().default(null),
   timezone: z.string(),
   registrationOpenAt: z.string().datetime(),
   registrationCloseAt: z.string().datetime(),
@@ -54,6 +55,7 @@ export const CreateEventInput = Event.omit({ id: true, status: true })
     scoringMode: true,
     resultsPublishAt: true,
     maxTeamSize: true,
+    bannerImageUrl: true,
   });
 export type CreateEventInput = z.infer<typeof CreateEventInput>;
 
