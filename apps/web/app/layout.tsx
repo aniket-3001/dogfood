@@ -4,6 +4,7 @@ import Script from "next/script";
 import "./globals.css";
 import { AuthProvider } from "../lib/auth-context";
 import { Nav } from "../components/nav";
+import { DecorativeBackground } from "../components/decorative-background";
 
 const display = Archivo({
   subsets: ["latin"],
@@ -66,6 +67,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Script id="theme-init" strategy="beforeInteractive">
           {THEME_INIT_SCRIPT}
         </Script>
+        <DecorativeBackground />
         <AuthProvider>
           <Nav />
           <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
