@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { EventStatus } from "@hackpulse/shared";
+import { useTheme } from "../lib/theme-context";
 
 const STATUS_STYLE: Record<EventStatus, { label: string; className: string }> = {
   draft: { label: "Draft", className: "bg-surface-alt text-muted" },
@@ -223,33 +224,18 @@ export function ThumbnailOrInitials({
 }
 
 // Manual, explicit toggle only — deliberately never follows
-// prefers-color-scheme. Reads the initial state from the DOM attribute
-// app/layout.tsx's blocking init script already set (not from
-// localStorage directly), so this component's first render always
-// matches what's already painted and never causes its own flash.
+// prefers-color-scheme. Theme state lives in ThemeProvider (app/layout.tsx),
+// not locally here, so other components — the homepage's theme-matched
+// screenshots — can read the same "what theme is active" value instead of
+// each reimplementing its own DOM read.
 export function ThemeToggle() {
-  const [isDark, setIsDark] = useState(false);
-
-  useEffect(() => {
-    setIsDark(document.documentElement.getAttribute("data-theme") === "dark");
-  }, []);
-
-  function toggle() {
-    const next = !isDark;
-    setIsDark(next);
-    document.documentElement.setAttribute("data-theme", next ? "dark" : "light");
-    try {
-      localStorage.setItem("theme", next ? "dark" : "light");
-    } catch {
-      // Private browsing / storage disabled — the toggle still works for
-      // this page load, it just won't be remembered next visit.
-    }
-  }
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === "dark";
 
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={toggleTheme}
       data-testid="theme-toggle"
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
       title={isDark ? "Switch to light theme" : "Switch to dark theme"}

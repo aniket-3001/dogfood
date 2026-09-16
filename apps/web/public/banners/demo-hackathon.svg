@@ -1,0 +1,38 @@
+<svg width="1600" height="500" viewBox="0 0 1600 500" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4438B8" />
+      <stop offset="55%" stop-color="#231F4D" />
+      <stop offset="100%" stop-color="#17181D" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="500" fill="url(#bg)" />
+
+  <!-- decorative rings/dots/squares, same motif as the site's own
+       DecorativeBackground component, scaled up for a banner -->
+  <circle cx="120" cy="90" r="34" fill="none" stroke="#EEECFB" stroke-opacity="0.18" stroke-width="3" />
+  <circle cx="1480" cy="120" r="46" fill="none" stroke="#EEECFB" stroke-opacity="0.15" stroke-width="3" />
+  <circle cx="1370" cy="400" r="60" fill="none" stroke="#FDEAE1" stroke-opacity="0.14" stroke-width="3" />
+  <circle cx="90" cy="410" r="22" fill="none" stroke="#EEECFB" stroke-opacity="0.2" stroke-width="3" />
+  <circle cx="240" cy="330" r="7" fill="#EF5A2A" fill-opacity="0.55" />
+  <circle cx="1250" cy="80" r="6" fill="#EF5A2A" fill-opacity="0.5" />
+  <circle cx="1550" cy="330" r="9" fill="#EEECFB" fill-opacity="0.4" />
+  <rect x="1440" y="330" width="26" height="26" rx="6" fill="none" stroke="#EEECFB" stroke-opacity="0.2" stroke-width="3" transform="rotate(12 1453 343)" />
+  <rect x="60" y="200" width="22" height="22" rx="5" fill="none" stroke="#EEECFB" stroke-opacity="0.18" stroke-width="3" transform="rotate(-12 71 211)" />
+
+  <!-- the pulse line — a heartbeat / ECG trace across the middle,
+       in the brand's own pulse-orange, tying the banner to the product
+       name rather than a generic hero image -->
+  <polyline
+    points="0,260 260,260 305,260 335,150 365,370 395,60 425,260 470,260 1130,260 1160,260 1190,150 1220,370 1250,60 1280,260 1310,260 1600,260"
+    fill="none"
+    stroke="#EF5A2A"
+    stroke-width="4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    opacity="0.9"
+  />
+  <circle cx="395" cy="60" r="6" fill="#EF5A2A" />
+  <circle cx="1250" cy="60" r="6" fill="#EF5A2A" />
+</svg>

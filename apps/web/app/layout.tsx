@@ -3,6 +3,7 @@ import { Archivo, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { AuthProvider } from "../lib/auth-context";
+import { ThemeProvider } from "../lib/theme-context";
 import { Nav } from "../components/nav";
 import { DecorativeBackground } from "../components/decorative-background";
 
@@ -68,10 +69,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {THEME_INIT_SCRIPT}
         </Script>
         <DecorativeBackground />
-        <AuthProvider>
-          <Nav />
-          <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <Nav />
+            <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

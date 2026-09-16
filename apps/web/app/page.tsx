@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { Event } from "@hackpulse/shared";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
+import { useTheme } from "../lib/theme-context";
 import { CountdownChip, StatusBadge } from "../components/ui";
 
 interface InstanceStats {
@@ -45,6 +46,7 @@ const FEATURES = [
 // neither work well.
 export default function HomePage() {
   const { user } = useAuth();
+  const { theme } = useTheme();
   const [stats, setStats] = useState<InstanceStats | null>(null);
   const [activeEvents, setActiveEvents] = useState<EventListItem[] | null>(null);
 
@@ -152,13 +154,17 @@ export default function HomePage() {
         </h2>
         <div className="mt-8 grid gap-6 sm:grid-cols-3">
           {[
-            { src: "/screenshots/dashboard.png", label: "Organizer dashboard" },
-            { src: "/screenshots/gallery.png", label: "Public gallery" },
-            { src: "/screenshots/scoring.png", label: "Judge scoring" },
+            { base: "dashboard", label: "Organizer dashboard" },
+            { base: "gallery", label: "Public gallery" },
+            { base: "scoring", label: "Judge scoring" },
           ].map((shot) => (
-            <div key={shot.src} className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+            <div key={shot.base} className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={shot.src} alt={shot.label} className="w-full border-b border-line" />
+              <img
+                src={`/screenshots/${shot.base}-${theme}.png`}
+                alt={shot.label}
+                className="w-full border-b border-line"
+              />
               <p className="p-3 text-center text-sm font-medium text-ink">{shot.label}</p>
             </div>
           ))}
