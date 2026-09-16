@@ -41,6 +41,26 @@ export function NotificationsBell() {
   const { user } = useAuth();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  // Found live: a judge scored their last pending submission, but the bell
+  // kept saying "1 submission waiting" — this only ever fetched once, on
+  // mount, keyed off the user object's identity. Nothing after that (not
+  // scoring, not navigating, not even reopening the dropdown) triggered a
+  // re-fetch, so the count could go stale for the rest of the session.
+  // Re-fetching on an interval, and whenever the dropdown is opened, keeps
+  // it honest without needing every action that could affect it (scoring,
+  // results publishing, ...) to know about the bell and push an update.
+  useEffect(() => {
+    if (!user) return;
+    const id = setInterval(() => setRefreshKey((k) => k + 1), 30_000);
+    return () => clearInterval(id);
+  }, [user]);
+
+  useEffect(() => {
+    if (open) setRefreshKey((k) => k + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!user) {
@@ -100,7 +120,10 @@ export function NotificationsBell() {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+    // refreshKey is a deliberate re-fetch trigger (interval tick, dropdown
+    // opened), not itself part of the query — see the effects above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, refreshKey]);
 
   if (!user) return null;
 

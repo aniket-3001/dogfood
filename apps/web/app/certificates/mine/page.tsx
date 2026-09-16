@@ -86,6 +86,13 @@ export default function MyCertificatesPage() {
           )}
 
           <h2 className="mt-8 text-sm font-semibold text-ink">Signed judge-participation records</h2>
+          {data.judgeRecords.length > 0 && (
+            <p className="mt-1 text-xs text-muted">
+              This is the cryptographic backing for each &ldquo;Judge participation&rdquo; certificate
+              above, not a separate award — the PDF links to the same record verified here, so anyone
+              can confirm it&rsquo;s genuine without asking the organizer.
+            </p>
+          )}
           {data.judgeRecords.length === 0 ? (
             <p className="mt-2 text-sm text-muted">No judge records issued to you yet.</p>
           ) : (
