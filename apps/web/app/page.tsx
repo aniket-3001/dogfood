@@ -71,19 +71,19 @@ export default function HomePage() {
       <section className="relative overflow-hidden py-10 text-center sm:py-16">
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-[8%] top-6 hidden h-10 w-10 rounded-full border-2 border-accent-soft sm:block"
+          className="pointer-events-none absolute left-[8%] top-6 hidden h-10 w-10 rounded-full border-2 border-accent/35 sm:block"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute right-[12%] top-14 hidden h-4 w-4 rounded-full bg-pulse-soft sm:block"
+          className="pointer-events-none absolute right-[12%] top-14 hidden h-4 w-4 rounded-full bg-pulse/45 sm:block"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-8 left-[15%] hidden h-6 w-6 rotate-12 rounded-md border-2 border-line sm:block"
+          className="pointer-events-none absolute bottom-8 left-[15%] hidden h-6 w-6 rotate-12 rounded-md border-2 border-ink/20 sm:block"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-4 right-[10%] hidden h-14 w-14 rounded-full border-2 border-accent-soft sm:block"
+          className="pointer-events-none absolute bottom-4 right-[10%] hidden h-14 w-14 rounded-full border-2 border-accent/35 sm:block"
         />
         <h1 className="relative mx-auto max-w-2xl font-display text-3xl font-extrabold leading-tight text-ink sm:text-4xl">
           Run a hackathon end to end, with judging you can actually trust.
