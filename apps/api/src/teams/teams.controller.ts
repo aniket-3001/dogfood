@@ -15,7 +15,7 @@ export class TeamsController {
     @Body(new ZodValidationPipe(CreateTeamInput)) body: CreateTeamInput,
     @CurrentUser() user: CurrentUserType,
   ) {
-    return this.teams.create(eventId, body, user.id);
+    return this.teams.create(eventId, body, user);
   }
 
   @Get("events/:eventId/teams")
@@ -44,7 +44,7 @@ export class TeamsController {
     @Body(new ZodValidationPipe(JoinTeamInput)) body: JoinTeamInput,
     @CurrentUser() user: CurrentUserType,
   ) {
-    return this.teams.join(body.inviteCode, user.id);
+    return this.teams.join(body.inviteCode, user);
   }
 
   @Post("teams/:teamId/invite/regenerate")

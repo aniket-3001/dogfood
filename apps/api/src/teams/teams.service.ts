@@ -38,13 +38,30 @@ export class TeamsService {
     }
   }
 
+  // Organizing/judging and participating in the same event are mutually
+  // exclusive — the most severe possible conflict of interest, and a
+  // structural one rather than a "declared" one. Checked against
+  // currentUser.eventRoles, which is computed fresh per-request
+  // server-side (unlike the frontend's cached copy) — free, no extra query.
+  private assertNotOrganizerOrJudge(currentUser: CurrentUser, eventId: string): void {
+    if (currentUser.eventRoles.some((r) => r.eventId === eventId && (r.role === "organizer" || r.role === "judge"))) {
+      throw new ConflictException({
+        error: {
+          code: "CONFLICT",
+          message: "You organize or judge this event, so you can't also participate in it",
+        },
+      });
+    }
+  }
+
   // FR-TEAM-01 — creator becomes the team's first member and owner.
-  async create(eventId: string, input: CreateTeamInput, ownerUserId: string) {
+  async create(eventId: string, input: CreateTeamInput, currentUser: CurrentUser) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
       throw new NotFoundException();
     }
     this.assertRegistrationOpen(event);
+    this.assertNotOrganizerOrJudge(currentUser, eventId);
 
     return this.db.transaction(async (tx) => {
       const [team] = await tx
@@ -52,12 +69,12 @@ export class TeamsService {
         .values({
           eventId,
           name: input.name,
-          ownerUserId,
+          ownerUserId: currentUser.id,
           inviteCode: generateInviteCode(),
         })
         .returning();
 
-      await tx.insert(teamMembers).values({ teamId: team.id, userId: ownerUserId });
+      await tx.insert(teamMembers).values({ teamId: team.id, userId: currentUser.id });
 
       return team;
     });
@@ -145,7 +162,7 @@ export class TeamsService {
   }
 
   // FR-TEAM-02 — subject to the event's configured max team size.
-  async join(inviteCode: string, userId: string) {
+  async join(inviteCode: string, currentUser: CurrentUser) {
     const [team] = await this.db.select().from(teams).where(eq(teams.inviteCode, inviteCode));
     if (!team) {
       throw new NotFoundException();
@@ -155,12 +172,13 @@ export class TeamsService {
     if (!event) {
       throw new NotFoundException();
     }
+    this.assertNotOrganizerOrJudge(currentUser, team.eventId);
 
     return this.db.transaction(async (tx) => {
       const [existing] = await tx
         .select()
         .from(teamMembers)
-        .where(and(eq(teamMembers.teamId, team.id), eq(teamMembers.userId, userId)));
+        .where(and(eq(teamMembers.teamId, team.id), eq(teamMembers.userId, currentUser.id)));
       if (existing) {
         return team;
       }
@@ -181,7 +199,7 @@ export class TeamsService {
         });
       }
 
-      await tx.insert(teamMembers).values({ teamId: team.id, userId });
+      await tx.insert(teamMembers).values({ teamId: team.id, userId: currentUser.id });
       return team;
     });
   }

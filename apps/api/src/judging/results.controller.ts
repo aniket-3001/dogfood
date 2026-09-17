@@ -17,4 +17,11 @@ export class ResultsController {
   normalizationProof(@Query("rubricId") rubricId: string) {
     return this.normalization.getNormalizationProof(rubricId);
   }
+
+  // FR-NORM-04
+  @Get("outlier-judges")
+  @Roles("organizer")
+  outlierJudges(@Query("rubricId") rubricId: string) {
+    return this.normalization.getOutlierJudges(rubricId);
+  }
 }

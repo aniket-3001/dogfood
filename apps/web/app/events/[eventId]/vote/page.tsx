@@ -107,23 +107,25 @@ export default function VotePage() {
               <div className="text-xs leading-normal text-muted">{s.tagline}</div>
             </div>
             <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min={1}
-                step={1}
-                defaultValue={1}
-                data-testid="vote-count-input"
-                onChange={(e) => {
-                  // Clamped here too, not just by the backend's
-                  // CastVoteInput (int, min 1) — typing 0 or a negative
-                  // number is meaningless for a vote count, so it's
-                  // corrected immediately rather than left to bounce back
-                  // as a server error.
-                  const raw = Math.floor(Number(e.target.value));
-                  setVotesInput({ ...votesInput, [s.id]: Number.isFinite(raw) ? Math.max(1, raw) : 1 });
-                }}
-                className="w-16 rounded-md border border-line px-2 py-1 text-sm"
-              />
+              {event?.votingMode === "quadratic" && (
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  defaultValue={1}
+                  data-testid="vote-count-input"
+                  onChange={(e) => {
+                    // Clamped here too, not just by the backend's
+                    // CastVoteInput (int, min 1) — typing 0 or a negative
+                    // number is meaningless for a vote count, so it's
+                    // corrected immediately rather than left to bounce back
+                    // as a server error.
+                    const raw = Math.floor(Number(e.target.value));
+                    setVotesInput({ ...votesInput, [s.id]: Number.isFinite(raw) ? Math.max(1, raw) : 1 });
+                  }}
+                  className="w-16 rounded-md border border-line px-2 py-1 text-sm"
+                />
+              )}
               <button
                 onClick={() => castVote(s.id)}
                 data-testid="vote-cast-button"

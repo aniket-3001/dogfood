@@ -115,6 +115,11 @@ export const CreateAssignmentsInput = z.discriminatedUnion("strategy", [
     strategy: z.literal("manual"),
     submissionIds: z.array(z.string().uuid()).min(1),
     judgeUserIds: z.array(z.string()).min(1),
+    // Overrides the conflict-of-interest warning (shared declared
+    // workplace) only — never the structural track-scoping rule, which
+    // has no override. Absent/false: a conflicted pairing comes back in
+    // `skipped` instead of being created.
+    force: z.boolean().default(false).optional(),
   }),
   z.object({
     strategy: z.literal("algorithmic"),

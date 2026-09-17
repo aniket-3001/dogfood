@@ -3,7 +3,7 @@ import { and, eq, ilike, inArray } from "drizzle-orm";
 import type { EventRole, EventRoleListEntry, MyEventInvite } from "@hackpulse/shared";
 import { DB } from "../../db/tokens";
 import type { Database } from "../../db/client";
-import { events, eventInvites, eventRoles, judgeTrackScopes, tracks, user } from "../../db/schema";
+import { events, eventInvites, eventRoles, judgeTrackScopes, teamMembers, teams, tracks, user } from "../../db/schema";
 
 // Shared by judge invites and co-organizer invites — same pending →
 // accept/decline state machine either way (built first for judges this
@@ -118,6 +118,26 @@ export class EventRoleInvitesService {
 
   async accept(eventId: string, inviteId: string, currentUserId: string) {
     const invite = await this.loadInviteForResponse(eventId, inviteId, currentUserId);
+
+    // Mirrors TeamsService's own block on the other direction (an
+    // organizer/judge can't create or join a team on their event) — a
+    // participant can't accept their way into organizing or judging the
+    // same event either. Structural conflict of interest, not a
+    // "declared" one, so it's enforced here rather than left to the
+    // workplace-based check in AssignmentsService.
+    const [existingMembership] = await this.db
+      .select({ id: teamMembers.id })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(and(eq(teams.eventId, eventId), eq(teamMembers.userId, currentUserId)));
+    if (existingMembership) {
+      throw new ConflictException({
+        error: {
+          code: "CONFLICT",
+          message: "You're already participating in this event, so you can't also organize or judge it",
+        },
+      });
+    }
 
     return this.db.transaction(async (tx) => {
       let [role] = await tx
