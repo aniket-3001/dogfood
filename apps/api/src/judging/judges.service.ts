@@ -1,38 +1,46 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, eq, ilike, inArray } from "drizzle-orm";
-import type { InviteJudgeInput } from "@hackpulse/shared";
+import { and, eq, inArray } from "drizzle-orm";
+import type { EventRoleListEntry, InviteJudgeInput, SelfJudgeInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
-import { events, eventRoles, judgeAssignments, judgeTrackScopes, tracks, user } from "../db/schema";
+import { eventRoles, judgeAssignments, judgeTrackScopes, tracks } from "../db/schema";
+import { EventRoleInvitesService } from "../common/event-roles/event-role-invites.service";
 
 @Injectable()
 export class JudgesService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly invites: EventRoleInvitesService,
+  ) {}
 
   // FR-JASSIGN-01 — there is no email provider (NFR-OPS-01: no external
-  // service dependency), so "invite" grants the judge role to an existing
-  // account rather than sending mail. The organizer shares the event with
-  // the judge out of band; the judge must have registered first.
-  async invite(eventId: string, input: InviteJudgeInput) {
-    const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
-    if (!event) {
-      throw new NotFoundException();
-    }
+  // service dependency), so this can't send mail either; the judge finds
+  // out via the notifications bell instead. Found live: this used to grant
+  // the judge role immediately, synchronously, the instant an organizer
+  // submitted the form — no consent step, no way to decline. Delegates to
+  // EventRoleInvitesService (role="judge" fixed) — same pending-invite
+  // state machine co-organizer invites use, built once rather than twice.
+  invite(eventId: string, invitedByUserId: string, input: InviteJudgeInput) {
+    return this.invites.invite(eventId, invitedByUserId, "judge", input.email, input.trackIds);
+  }
 
-    // Better Auth lowercases email at sign-up, but an organizer typing or
-    // pasting a judge's email (from a signature, a spreadsheet) can easily
-    // preserve different casing — found live via a test invite using
-    // "Judge@..." against a stored "judge@...". Match case-insensitively.
-    const [invitee] = await this.db.select().from(user).where(ilike(user.email, input.email));
-    if (!invitee) {
-      throw new NotFoundException({
-        error: {
-          code: "NOT_FOUND",
-          message: "No account with that email yet — they need to register before being invited",
-        },
-      });
-    }
+  acceptInvite(eventId: string, inviteId: string, currentUserId: string) {
+    return this.invites.accept(eventId, inviteId, currentUserId);
+  }
 
+  declineInvite(eventId: string, inviteId: string, currentUserId: string): Promise<void> {
+    return this.invites.decline(eventId, inviteId, currentUserId);
+  }
+
+  listForEvent(eventId: string): Promise<EventRoleListEntry[]> {
+    return this.invites.listForEvent(eventId, "judge");
+  }
+
+  // The organizer judging their own event — clicking this on their own
+  // dashboard already is consent, so unlike invite() this grants the role
+  // directly, no pending state, no invite row. @Roles("organizer") in the
+  // controller is what proves it's actually them and actually their event.
+  async selfJudge(eventId: string, organizerUserId: string, input: SelfJudgeInput) {
     const validTracks = await this.db
       .select({ id: tracks.id })
       .from(tracks)
@@ -43,58 +51,36 @@ export class JudgesService {
       });
     }
 
-    return this.db.transaction(async (tx) => {
-      let [role] = await tx
-        .select()
-        .from(eventRoles)
-        .where(
-          and(
-            eq(eventRoles.eventId, eventId),
-            eq(eventRoles.userId, invitee.id),
-            eq(eventRoles.role, "judge"),
-          ),
-        );
-
-      if (!role) {
-        [role] = await tx
-          .insert(eventRoles)
-          .values({ eventId, userId: invitee.id, role: "judge" })
-          .returning();
-      }
-
-      for (const trackId of input.trackIds) {
-        const [existing] = await tx
-          .select()
-          .from(judgeTrackScopes)
-          .where(
-            and(eq(judgeTrackScopes.eventRoleId, role.id), eq(judgeTrackScopes.trackId, trackId)),
-          );
-        if (!existing) {
-          await tx.insert(judgeTrackScopes).values({ eventRoleId: role.id, trackId });
-        }
-      }
-
-      return { userId: invitee.id, eventRoleId: role.id, trackIds: input.trackIds };
-    });
+    let [role] = await this.db
+      .select()
+      .from(eventRoles)
+      .where(
+        and(
+          eq(eventRoles.eventId, eventId),
+          eq(eventRoles.userId, organizerUserId),
+          eq(eventRoles.role, "judge"),
+        ),
+      );
+    if (!role) {
+      [role] = await this.db
+        .insert(eventRoles)
+        .values({ eventId, userId: organizerUserId, role: "judge" })
+        .returning();
+    }
+    await this.addTrackScopes(role.id, input.trackIds);
+    return { eventRoleId: role.id };
   }
 
-  async listForEvent(eventId: string) {
-    const roles = await this.db
-      .select({ eventRoleId: eventRoles.id, userId: user.id, name: user.name, email: user.email })
-      .from(eventRoles)
-      .innerJoin(user, eq(user.id, eventRoles.userId))
-      .where(and(eq(eventRoles.eventId, eventId), eq(eventRoles.role, "judge")));
-
-    return Promise.all(
-      roles.map(async (r) => {
-        const scopedTracks = await this.db
-          .select({ id: tracks.id, name: tracks.name })
-          .from(judgeTrackScopes)
-          .innerJoin(tracks, eq(tracks.id, judgeTrackScopes.trackId))
-          .where(eq(judgeTrackScopes.eventRoleId, r.eventRoleId));
-        return { ...r, tracks: scopedTracks };
-      }),
-    );
+  private async addTrackScopes(eventRoleId: string, trackIds: string[]): Promise<void> {
+    for (const trackId of trackIds) {
+      const [existing] = await this.db
+        .select()
+        .from(judgeTrackScopes)
+        .where(and(eq(judgeTrackScopes.eventRoleId, eventRoleId), eq(judgeTrackScopes.trackId, trackId)));
+      if (!existing) {
+        await this.db.insert(judgeTrackScopes).values({ eventRoleId, trackId });
+      }
+    }
   }
 
   // Deletes the eventRole (cascades judgeTrackScopes) and this judge's

@@ -31,6 +31,7 @@ function judge(id: string): CurrentUser {
     locale: "en",
     timezone: "UTC",
     isAdmin: false,
+    canOrganizeEvents: false,
     eventRoles: [{ eventId: EVENT_A, role: "judge" }],
   };
 }
@@ -77,9 +78,32 @@ describe("AssignmentOwnershipGuard", () => {
     await expect(guard.canActivate(makeContext(organizer))).resolves.toBe(true);
   });
 
-  it("allows a global admin unconditionally", async () => {
+  // Found live: a global admin used to bypass this unconditionally,
+  // regardless of whether the assignment even existed or belonged to an
+  // event they organize. Deliberately reversed.
+  it("does not let a global admin bypass a nonexistent assignment", async () => {
     const guard = new AssignmentOwnershipGuard(makeDb(undefined));
     const admin: CurrentUser = { ...judge("admin-a"), isAdmin: true, eventRoles: [] };
+    await expect(guard.canActivate(makeContext(admin))).rejects.toThrow(NotFoundException);
+  });
+
+  it("denies a global admin who is neither the assigned judge nor that event's organizer", async () => {
+    const guard = new AssignmentOwnershipGuard(
+      makeDb({ id: ASSIGNMENT_ID, eventId: EVENT_A, judgeUserId: "judge-a" }),
+    );
+    const admin: CurrentUser = { ...judge("admin-a"), isAdmin: true, eventRoles: [] };
+    await expect(guard.canActivate(makeContext(admin))).rejects.toThrow(ForbiddenException);
+  });
+
+  it("still allows a global admin who also organizes this event", async () => {
+    const guard = new AssignmentOwnershipGuard(
+      makeDb({ id: ASSIGNMENT_ID, eventId: EVENT_A, judgeUserId: "judge-a" }),
+    );
+    const admin: CurrentUser = {
+      ...judge("admin-a"),
+      isAdmin: true,
+      eventRoles: [{ eventId: EVENT_A, role: "organizer" }],
+    };
     await expect(guard.canActivate(makeContext(admin))).resolves.toBe(true);
   });
 });

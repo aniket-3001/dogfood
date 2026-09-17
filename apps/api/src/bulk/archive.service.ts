@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { eq, ilike, inArray } from "drizzle-orm";
 import type { CurrentUser } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
@@ -149,6 +149,17 @@ export class ArchiveService {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async importArchive(archive: any, importingUser: CurrentUser) {
+    // Same gate as EventsService.create() — this also mints a brand-new
+    // event with the importer as its organizer, so it needs the identical
+    // authorization check, not just a copy of the old unrestricted behavior.
+    if (!importingUser.isAdmin && !importingUser.canOrganizeEvents) {
+      throw new ForbiddenException({
+        error: {
+          code: "NOT_AUTHORIZED_TO_ORGANIZE",
+          message: "You don't have permission to create events. Ask an admin to grant you organizer access.",
+        },
+      });
+    }
     if (!archive || archive.version !== ARCHIVE_VERSION || !archive.event) {
       throw new NotFoundException({
         error: { code: "VALIDATION_ERROR", message: "Not a recognizable HackPulse event archive" },

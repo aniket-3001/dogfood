@@ -11,12 +11,7 @@ import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { events, teamMembers, teams, user } from "../db/schema";
 import { generateInviteCode } from "./invite-code";
-
-function isOrganizerOrAdmin(user: CurrentUser | null, eventId: string): boolean {
-  if (!user) return false;
-  if (user.isAdmin) return true;
-  return user.eventRoles.some((r) => r.eventId === eventId && r.role === "organizer");
-}
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 @Injectable()
 export class TeamsService {
@@ -131,7 +126,7 @@ export class TeamsService {
     const members = await this.getMembers(teamId);
     const isMember = currentUser && members.some((m) => m.userId === currentUser.id);
 
-    if (!isMember && !isOrganizerOrAdmin(currentUser, team.eventId)) {
+    if (!isMember && !isEventOrganizer(currentUser, team.eventId)) {
       // A team a caller has no standing to see returns 404, matching the
       // same "don't leak existence" posture as event visibility.
       throw new NotFoundException();
@@ -198,7 +193,7 @@ export class TeamsService {
       throw new NotFoundException();
     }
 
-    if (team.ownerUserId !== currentUser.id && !isOrganizerOrAdmin(currentUser, team.eventId)) {
+    if (team.ownerUserId !== currentUser.id && !isEventOrganizer(currentUser, team.eventId)) {
       throw new ForbiddenException();
     }
 
@@ -223,7 +218,7 @@ export class TeamsService {
     }
 
     const isSelf = targetUserId === currentUser.id;
-    if (!isSelf && team.ownerUserId !== currentUser.id && !isOrganizerOrAdmin(currentUser, team.eventId)) {
+    if (!isSelf && team.ownerUserId !== currentUser.id && !isEventOrganizer(currentUser, team.eventId)) {
       throw new ForbiddenException();
     }
 

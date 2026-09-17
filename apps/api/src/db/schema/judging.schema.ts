@@ -12,12 +12,49 @@ import {
 import { user } from "./auth.schema";
 import {
   draftSubmittedStatusEnum,
+  eventRoleEnum,
   judgeAssignmentStatusEnum,
+  judgeInviteStatusEnum,
   normalizationMethodEnum,
   pairwiseWinnerEnum,
 } from "./enums";
 import { events, tracks } from "./events.schema";
 import { submissions } from "./submissions.schema";
+
+// FR-JASSIGN / co-organizer invites — an invite the invitee hasn't
+// resolved yet grants nothing: event_roles/judge_track_scopes for this
+// person only get inserted on acceptance (EventRoleInvitesService.accept),
+// which is also what keeps a pending/declined invite invisible to
+// algorithmic assignment — that pool is queried directly off
+// event_roles+judge_track_scopes, so a row that doesn't exist yet needs no
+// separate exclusion logic there.
+// Shared by both judge invites and co-organizer invites (role column) —
+// same pending/accept/decline state machine either way, so one table
+// instead of reimplementing it twice. trackIds only means anything for a
+// judge invite; a co-organizer invite always has trackIds: [] (organizing
+// isn't track-scoped). unique() includes role: a person could plausibly
+// hold two separate open invites (judge + co-organizer) on the same event.
+export const eventInvites = pgTable(
+  "event_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    inviteeUserId: text("invitee_user_id")
+      .notNull()
+      .references(() => user.id),
+    invitedByUserId: text("invited_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    role: eventRoleEnum("role").notNull(),
+    trackIds: jsonb("track_ids").$type<string[]>().notNull(),
+    status: judgeInviteStatusEnum("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+  },
+  (table) => [unique().on(table.eventId, table.inviteeUserId, table.role)],
+);
 
 // FR-JASSIGN
 export const judgeAssignments = pgTable(

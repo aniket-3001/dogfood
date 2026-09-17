@@ -1,21 +1,32 @@
-import { Controller, Get, Param, Query } from "@nestjs/common";
+import { Controller, ForbiddenException, Get, Param, Query } from "@nestjs/common";
+import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
 import { AuditService } from "./audit.service";
+import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
-import { Roles } from "../common/decorators/roles.decorator";
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 @Controller("events/:eventId/audit-log")
 export class AuditController {
   constructor(private readonly audit: AuditService) {}
 
+  // Deliberately not @Roles("organizer") — unlike every other per-event
+  // check in this app, admin DOES get a bypass here, but only for this
+  // read. An admin can't organize (or otherwise touch) an event they don't
+  // run, but reading its audit log is exactly the oversight capability an
+  // instance admin needs to investigate a dispute or abuse report without
+  // being handed full organizer control over someone else's event.
   @Get()
-  @Roles("organizer")
   list(
     @Param("eventId") eventId: string,
     @Query("since") since: string | undefined,
     @Query("action") action: string | undefined,
     @Query("cursor") cursor: string | undefined,
     @Query("limit") limit: string | undefined,
+    @CurrentUser() user: CurrentUserType,
   ) {
+    if (!isEventOrganizer(user, eventId) && !user.isAdmin) {
+      throw new ForbiddenException();
+    }
     return this.audit.list(eventId, {
       since: since ? new Date(since) : undefined,
       action,

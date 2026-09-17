@@ -22,7 +22,11 @@ import {
 const DEMO_SLUG = "demo-hackathon";
 const PASSWORD = "correct-horse-battery";
 
-async function ensureUser(email: string, name: string, extra?: { isAdmin?: boolean }) {
+async function ensureUser(
+  email: string,
+  name: string,
+  extra?: { isAdmin?: boolean; canOrganizeEvents?: boolean },
+) {
   const [existing] = await db.select().from(user).where(eq(user.email, email));
   if (existing) return existing;
 
@@ -31,6 +35,9 @@ async function ensureUser(email: string, name: string, extra?: { isAdmin?: boole
 
   if (extra?.isAdmin) {
     await db.update(user).set({ isAdmin: true }).where(eq(user.id, created.id));
+  }
+  if (extra?.canOrganizeEvents) {
+    await db.update(user).set({ canOrganizeEvents: true }).where(eq(user.id, created.id));
   }
   return created;
 }
@@ -47,7 +54,12 @@ async function main() {
   console.log("Seeding fixture data...");
 
   const admin = await ensureUser("admin@hackpulse.local", "Instance Admin", { isAdmin: true });
-  const organizer = await ensureUser("organizer@hackpulse.local", "Alex Organizer");
+  // Deliberately organizer-capable but NOT admin — a concrete example of
+  // the two being independent (an admin granted this the same way any
+  // admin would, via the profile page's organizer-access toggle).
+  const organizer = await ensureUser("organizer@hackpulse.local", "Alex Organizer", {
+    canOrganizeEvents: true,
+  });
   const judge1 = await ensureUser("judge1@hackpulse.local", "Jordan Judge");
   const judge2 = await ensureUser("judge2@hackpulse.local", "Sam Judge");
   const p1 = await ensureUser("alice@hackpulse.local", "Alice Builder");

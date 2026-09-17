@@ -5,6 +5,7 @@ import { VotingService } from "./voting.service";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 interface RequestWithIp {
   ip: string;
@@ -42,8 +43,7 @@ export class VotingController {
   @Get("votes/tally")
   @Public()
   tally(@Param("eventId") eventId: string, @CurrentUser() user: CurrentUserType | null) {
-    const isPrivileged =
-      !!user && (user.isAdmin || user.eventRoles.some((r) => r.eventId === eventId && r.role === "organizer"));
+    const isPrivileged = isEventOrganizer(user, eventId);
     return this.voting.getTally(eventId, isPrivileged);
   }
 }

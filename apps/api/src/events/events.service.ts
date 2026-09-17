@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, count, countDistinct, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { CreateEventInput, CreateTrackInput, CurrentUser, UpdateEventInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
@@ -38,7 +38,21 @@ export class EventsService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
   // FR-EVT-01 — creator becomes organizer, atomically with event creation.
-  async create(input: CreateEventInput, ownerUserId: string) {
+  // Found live: this had no role check at all — any registered user could
+  // create an event (and so become its organizer). Event-organizing is now
+  // restricted to admins and users an admin has specifically authorized
+  // (currentUser.canOrganizeEvents) — everyone else registers as a plain
+  // participant by default, per the intended role model.
+  async create(input: CreateEventInput, currentUser: CurrentUser) {
+    if (!currentUser.isAdmin && !currentUser.canOrganizeEvents) {
+      throw new ForbiddenException({
+        error: {
+          code: "NOT_AUTHORIZED_TO_ORGANIZE",
+          message: "You don't have permission to create events. Ask an admin to grant you organizer access.",
+        },
+      });
+    }
+    const ownerUserId = currentUser.id;
     return this.db.transaction(async (tx) => {
       const [event] = await tx
         .insert(events)
@@ -77,7 +91,12 @@ export class EventsService {
     }
 
     const conditions = [];
-    if (!currentUser?.isAdmin) {
+    // isAdmin no longer exempts this filter — an admin sees other
+    // organizers' drafts in this list only if they actually hold a role on
+    // that specific event, exactly like anyone else. ownedEventIds already
+    // comes from currentUser.eventRoles regardless of admin status, so this
+    // is the same filter for every signed-in user, admin or not.
+    {
       const ownedEventIds = currentUser?.eventRoles.map((r) => r.eventId) ?? [];
       conditions.push(
         ownedEventIds.length > 0
@@ -194,9 +213,11 @@ export class EventsService {
       throw new NotFoundException();
     }
 
+    // Not isEventOrganizer here on purpose — a judge holds a role on this
+    // event too and should be able to see its own draft, not just its
+    // organizer. isAdmin no longer bypasses this either way.
     const visible =
       event.status !== "draft" ||
-      currentUser?.isAdmin ||
       currentUser?.eventRoles.some((r) => r.eventId === eventId);
 
     // A draft event a caller can't see returns 404, not 403 — its

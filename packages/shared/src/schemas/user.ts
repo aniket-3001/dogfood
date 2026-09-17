@@ -10,6 +10,11 @@ export const User = z.object({
   locale: z.string().default("en"),
   timezone: z.string(),
   isAdmin: z.boolean().default(false),
+  // Site-wide "may create/organize events" capability, independent of
+  // isAdmin (which also satisfies it) and independent of any per-event
+  // eventRoles "organizer" entry (which only applies to events already
+  // created). Grantable by an admin to a non-admin user.
+  canOrganizeEvents: z.boolean().default(false),
 });
 export type User = z.infer<typeof User>;
 

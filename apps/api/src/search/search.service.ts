@@ -26,9 +26,10 @@ export class SearchService {
     );
 
     // Events — same visibility rule as EventsService.list: non-draft, or
-    // any status if the caller organizes it (or is admin).
+    // any status if the caller organizes it. isAdmin no longer exempts
+    // this — same posture as EventsService.list.
     const eventConditions = [or(ilike(events.name, term), ilike(events.description, term))!];
-    if (!currentUser?.isAdmin) {
+    {
       const roleEventIds = [...ownedEventIds];
       eventConditions.push(
         roleEventIds.length > 0
@@ -70,7 +71,7 @@ export class SearchService {
 
     const submissionResults = submissionCandidates
       .filter((s) => {
-        const isPrivileged = !!currentUser?.isAdmin || ownedEventIds.has(s.eventId);
+        const isPrivileged = ownedEventIds.has(s.eventId);
         if (s.galleryVisibility === "hidden") return isPrivileged;
         if (s.galleryVisibility === "participants_only") return !!currentUser || isPrivileged;
         return true;

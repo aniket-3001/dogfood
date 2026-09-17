@@ -57,23 +57,37 @@ export class ProfilesService {
   // elsewhere in this app). A user with no profile row yet still resolves
   // (just name, nothing else) rather than 404ing, since "hasn't filled
   // out a profile" isn't the same as "doesn't exist."
-  async getPublic(targetUserId: string, isPrivileged: boolean): Promise<PublicProfile> {
-    const [u] = await this.db.select({ name: user.name }).from(user).where(eq(user.id, targetUserId));
+  async getPublic(
+    targetUserId: string,
+    isPrivileged: boolean,
+    requesterIsAdmin = false,
+  ): Promise<PublicProfile> {
+    const [u] = await this.db
+      .select({ name: user.name, isAdmin: user.isAdmin, canOrganizeEvents: user.canOrganizeEvents })
+      .from(user)
+      .where(eq(user.id, targetUserId));
     if (!u) {
       throw new NotFoundException();
     }
+    // Only ever attached for an admin requester — never returned to the
+    // profile's own owner (unless they're also an admin) or anyone else.
+    // This is what lets an admin see/grant organizer access from a user's
+    // profile page without a separate admin panel existing anywhere.
+    const adminFields = requesterIsAdmin
+      ? { isAdmin: u.isAdmin ?? false, canOrganizeEvents: u.canOrganizeEvents ?? false }
+      : {};
 
     const [row] = await this.db.select().from(profiles).where(eq(profiles.userId, targetUserId));
     if (!row) {
-      return { userId: targetUserId, name: u.name };
+      return { userId: targetUserId, name: u.name, ...adminFields };
     }
     if (isPrivileged) {
       const { userId: _userId, ...rest } = row;
-      return { userId: targetUserId, name: u.name, ...rest };
+      return { userId: targetUserId, name: u.name, ...rest, ...adminFields };
     }
 
     const visible = new Set(row.visibleFields);
-    const result: PublicProfile = { userId: targetUserId, name: u.name };
+    const result: PublicProfile = { userId: targetUserId, name: u.name, ...adminFields };
     if (visible.has("bio")) result.bio = row.bio;
     if (visible.has("workplace")) result.workplace = row.workplace;
     if (visible.has("skills")) result.skills = row.skills;
@@ -81,5 +95,15 @@ export class ProfilesService {
     if (visible.has("linkedinUrl")) result.linkedinUrl = row.linkedinUrl;
     if (visible.has("websiteUrl")) result.websiteUrl = row.websiteUrl;
     return result;
+  }
+
+  // Admin-only (enforced in the controller) — grants or revokes the
+  // site-wide "may create/organize events" capability on a non-admin user.
+  async setOrganizerStatus(targetUserId: string, canOrganizeEvents: boolean): Promise<void> {
+    const [target] = await this.db.select({ id: user.id }).from(user).where(eq(user.id, targetUserId));
+    if (!target) {
+      throw new NotFoundException();
+    }
+    await this.db.update(user).set({ canOrganizeEvents }).where(eq(user.id, targetUserId));
   }
 }

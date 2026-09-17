@@ -12,6 +12,7 @@ interface BetterAuthSessionUser {
   locale?: string | null;
   timezone?: string | null;
   isAdmin?: boolean | null;
+  canOrganizeEvents?: boolean | null;
 }
 
 @Injectable()
@@ -36,6 +37,7 @@ export class AuthService {
       locale: sessionUser.locale ?? "en",
       timezone: sessionUser.timezone ?? "UTC",
       isAdmin: sessionUser.isAdmin ?? false,
+      canOrganizeEvents: sessionUser.canOrganizeEvents ?? false,
       eventRoles: roles,
     };
   }

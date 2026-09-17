@@ -136,7 +136,10 @@ export default function EventPage() {
   }, [eventId, event, user]);
 
   const role = user?.eventRoles.find((r) => r.eventId === eventId)?.role;
-  const isOrganizer = user?.isAdmin || role === "organizer";
+  // isAdmin deliberately does not satisfy this anymore — an admin only
+  // gets the organizer dashboard link for events they actually organize,
+  // same as anyone else. See apps/api/src/common/auth/is-event-organizer.ts.
+  const isOrganizer = role === "organizer";
   const isJudge = role === "judge";
 
   if (error) return <p className="text-sm text-danger">{error}</p>;

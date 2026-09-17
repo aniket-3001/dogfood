@@ -13,9 +13,10 @@ import { AssignmentOwnershipGuard } from "./guards/assignment-ownership.guard";
 import { WebhooksModule } from "../webhooks/webhooks.module";
 import { PairwiseController } from "./pairwise/pairwise.controller";
 import { PairwiseService } from "./pairwise/pairwise.service";
+import { EventRoleInvitesModule } from "../common/event-roles/event-role-invites.module";
 
 @Module({
-  imports: [WebhooksModule],
+  imports: [WebhooksModule, EventRoleInvitesModule],
   controllers: [
     JudgesController,
     RubricsController,

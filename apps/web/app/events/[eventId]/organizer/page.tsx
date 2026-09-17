@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import type { Event, Prize, Track } from "@hackpulse/shared";
+import type { Event, EventRoleListEntry, Prize, Track } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
+import { useAuth } from "../../../../lib/auth-context";
 import { Avatar, LoadingState, useConfirm } from "../../../../components/ui";
 
 const EVENT_STATUSES = [
@@ -54,14 +55,6 @@ const SUGGESTED_CRITERIA: CriterionDraft[] = [
   { name: "Impact", weight: 0.15 },
   { name: "Presentation", weight: 0.1 },
 ];
-
-interface Judge {
-  eventRoleId: string;
-  userId: string;
-  name: string;
-  email: string;
-  tracks: { id: string; name: string }[];
-}
 
 interface Criterion {
   id: string;
@@ -129,18 +122,22 @@ interface GeneratedCertificate {
 
 export default function OrganizerPage() {
   const { eventId } = useParams<{ eventId: string }>();
+  const { user, loading: authLoading } = useAuth();
   const { ask, dialog } = useConfirm();
   const [tab, setTab] = useState<TabId>("overview");
   const [tracks, setTracks] = useState<Track[]>([]);
   const [prizes, setPrizes] = useState<Prize[]>([]);
-  const [judges, setJudges] = useState<Judge[]>([]);
+  const [judges, setJudges] = useState<EventRoleListEntry[]>([]);
+  const [organizers, setOrganizers] = useState<EventRoleListEntry[]>([]);
   const [rubrics, setRubrics] = useState<Rubric[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [trackName, setTrackName] = useState("");
   const [prizeName, setPrizeName] = useState("");
   const [prizeTrackId, setPrizeTrackId] = useState("");
   const [judgeEmail, setJudgeEmail] = useState("");
+  const [organizerEmail, setOrganizerEmail] = useState("");
   const [judgeTrackIds, setJudgeTrackIds] = useState<string[]>([]);
+  const [selfJudgeTrackIds, setSelfJudgeTrackIds] = useState<string[]>([]);
   const [assignTrackId, setAssignTrackId] = useState("");
   const [minJudges, setMinJudges] = useState(2);
   const [rubricName, setRubricName] = useState("Main Rubric");
@@ -189,7 +186,9 @@ export default function OrganizerPage() {
 
   const loadTracks = () => api.get<Track[]>(`/events/${eventId}/tracks`).then(setTracks).catch(() => {});
   const loadPrizes = () => api.get<Prize[]>(`/events/${eventId}/prizes`).then(setPrizes).catch(() => {});
-  const loadJudges = () => api.get<Judge[]>(`/events/${eventId}/judges`).then(setJudges).catch(() => {});
+  const loadJudges = () => api.get<EventRoleListEntry[]>(`/events/${eventId}/judges`).then(setJudges).catch(() => {});
+  const loadOrganizers = () =>
+    api.get<EventRoleListEntry[]>(`/events/${eventId}/organizers`).then(setOrganizers).catch(() => {});
   const loadRubrics = () =>
     api
       .get<Rubric[]>(`/events/${eventId}/judging/rubrics?includeArchived=true`)
@@ -206,6 +205,7 @@ export default function OrganizerPage() {
     loadTracks();
     loadPrizes();
     loadJudges();
+    loadOrganizers();
     loadRubrics();
     loadProgress();
     loadEvent();
@@ -225,6 +225,7 @@ export default function OrganizerPage() {
       loadTracks();
       loadPrizes();
       loadJudges();
+      loadOrganizers();
       loadRubrics();
       loadProgress();
       loadEvent();
@@ -233,6 +234,29 @@ export default function OrganizerPage() {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
       return false;
     }
+  }
+
+  // Found live: this page had no gate of its own — it just rendered and let
+  // each API call fail individually, which meant a non-organizing admin
+  // (or anyone else) navigating here directly by URL saw a dashboard full
+  // of failed requests instead of a clean explanation. isAdmin deliberately
+  // does not satisfy this — see is-event-organizer.ts on the backend, which
+  // every one of this page's API calls is actually gated by.
+  const isOrganizer = !!user?.eventRoles.some((r) => r.eventId === eventId && r.role === "organizer");
+  if (authLoading) {
+    return <LoadingState />;
+  }
+  if (!isOrganizer) {
+    return (
+      <div className="max-w-md">
+        <h1 className="text-h1 font-semibold text-ink">Organizer dashboard</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          {user
+            ? "You don't have organizer access to this event. Only its actual organizer(s) can view this dashboard."
+            : "Sign in as this event's organizer to view its dashboard."}
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -544,8 +568,106 @@ export default function OrganizerPage() {
       </section>
       )}
 
+      {tab === "setup" && (
+      <section>
+        <h2 className="text-h2 font-semibold text-ink">Co-organizers</h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          A co-organizer has the same power over this event as you do, including inviting further
+          co-organizers. They accept or decline from their notifications, same as a judge invite.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => api.post(`/events/${eventId}/organizers`, { email: organizerEmail }), "Co-organizer invited.").then(
+              (ok) => {
+                if (ok) setOrganizerEmail("");
+              },
+            );
+          }}
+          className="mt-3 flex gap-2"
+        >
+          <input
+            required
+            type="email"
+            data-testid="organizer-email"
+            value={organizerEmail}
+            onChange={(e) => setOrganizerEmail(e.target.value)}
+            placeholder="teammate@example.com"
+            className="flex-1 rounded-md border border-line px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            data-testid="organizer-invite-submit"
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark"
+          >
+            Invite
+          </button>
+        </form>
+        <ul data-testid="organizer-list" className="mt-3 space-y-1 text-sm text-muted">
+          {organizers.map((o) => (
+            <li key={o.id} className="flex items-center gap-2">
+              <span>
+                {o.name} ({o.email})
+              </span>
+              {o.status !== "accepted" && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                    o.status === "pending" ? "bg-accent-soft text-accent-dark" : "bg-surface-alt text-muted"
+                  }`}
+                >
+                  {o.status === "pending" ? "Invited — awaiting response" : "Declined"}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+      )}
+
       {tab === "judges" && (
       <section>
+        {!judges.some((j) => j.userId === user?.id && j.status === "accepted") && (
+          <div className="mb-6 rounded-lg border border-line bg-surface-alt p-3">
+            <p className="text-sm font-medium text-ink">Judge this event yourself</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              Sending yourself an email invite would be strange — pick tracks and start judging directly.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              {tracks.map((t) => (
+                <label key={t.id} className="flex items-center gap-1.5 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={selfJudgeTrackIds.includes(t.id)}
+                    onChange={(e) =>
+                      setSelfJudgeTrackIds((prev) =>
+                        e.target.checked ? [...prev, t.id] : prev.filter((id) => id !== t.id),
+                      )
+                    }
+                  />
+                  {t.name}
+                </label>
+              ))}
+            </div>
+            <button
+              type="button"
+              data-testid="judge-self"
+              disabled={selfJudgeTrackIds.length === 0}
+              onClick={() => {
+                run(() => api.post(`/events/${eventId}/judges/self`, { trackIds: selfJudgeTrackIds }), "You're now judging this event.").then(
+                  (ok) => {
+                    if (ok) {
+                      setSelfJudgeTrackIds([]);
+                      loadJudges();
+                    }
+                  },
+                );
+              }}
+              className="mt-2 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Start judging
+            </button>
+          </div>
+        )}
         <div>
           <h2 className="text-h2 font-semibold text-ink">Invite a judge</h2>
           <form
@@ -613,46 +735,59 @@ export default function OrganizerPage() {
 
           <ul data-testid="judge-list" className="mt-3 space-y-1 text-sm text-muted">
             {judges.map((j) => (
-              <li key={j.eventRoleId} className="flex items-center justify-between gap-2">
+              <li key={j.id} className="flex items-center justify-between gap-2">
                 <span>
                   {j.name} ({j.email})
                   {j.tracks.length > 0 ? ` — ${j.tracks.map((t) => t.name).join(", ")}` : ""}
+                  {j.status !== "accepted" && (
+                    <span
+                      className={`ml-2 rounded-full px-2 py-0.5 text-xs font-medium ${
+                        j.status === "pending" ? "bg-accent-soft text-accent-dark" : "bg-surface-alt text-muted"
+                      }`}
+                    >
+                      {j.status === "pending" ? "Invited — awaiting response" : "Declined"}
+                    </span>
+                  )}
                 </span>
-                <button
-                  type="button"
-                  data-testid={`judge-remove-${j.eventRoleId}`}
-                  onClick={() => {
-                    ask(
-                      `Remove ${j.name} as a judge? Any of their in-progress or submitted scores will be permanently deleted.`,
-                      () => {
-                        run(
-                          () => api.delete(`/events/${eventId}/judges/${j.eventRoleId}`),
-                          `${j.name} removed.`,
-                        ).then((ok) => {
-                          if (ok) {
-                            scheduleUndo(() => {
-                              api
-                                .post(`/events/${eventId}/judges`, {
-                                  email: j.email,
-                                  trackIds: j.tracks.map((t) => t.id),
-                                })
-                                .then(() => {
-                                  setStatus(`${j.name} re-invited. (Any deleted scores are not restored.)`);
-                                  loadJudges();
-                                })
-                                .catch((err) =>
-                                  setError(err instanceof ApiError ? err.message : "Failed to restore"),
-                                );
-                            });
-                          }
-                        });
-                      },
-                    );
-                  }}
-                  className="rounded-md border border-line bg-paper px-2 text-xs font-medium text-muted hover:bg-surface-alt"
-                >
-                  Remove
-                </button>
+                {j.status === "accepted" && (
+                  <button
+                    type="button"
+                    data-testid={`judge-remove-${j.id}`}
+                    onClick={() => {
+                      ask(
+                        `Remove ${j.name} as a judge? Any of their in-progress or submitted scores will be permanently deleted.`,
+                        () => {
+                          run(
+                            () => api.delete(`/events/${eventId}/judges/${j.id}`),
+                            `${j.name} removed.`,
+                          ).then((ok) => {
+                            if (ok) {
+                              scheduleUndo(() => {
+                                api
+                                  .post(`/events/${eventId}/judges`, {
+                                    email: j.email,
+                                    trackIds: j.tracks.map((t) => t.id),
+                                  })
+                                  .then(() => {
+                                    setStatus(
+                                      `${j.name} re-invited — they'll need to accept again. (Any deleted scores are not restored.)`,
+                                    );
+                                    loadJudges();
+                                  })
+                                  .catch((err) =>
+                                    setError(err instanceof ApiError ? err.message : "Failed to restore"),
+                                  );
+                              });
+                            }
+                          });
+                        },
+                      );
+                    }}
+                    className="rounded-md border border-line bg-paper px-2 text-xs font-medium text-muted hover:bg-surface-alt"
+                  >
+                    Remove
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -1149,7 +1284,7 @@ export default function OrganizerPage() {
 
         <div className="mt-3 flex flex-wrap gap-1.5" data-testid="certificate-recipients">
           {(certType === "judge"
-            ? judges.map((j) => ({ userId: j.userId, label: j.name }))
+            ? judges.filter((j) => j.status === "accepted").map((j) => ({ userId: j.userId, label: j.name }))
             : teamsForEvent.flatMap((t) => t.members.map((m) => ({ userId: m.userId, label: `${m.userName} (${t.name})` })))
           ).map((r) => {
             const checked = certRecipients.includes(r.userId);
@@ -1183,7 +1318,7 @@ export default function OrganizerPage() {
           onClick={() => {
             const labelById = new Map(
               (certType === "judge"
-                ? judges.map((j) => ({ userId: j.userId, label: j.name }))
+                ? judges.filter((j) => j.status === "accepted").map((j) => ({ userId: j.userId, label: j.name }))
                 : teamsForEvent.flatMap((t) => t.members.map((m) => ({ userId: m.userId, label: m.userName })))
               ).map((r) => [r.userId, r.label]),
             );

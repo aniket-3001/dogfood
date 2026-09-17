@@ -30,11 +30,25 @@ export default function NewEventPage() {
   const [submissionCloseAt, setSubmissionCloseAt] = useState(localInputValueInDays(14));
   const [judgingOpenAt, setJudgingOpenAt] = useState(localInputValueInDays(14));
   const [judgingCloseAt, setJudgingCloseAt] = useState(localInputValueInDays(21));
+  const [coOrganizerEmails, setCoOrganizerEmails] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (!loading && !user) {
     return <p className="text-sm text-muted">Sign in first to create an event.</p>;
+  }
+  // Found live: this had no role check at all — any registered user could
+  // create an event. Now requires the same canOrganizeEvents/isAdmin gate
+  // the backend enforces (EventsService.create) — checked here too so a
+  // user without it sees a clear message instead of a 403 after filling
+  // out the whole form.
+  if (!loading && user && !user.isAdmin && !user.canOrganizeEvents) {
+    return (
+      <p className="text-sm leading-relaxed text-muted">
+        You don&rsquo;t have permission to create events. Ask an admin to grant you organizer
+        access from your profile page.
+      </p>
+    );
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -55,6 +69,25 @@ export default function NewEventPage() {
         judgingCloseAt: new Date(judgingCloseAt).toISOString(),
         galleryVisibility: "open",
       });
+      const coOrganizerList = coOrganizerEmails
+        .split(/[\n,]/)
+        .map((email) => email.trim())
+        .filter((email) => email.length > 0);
+      if (coOrganizerList.length > 0) {
+        const results = await Promise.allSettled(
+          coOrganizerList.map((email) => api.post(`/events/${event.id}/organizers`, { email })),
+        );
+        const failed = coOrganizerList.filter((_email, i) => results[i].status === "rejected");
+        if (failed.length > 0) {
+          // Non-blocking — the event itself was created successfully, so
+          // this only warns about the co-organizer invites specifically
+          // (e.g. an email with no registered account yet) rather than
+          // losing the whole event.
+          window.alert(
+            `Event created, but these co-organizer invites failed (they may not have an account yet): ${failed.join(", ")}`,
+          );
+        }
+      }
       // The new event grants the creator an "organizer" eventRole, but
       // AuthProvider's cached `user` is a snapshot from login/last refresh —
       // without this, isOrganizer checks on the event page would read the
@@ -175,6 +208,25 @@ export default function NewEventPage() {
               className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium tracking-wide text-ink">
+            Co-organizers <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            They&rsquo;ll have the same full control over this event as you do, once they accept the invite
+            from their notifications. One email per line, or comma-separated. More can be added later
+            from the event&rsquo;s dashboard.
+          </p>
+          <textarea
+            data-testid="event-co-organizer-emails"
+            value={coOrganizerEmails}
+            onChange={(e) => setCoOrganizerEmails(e.target.value)}
+            placeholder="teammate@example.com"
+            rows={2}
+            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+          />
         </div>
 
         {error && <p className="text-sm text-danger">{error}</p>}

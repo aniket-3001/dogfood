@@ -5,6 +5,7 @@ import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { events, submissions, teams } from "../db/schema";
 import { decodeCursor, encodeCursor } from "./cursor";
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 export interface GalleryQuery {
   search?: string;
@@ -25,10 +26,7 @@ export class GalleryService {
       throw new NotFoundException();
     }
 
-    const isPrivileged =
-      !!currentUser &&
-      (currentUser.isAdmin ||
-        currentUser.eventRoles.some((r) => r.eventId === eventId && r.role === "organizer"));
+    const isPrivileged = isEventOrganizer(currentUser, eventId);
 
     if (event.galleryVisibility === "hidden" && !isPrivileged) {
       throw new ForbiddenException();
