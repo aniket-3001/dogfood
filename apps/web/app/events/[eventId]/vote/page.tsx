@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import type { Event, Submission } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
+import { LoadingState } from "../../../../components/ui";
 
 function getVoterToken(): string {
   const key = "hackpulse_voter_token";
@@ -65,17 +66,17 @@ export default function VotePage() {
   }
 
   if (error && !ballot) return <p className="text-sm text-danger">{error}</p>;
-  if (!ballot) return <p className="text-sm text-muted">Loading…</p>;
+  if (!ballot) return <LoadingState />;
 
   return (
     <div>
-      <h1 className="text-xl font-bold text-ink">Cast your vote</h1>
-      <p className="mt-1 text-sm text-muted">
+      <h1 className="text-h1 font-semibold text-ink">Cast your vote</h1>
+      <p className="mt-2 text-sm leading-relaxed text-muted">
         Ballot order is randomized per voter to avoid position bias.
       </p>
       {emailGated && (
         <div className="mt-4 max-w-sm">
-          <label className="block text-sm font-medium text-ink">Your email</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Your email</label>
           <input
             type="email"
             required
@@ -85,7 +86,7 @@ export default function VotePage() {
             onChange={(e) => setVoterEmail(e.target.value)}
             className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-xs leading-normal text-muted">
             This event limits one vote per email address. We don&rsquo;t verify you own it — it&rsquo;s
             only used to prevent one person voting many times from the same browser.
           </p>
@@ -102,8 +103,8 @@ export default function VotePage() {
             className="flex items-center justify-between rounded-lg border border-line bg-surface p-4"
           >
             <div>
-              <div className="font-medium text-ink">{s.name}</div>
-              <div className="text-sm text-muted">{s.tagline}</div>
+              <div className="text-sm font-medium text-ink">{s.name}</div>
+              <div className="text-xs leading-normal text-muted">{s.tagline}</div>
             </div>
             <div className="flex items-center gap-2">
               <input
@@ -126,7 +127,7 @@ export default function VotePage() {
               <button
                 onClick={() => castVote(s.id)}
                 data-testid="vote-cast-button"
-                className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:bg-accent-dark"
+                className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark"
               >
                 Vote
               </button>

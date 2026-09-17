@@ -32,10 +32,10 @@ export default function RegisterPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="text-xl font-bold text-ink">Create an account</h1>
+      <h1 className="text-h1 font-semibold text-ink">Create an account</h1>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-ink">Name</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Name</label>
           <input
             required
             data-testid="register-name"
@@ -45,7 +45,7 @@ export default function RegisterPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-ink">Email</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Email</label>
           <input
             type="email"
             required
@@ -56,7 +56,7 @@ export default function RegisterPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-ink">Password</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Password</label>
           <input
             type="password"
             required
@@ -66,7 +66,7 @@ export default function RegisterPage() {
             onChange={(e) => setPassword(e.target.value)}
             className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
-          <p className="mt-1 text-xs text-muted">At least 10 characters.</p>
+          <p className="mt-1 text-xs leading-normal text-muted">At least 10 characters.</p>
         </div>
         {error && <p data-testid="register-error" className="text-sm text-danger">{error}</p>}
         <button

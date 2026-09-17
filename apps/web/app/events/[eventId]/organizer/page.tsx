@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import type { Event, Prize, Track } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
-import { Avatar, useConfirm } from "../../../../components/ui";
+import { Avatar, LoadingState, useConfirm } from "../../../../components/ui";
 
 const EVENT_STATUSES = [
   "draft",
@@ -239,7 +239,7 @@ export default function OrganizerPage() {
     <div className="space-y-10">
       {dialog}
       <div>
-        <h1 className="text-2xl font-bold text-ink">Organizer dashboard</h1>
+        <h1 className="text-h1 font-semibold text-ink">Organizer dashboard</h1>
         {error && <p data-testid="dashboard-error" className="mt-2 text-sm text-danger">{error}</p>}
         {status && (
           <p data-testid="dashboard-status" className="mt-2 text-sm text-success">
@@ -280,18 +280,18 @@ export default function OrganizerPage() {
       {tab === "overview" && (
       <>
       <section>
-        <h2 className="text-lg font-semibold text-ink">Event settings</h2>
-        <p className="mt-1 text-xs text-muted">
+        <h2 className="text-h2 font-semibold text-ink">Event settings</h2>
+        <p className="mt-1 text-xs leading-normal text-muted">
           A new event starts as a hidden draft. Move it to a later status (and open the gallery /
           enable voting) once you&rsquo;re ready for participants and visitors to see it.
         </p>
         {!event ? (
-          <p className="mt-2 text-sm text-muted">Loading…</p>
+          <LoadingState className="mt-2" />
         ) : (
           <>
           <div className="mt-3 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-4">
             <div>
-              <label className="block text-xs text-muted">Status</label>
+              <label className="block text-xs font-medium tracking-wide text-muted">Status</label>
               <select
                 data-testid="event-status-select"
                 value={event.status}
@@ -311,7 +311,7 @@ export default function OrganizerPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs text-muted">Gallery visibility</label>
+              <label className="block text-xs font-medium tracking-wide text-muted">Gallery visibility</label>
               <select
                 data-testid="event-gallery-select"
                 value={event.galleryVisibility}
@@ -331,7 +331,7 @@ export default function OrganizerPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs text-muted">Voting mode</label>
+              <label className="block text-xs font-medium tracking-wide text-muted">Voting mode</label>
               <select
                 data-testid="event-voting-select"
                 value={event.votingMode}
@@ -351,7 +351,7 @@ export default function OrganizerPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs text-muted">Voting access</label>
+              <label className="block text-xs font-medium tracking-wide text-muted">Voting access</label>
               <select
                 data-testid="event-voting-access-select"
                 value={event.votingAccess}
@@ -384,7 +384,7 @@ export default function OrganizerPage() {
               ] as const
             ).map(([field, label]) => (
               <div key={field}>
-                <label className="block text-xs text-muted">{label}</label>
+                <label className="block text-xs font-medium tracking-wide text-muted">{label}</label>
                 <input
                   type="datetime-local"
                   data-testid={`event-${field}`}
@@ -403,7 +403,7 @@ export default function OrganizerPage() {
           </div>
 
           <div className="mt-4 max-w-2xl">
-            <label className="block text-xs text-muted">Banner image URL</label>
+            <label className="block text-xs font-medium tracking-wide text-muted">Banner image URL</label>
             <p className="mt-0.5 text-[11px] text-muted">
               Shown at the top of the event page and on its card in the events list and homepage.
               Leave blank for a plain card — same posture as a submission&rsquo;s thumbnail image:
@@ -428,11 +428,11 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-ink">Judging progress</h2>
+        <h2 className="text-h2 font-semibold text-ink">Judging progress</h2>
         {!progress ? (
-          <p className="mt-2 text-sm text-muted">Loading…</p>
+          <LoadingState className="mt-2" />
         ) : progress.byJudge.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">No assignments yet.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted">No assignments yet.</p>
         ) : (
           <table className="mt-3 w-full max-w-lg text-sm">
             <thead>
@@ -465,7 +465,7 @@ export default function OrganizerPage() {
       {tab === "setup" && (
       <section>
         <div>
-          <h2 className="text-lg font-semibold text-ink">Add a track</h2>
+          <h2 className="text-h2 font-semibold text-ink">Add a track</h2>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -484,7 +484,7 @@ export default function OrganizerPage() {
               onChange={(e) => setTrackName(e.target.value)}
               className="flex-1 rounded-md border border-line px-3 py-2 text-sm"
             />
-            <button type="submit" data-testid="track-add-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+            <button type="submit" data-testid="track-add-submit" className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark">
               Add
             </button>
           </form>
@@ -497,7 +497,7 @@ export default function OrganizerPage() {
                     key={s}
                     type="button"
                     onClick={() => run(() => api.post(`/events/${eventId}/tracks`, { name: s }), `Track "${s}" created.`)}
-                    className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+                    className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:border-accent hover:text-accent"
                   >
                     + {s}
                   </button>
@@ -533,7 +533,7 @@ export default function OrganizerPage() {
                       });
                     });
                   }}
-                  className="rounded-md border border-line px-2 text-xs text-muted hover:bg-surface-alt"
+                  className="rounded-md border border-line bg-paper px-2 text-xs font-medium text-muted hover:bg-surface-alt"
                 >
                   ✕
                 </button>
@@ -547,7 +547,7 @@ export default function OrganizerPage() {
       {tab === "judges" && (
       <section>
         <div>
-          <h2 className="text-lg font-semibold text-ink">Invite a judge</h2>
+          <h2 className="text-h2 font-semibold text-ink">Invite a judge</h2>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -573,15 +573,15 @@ export default function OrganizerPage() {
               className="w-full rounded-md border border-line px-3 py-2 text-sm"
             />
             <div>
-              <p className="text-xs text-muted">Scope to track{tracks.length > 1 ? "s" : ""}</p>
+              <p className="text-xs leading-normal text-muted">Scope to track{tracks.length > 1 ? "s" : ""}</p>
               <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="judge-track-checkboxes">
                 {tracks.map((t) => {
                   const checked = judgeTrackIds.includes(t.id);
                   return (
                     <label
                       key={t.id}
-                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs ${
-                        checked ? "border-accent bg-accent-soft text-accent-dark" : "border-line text-muted"
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium ${
+                        checked ? "border-accent bg-accent-soft text-accent-dark" : "border-line bg-paper text-muted"
                       }`}
                     >
                       <input
@@ -599,13 +599,13 @@ export default function OrganizerPage() {
                   );
                 })}
               </div>
-              {tracks.length === 0 && <p className="mt-1 text-xs text-muted">Add a track first.</p>}
+              {tracks.length === 0 && <p className="mt-1 text-xs leading-normal text-muted">Add a track first.</p>}
             </div>
             <button
               type="submit"
               disabled={judgeTrackIds.length === 0}
               data-testid="judge-invite-submit"
-              className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark disabled:opacity-50"
+              className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
             >
               Invite
             </button>
@@ -649,7 +649,7 @@ export default function OrganizerPage() {
                       },
                     );
                   }}
-                  className="rounded-md border border-line px-2 text-xs text-muted hover:bg-surface-alt"
+                  className="rounded-md border border-line bg-paper px-2 text-xs font-medium text-muted hover:bg-surface-alt"
                 >
                   Remove
                 </button>
@@ -662,7 +662,7 @@ export default function OrganizerPage() {
 
       {tab === "setup" && (
       <section>
-        <h2 className="text-lg font-semibold text-ink">Prizes</h2>
+        <h2 className="text-h2 font-semibold text-ink">Prizes</h2>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -675,7 +675,7 @@ export default function OrganizerPage() {
           className="mt-3 flex flex-wrap items-end gap-3"
         >
           <div>
-            <label className="block text-xs text-muted">Prize name</label>
+            <label className="block text-xs font-medium tracking-wide text-muted">Prize name</label>
             <input
               required
               placeholder="e.g. Best AI/ML Hack"
@@ -686,7 +686,7 @@ export default function OrganizerPage() {
             />
           </div>
           <div>
-            <label className="block text-xs text-muted">Track</label>
+            <label className="block text-xs font-medium tracking-wide text-muted">Track</label>
             <select
               data-testid="prize-track-select"
               value={prizeTrackId}
@@ -701,7 +701,7 @@ export default function OrganizerPage() {
               ))}
             </select>
           </div>
-          <button type="submit" data-testid="prize-add-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+          <button type="submit" data-testid="prize-add-submit" className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark">
             Add
           </button>
         </form>
@@ -735,7 +735,7 @@ export default function OrganizerPage() {
                     });
                   });
                 }}
-                className="rounded-md border border-line px-2 text-xs text-muted hover:bg-surface-alt"
+                className="rounded-md border border-line bg-paper px-2 text-xs font-medium text-muted hover:bg-surface-alt"
               >
                 ✕
               </button>
@@ -747,8 +747,8 @@ export default function OrganizerPage() {
 
       {tab === "setup" && (
       <section>
-        <h2 className="text-lg font-semibold text-ink">Create a rubric</h2>
-        <p className="mt-1 text-xs text-muted">
+        <h2 className="text-h2 font-semibold text-ink">Create a rubric</h2>
+        <p className="mt-1 text-xs leading-normal text-muted">
           Criterion weights must sum to 1.0. Leave track blank for an event-wide rubric.
         </p>
         <form
@@ -795,7 +795,7 @@ export default function OrganizerPage() {
                   key={s.name}
                   type="button"
                   onClick={() => setCriteria([...criteria, { ...s }])}
-                  className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+                  className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:border-accent hover:text-accent"
                 >
                   + {s.name}
                 </button>
@@ -846,7 +846,7 @@ export default function OrganizerPage() {
               <button
                 type="button"
                 onClick={() => setCriteria(criteria.filter((_, j) => j !== i))}
-                className="rounded-md border border-line px-2 text-sm text-muted hover:bg-surface-alt"
+                className="rounded-md border border-line bg-paper px-2 text-sm text-muted hover:bg-surface-alt"
               >
                 ✕
               </button>
@@ -874,7 +874,7 @@ export default function OrganizerPage() {
                   type="submit"
                   disabled={!weightValid || !namesValid}
                   data-testid="rubric-create-submit"
-                  className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark disabled:opacity-50"
+                  className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
                 >
                   Create rubric
                 </button>
@@ -887,7 +887,7 @@ export default function OrganizerPage() {
           {rubrics.map((r) => (
             <li
               key={r.id}
-              className={`rounded-md border border-line p-3 ${r.archived ? "opacity-60" : ""}`}
+              className={`rounded-md border border-line bg-surface p-3 ${r.archived ? "opacity-60" : ""}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-ink">
@@ -908,7 +908,7 @@ export default function OrganizerPage() {
                         `Rubric "${r.name}" ${r.archived ? "unarchived" : "archived"}.`,
                       )
                     }
-                    className="rounded-md border border-line px-2 text-xs text-muted hover:bg-surface-alt"
+                    className="rounded-md border border-line bg-paper px-2 text-xs font-medium text-muted hover:bg-surface-alt"
                   >
                     {r.archived ? "Unarchive" : "Archive"}
                   </button>
@@ -923,7 +923,7 @@ export default function OrganizerPage() {
                         );
                       });
                     }}
-                    className="rounded-md border border-line px-2 text-xs text-muted hover:bg-surface-alt"
+                    className="rounded-md border border-line bg-paper px-2 text-xs font-medium text-muted hover:bg-surface-alt"
                   >
                     Remove
                   </button>
@@ -945,7 +945,7 @@ export default function OrganizerPage() {
                           `Criterion "${c.name}" removed.`,
                         )
                       }
-                      className="rounded-md border border-line px-1.5 text-xs text-muted hover:bg-surface-alt"
+                      className="rounded-md border border-line bg-paper px-1.5 text-xs text-muted hover:bg-surface-alt"
                     >
                       ✕
                     </button>
@@ -960,7 +960,7 @@ export default function OrganizerPage() {
 
       {tab === "judges" && (
       <section>
-        <h2 className="text-lg font-semibold text-ink">Assign judges (algorithmic)</h2>
+        <h2 className="text-h2 font-semibold text-ink">Assign judges (algorithmic)</h2>
         {progress && progress.unassignedCount > 0 && (
           <p
             data-testid="unassigned-nudge"
@@ -987,7 +987,7 @@ export default function OrganizerPage() {
           className="mt-3 flex flex-wrap items-end gap-3"
         >
           <div>
-            <label className="block text-xs text-muted">Track</label>
+            <label className="block text-xs font-medium tracking-wide text-muted">Track</label>
             <select
               required
               data-testid="assign-track-select"
@@ -1006,7 +1006,7 @@ export default function OrganizerPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs text-muted">Min judges/submission</label>
+            <label className="block text-xs font-medium tracking-wide text-muted">Min judges/submission</label>
             <input
               type="number"
               min={1}
@@ -1020,7 +1020,7 @@ export default function OrganizerPage() {
               className="mt-1 w-24 rounded-md border border-line px-3 py-2 text-sm"
             />
           </div>
-          <button type="submit" data-testid="assign-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+          <button type="submit" data-testid="assign-submit" className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark">
             Assign
           </button>
         </form>
@@ -1030,19 +1030,19 @@ export default function OrganizerPage() {
       {tab === "results" && (
       <>
       <section>
-        <h2 className="text-lg font-semibold text-ink">Results</h2>
+        <h2 className="text-h2 font-semibold text-ink">Results</h2>
         <div className="mt-3 flex gap-3">
           <button
             data-testid="publish-results"
             onClick={() => run(() => api.post(`/events/${eventId}/results/publish`), "Results published.")}
-            className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink/90"
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark"
           >
             Publish results
           </button>
           <a
             href={`/events/${eventId}/results`}
             data-testid="view-results-link"
-            className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface-alt"
+            className="rounded-md border border-line bg-paper px-4 py-2 text-sm font-medium hover:bg-surface-alt"
           >
             View results
           </a>
@@ -1054,7 +1054,7 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-ink">Duplicate submissions</h2>
+        <h2 className="text-h2 font-semibold text-ink">Duplicate submissions</h2>
         <DuplicatesReport eventId={eventId} />
       </section>
       </>
@@ -1063,8 +1063,8 @@ export default function OrganizerPage() {
       {tab === "data" && (
       <>
       <section>
-        <h2 className="text-lg font-semibold text-ink">CSV export</h2>
-        <p className="mt-1 text-xs text-muted">
+        <h2 className="text-h2 font-semibold text-ink">CSV export</h2>
+        <p className="mt-1 text-xs leading-normal text-muted">
           Every export respects your organizer access — nothing here contains data you couldn&rsquo;t
           otherwise see through the API.
         </p>
@@ -1074,7 +1074,7 @@ export default function OrganizerPage() {
               key={resource}
               href={`/api/v1/events/${eventId}/export/${resource}.csv`}
               data-testid={`export-${resource}`}
-              className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+              className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:border-accent hover:text-accent"
             >
               {resource}.csv
             </a>
@@ -1083,7 +1083,7 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-ink">Audit log</h2>
+        <h2 className="text-h2 font-semibold text-ink">Audit log</h2>
         {auditVerify && (
           <p
             data-testid="audit-verify-status"
@@ -1095,7 +1095,7 @@ export default function OrganizerPage() {
           </p>
         )}
         {auditEntries.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">No audit entries yet.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted">No audit entries yet.</p>
         ) : (
           <table className="mt-3 w-full text-sm">
             <thead>
@@ -1123,14 +1123,14 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-ink">Certificates</h2>
-        <p className="mt-1 text-xs text-muted">
+        <h2 className="text-h2 font-semibold text-ink">Certificates</h2>
+        <p className="mt-1 text-xs leading-normal text-muted">
           PDF generation is queued and may take a few seconds — if a download link 404s, it&rsquo;s
           still rendering, try again shortly.
         </p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div>
-            <label className="block text-xs text-muted">Type</label>
+            <label className="block text-xs font-medium tracking-wide text-muted">Type</label>
             <select
               data-testid="certificate-type"
               value={certType}
@@ -1156,8 +1156,8 @@ export default function OrganizerPage() {
             return (
               <label
                 key={r.userId}
-                className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs ${
-                  checked ? "border-accent bg-accent-soft text-accent-dark" : "border-line text-muted"
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium ${
+                  checked ? "border-accent bg-accent-soft text-accent-dark" : "border-line bg-paper text-muted"
                 }`}
               >
                 <input
@@ -1207,7 +1207,7 @@ export default function OrganizerPage() {
               "Certificates queued.",
             );
           }}
-          className="mt-3 rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark disabled:opacity-50"
+          className="mt-3 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
         >
           Generate
         </button>
@@ -1240,8 +1240,8 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-ink">Bulk import / export</h2>
-        <p className="mt-1 text-xs text-muted">
+        <h2 className="text-h2 font-semibold text-ink">Bulk import / export</h2>
+        <p className="mt-1 text-xs leading-normal text-muted">
           Export this event as a full archive to migrate it to another HackPulse instance, or import
           one to recreate an event here.
         </p>
@@ -1249,11 +1249,11 @@ export default function OrganizerPage() {
           <a
             href={`/api/v1/events/${eventId}/export/archive`}
             data-testid="export-archive"
-            className="rounded-md border border-line px-4 py-2 text-sm hover:bg-surface-alt"
+            className="rounded-md border border-line bg-paper px-4 py-2 text-sm font-medium hover:bg-surface-alt"
           >
             Download full event archive
           </a>
-          <label className="rounded-md border border-line px-4 py-2 text-sm hover:bg-surface-alt cursor-pointer">
+          <label className="rounded-md border border-line bg-paper px-4 py-2 text-sm font-medium hover:bg-surface-alt cursor-pointer">
             Import archive…
             <input
               type="file"
@@ -1293,14 +1293,14 @@ export default function OrganizerPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-ink">Embeddable gallery widget</h2>
-        <p className="mt-1 text-xs text-muted">
+        <h2 className="text-h2 font-semibold text-ink">Embeddable gallery widget</h2>
+        <p className="mt-1 text-xs leading-normal text-muted">
           Drop this into any page to show a live snapshot of your public gallery. Only works while
           gallery visibility is set to &ldquo;open&rdquo;.
         </p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div>
-            <label className="block text-xs text-muted">Track</label>
+            <label className="block text-xs font-medium tracking-wide text-muted">Track</label>
             <select
               data-testid="widget-track"
               value={widgetTrackId}
@@ -1316,7 +1316,7 @@ export default function OrganizerPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs text-muted">Limit</label>
+            <label className="block text-xs font-medium tracking-wide text-muted">Limit</label>
             <input
               type="number"
               min={1}
@@ -1328,7 +1328,7 @@ export default function OrganizerPage() {
             />
           </div>
           <div>
-            <label className="block text-xs text-muted">Theme</label>
+            <label className="block text-xs font-medium tracking-wide text-muted">Theme</label>
             <select
               data-testid="widget-theme"
               value={widgetTheme}
@@ -1363,7 +1363,7 @@ export default function OrganizerPage() {
               <button
                 type="button"
                 onClick={() => navigator.clipboard?.writeText(snippet).then(() => setStatus("Embed code copied."))}
-                className="mt-2 rounded-md border border-line px-3 py-1.5 text-xs hover:bg-surface-alt"
+                className="mt-2 rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-medium hover:bg-surface-alt"
               >
                 Copy
               </button>
@@ -1389,8 +1389,8 @@ function DuplicatesReport({ eventId }: { eventId: string }) {
       .catch(() => setGroups([]));
   }, [eventId]);
 
-  if (!groups) return <p className="mt-2 text-sm text-muted">Loading…</p>;
-  if (groups.length === 0) return <p className="mt-2 text-sm text-muted">No likely duplicates detected.</p>;
+  if (!groups) return <LoadingState className="mt-2" />;
+  if (groups.length === 0) return <p className="mt-2 text-sm leading-relaxed text-muted">No likely duplicates detected.</p>;
 
   return (
     <ul className="mt-3 space-y-2 text-sm">

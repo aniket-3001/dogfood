@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import type { Event, Prize, Submission, Track } from "@hackpulse/shared";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
-import { CountdownChip, StatusBadge, ThumbnailOrInitials, VoteBadge } from "../../../components/ui";
+import { CountdownChip, LoadingState, StatusBadge, ThumbnailOrInitials, VoteBadge } from "../../../components/ui";
 
 interface VoteTallyRow {
   submissionId: string;
@@ -140,7 +140,7 @@ export default function EventPage() {
   const isJudge = role === "judge";
 
   if (error) return <p className="text-sm text-danger">{error}</p>;
-  if (!event) return <p className="text-sm text-muted">Loading…</p>;
+  if (!event) return <LoadingState />;
 
   return (
     <div>
@@ -155,7 +155,7 @@ export default function EventPage() {
       {wonIn.length > 0 && (
         <div
           data-testid="win-banner"
-          className="mb-6 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm text-ink"
+          className="mb-6 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm leading-relaxed text-ink"
         >
           Your team placed <strong>#1</strong> in <strong>{wonIn.join(", ")}</strong> — congratulations!
         </div>
@@ -166,21 +166,21 @@ export default function EventPage() {
             <StatusBadge status={event.status} />
             {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
           </div>
-          <h1 className="mt-2 font-display text-2xl font-bold text-ink">{event.name}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">{event.description}</p>
+          <h1 className="mt-2 text-h1 font-semibold text-ink">{event.name}</h1>
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">{event.description}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {event.votingMode !== "disabled" && (
             <Link
               href={`/events/${eventId}/vote`}
-              className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-alt"
+              className="rounded-md border border-line bg-paper px-3 py-1.5 text-sm font-medium hover:bg-surface-alt"
             >
               Vote
             </Link>
           )}
           <Link
             href={`/events/${eventId}/results`}
-            className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-alt"
+            className="rounded-md border border-line bg-paper px-3 py-1.5 text-sm font-medium hover:bg-surface-alt"
           >
             Results
           </Link>
@@ -188,13 +188,13 @@ export default function EventPage() {
             <>
               <Link
                 href={`/events/${eventId}/team`}
-                className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-alt"
+                className="rounded-md border border-line bg-paper px-3 py-1.5 text-sm font-medium hover:bg-surface-alt"
               >
                 My team
               </Link>
               <Link
                 href={`/events/${eventId}/submit`}
-                className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:bg-accent-dark"
+                className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark"
               >
                 Submit a project
               </Link>
@@ -203,7 +203,7 @@ export default function EventPage() {
           {isJudge && (
             <Link
               href={`/events/${eventId}/judge`}
-              className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:bg-accent-dark"
+              className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark"
             >
               Judging queue
             </Link>
@@ -211,7 +211,7 @@ export default function EventPage() {
           {isOrganizer && (
             <Link
               href={`/events/${eventId}/organizer`}
-              className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:bg-accent-dark"
+              className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark"
             >
               Organizer dashboard
             </Link>
@@ -221,7 +221,7 @@ export default function EventPage() {
 
       {prizes.length > 0 && (
         <div className="mt-8">
-          <h2 className="font-display text-lg font-bold text-ink">Prizes</h2>
+          <h2 className="text-h2 font-semibold text-ink">Prizes</h2>
           {/* Found live: this used to render just PrizeChip's name (+
               description if set) and nothing else — a prize scoped to a
               specific track was visually indistinguishable from an
@@ -236,11 +236,11 @@ export default function EventPage() {
                 <div key={p.id} className="rounded-lg border border-line bg-surface-alt px-3 py-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-ink">{p.name}</span>
-                    <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] uppercase tracking-wide text-muted">
+                    <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-muted">
                       {track ? track.name : "Overall"}
                     </span>
                   </div>
-                  {p.description && <p className="mt-1 text-sm text-muted">{p.description}</p>}
+                  {p.description && <p className="mt-1 text-sm leading-relaxed text-muted">{p.description}</p>}
                 </div>
               );
             })}
@@ -248,7 +248,7 @@ export default function EventPage() {
         </div>
       )}
 
-      <h2 className="mt-8 font-display text-lg font-bold text-ink">Gallery</h2>
+      <h2 className="mt-8 text-h2 font-semibold text-ink">Gallery</h2>
       <div className="mt-3 flex flex-wrap gap-2">
         <input
           type="search"
@@ -290,7 +290,7 @@ export default function EventPage() {
         )}
       </div>
       {submissions.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">
+        <p className="mt-4 text-sm leading-relaxed text-muted">
           {search || trackFilter || tagFilter ? "No projects match." : "No public submissions yet."}
         </p>
       ) : (
@@ -312,11 +312,11 @@ export default function EventPage() {
               <div className="flex flex-1 flex-col p-4">
                 <div className="flex items-start justify-between gap-2">
                   <Link href={`/submissions/${s.id}`}>
-                    <h3 className="font-display font-bold text-ink hover:text-accent">{s.name}</h3>
+                    <h3 className="text-h3 font-semibold text-ink hover:text-accent">{s.name}</h3>
                   </Link>
                   {tally[s.id] !== undefined && <VoteBadge count={tally[s.id]} />}
                 </div>
-                <p className="mt-1 text-sm text-muted">{s.tagline}</p>
+                <p className="mt-1 text-sm leading-relaxed text-muted">{s.tagline}</p>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {s.techTags.map((t) => (
                     <span key={t} className="rounded-full bg-surface-alt px-2 py-0.5 text-xs text-muted">

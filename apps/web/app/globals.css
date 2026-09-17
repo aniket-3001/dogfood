@@ -39,10 +39,20 @@
 
   --color-danger: 196 67 46;
   --color-danger-soft: 250 231 225;
+
+  /* The graph-paper grid's line opacity — 50% reads as a faint wash on
+     this near-white paper, but the same alpha against dark mode's
+     near-black paper is a much louder blue (same alpha, wildly
+     different perceived contrast). Themed here rather than in the
+     component so it stays a plain CSS variable flip, same as every
+     other color in this file — no JS theme check needed. */
+  --graph-paper-opacity: 0.5;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+
+  --graph-paper-opacity: 0.12;
 
   --color-paper: 18 17 22;
   --color-surface: 27 26 32;
@@ -73,8 +83,12 @@ body {
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
 }
 
+/* Explicit rather than left to inherit from body — headings and body share
+   one family (IBM Plex Sans) site-wide now; Archivo was dropped so hierarchy
+   comes from the text-display/h1/h2/h3 size tokens (tailwind.config.ts) and
+   weight alone, not a second typeface. */
 h1, h2, h3 {
-  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
 }
 
 /* Every <select> in the app used to render as unstyled browser chrome —
@@ -91,7 +105,22 @@ select {
   background-repeat: no-repeat;
   background-position: right 0.65rem center;
   background-size: 1rem;
-  line-height: 1.4;
+  /* Found live: a descender (the "y" in "participants only") was getting
+     clipped at the bottom — but only with IBM Plex Sans. Confirmed by
+     elimination: line-height (tried up to 2x), padding (symmetric and
+     asymmetric), flex + align-items:center, and overflow:visible each
+     landed on the identical clip point, pixel for pixel — none of them
+     touch it, because Chrome positions an appearance:none select's
+     displayed value using its own internal form-control text metrics,
+     not standard block layout. Swapping the font to Arial made the
+     descender render in full with zero other changes, which pins this on
+     IBM Plex Sans's descent metrics specifically tripping that internal
+     sizing. Using the system font here isn't a regression of the
+     single-font-family rule in practice — the dropdown's open option list
+     is already unstylable OS-native text (see comment above), so the
+     closed control now actually matches the font of the list it opens,
+     where before they silently differed anyway. */
+  font-family: system-ui, -apple-system, sans-serif;
   /* !important: every <select> in the app also carries Tailwind's `px-3`
      utility class in its JSX, and a class selector always beats this bare
      element selector on specificity regardless of source order — so
@@ -111,8 +140,92 @@ select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239C9AA6' stroke-width='1.6'%3E%3Cpath d='M6 8l4 4 4-4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
+/* Found live: none of these ever declared their own background — every
+   text input/select/textarea in the app relied on the page behind it
+   being a flat color, which was true right up until the graph-paper grid
+   and decorative shapes were added as a fixed background layer. After
+   that, every field showed grid lines straight through it. Checkbox/radio
+   inputs are excluded — those should stay native, not get a card-like
+   surface fill. */
+input:not([type="checkbox"]):not([type="radio"]), textarea {
+  background-color: rgb(var(--color-surface));
+}
+
 input:focus, select:focus, textarea:focus {
   outline: none;
   border-color: rgb(var(--color-accent));
   box-shadow: 0 0 0 3px rgb(var(--color-accent) / 0.15);
+}
+
+/* Motion for the decorative rings/dots/squares (DecorativeBackground,
+   the homepage hero shapes). Two motion types only, on purpose — rings
+   and dots drift up and down, squares rotate continuously — applied via
+   each shape's `motion-safe:animate-[...]` class in JSX rather than a
+   class here, since duration is picked per shape (bigger = slower,
+   smaller = faster), and Tailwind's `motion-safe:` variant means anyone
+   with prefers-reduced-motion set just gets the static shapes with no
+   animation classes applied at all, no extra rule needed here for that
+   case. Two spin directions (cw/ccw) alternate across the squares purely
+   for variety, not tied to size.
+   Found live: the first pass (±8px drift, 7-46s cycles) was tuned to be
+   "present if you look for it" and came across as basically motionless —
+   drift-sm exists so the small dots (8-12px) don't drift a distance
+   bigger than themselves while everything still reads as clearly moving
+   at a glance. */
+@keyframes decorative-drift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-16px); }
+}
+@keyframes decorative-drift-sm {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes decorative-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes decorative-spin-ccw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+
+/* Every button in the app gets a smooth hover/state transition and a
+   small tactile "press" on click, from this one rule rather than editing
+   every button's className individually — there's no shared Button
+   component, so this is the only way to cover all of them at once.
+   Scale-on-press is its own media query (not motion-safe: — that's a
+   Tailwind variant, not usable in plain CSS) so reduced-motion users keep
+   the color/shadow transitions (not really "motion") but skip the scale. */
+button:not(:disabled) {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease,
+    box-shadow 150ms ease, opacity 150ms ease, transform 100ms ease;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):active {
+    transform: scale(0.97);
+  }
+}
+
+/* Route-change fade (page-transition.tsx), dropdown/dialog open transitions
+   (NavSearch, NotificationsBell, ConfirmDialog), and the landing page's
+   on-load hero entrance. All motion-safe:-gated at the call site, not here. */
+@keyframes page-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes dropdown-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes hero-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }

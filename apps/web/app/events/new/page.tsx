@@ -19,7 +19,7 @@ function localInputValueInDays(days: number): string {
 }
 
 export default function NewEventPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, refresh } = useAuth();
   const router = useRouter();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -55,6 +55,11 @@ export default function NewEventPage() {
         judgingCloseAt: new Date(judgingCloseAt).toISOString(),
         galleryVisibility: "open",
       });
+      // The new event grants the creator an "organizer" eventRole, but
+      // AuthProvider's cached `user` is a snapshot from login/last refresh —
+      // without this, isOrganizer checks on the event page would read the
+      // stale role list and hide the just-earned organizer dashboard link.
+      await refresh();
       router.push(`/events/${event.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create event");
@@ -65,14 +70,14 @@ export default function NewEventPage() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <h1 className="text-xl font-bold text-ink">Create an event</h1>
-      <p className="mt-1 text-sm text-muted">
+      <h1 className="text-h1 font-semibold text-ink">Create an event</h1>
+      <p className="mt-2 text-sm leading-relaxed text-muted">
         Dates default to a sensible schedule starting today, in your local timezone — edit
         anything below, or change it later from the organizer dashboard.
       </p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-ink">Name</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Name</label>
           <input
             required
             data-testid="event-name"
@@ -82,7 +87,7 @@ export default function NewEventPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-ink">
+          <label className="block text-xs font-medium tracking-wide text-ink">
             Slug <span className="text-muted">(optional — derived from name if blank)</span>
           </label>
           <input
@@ -93,7 +98,7 @@ export default function NewEventPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-ink">Description</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Description</label>
           <textarea
             rows={3}
             data-testid="event-description"
@@ -105,7 +110,7 @@ export default function NewEventPage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-sm font-medium text-ink">Registration opens</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">Registration opens</label>
             <input
               required
               type="datetime-local"
@@ -116,7 +121,7 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-ink">Registration closes</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">Registration closes</label>
             <input
               required
               type="datetime-local"
@@ -127,7 +132,7 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-ink">Submissions open</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">Submissions open</label>
             <input
               required
               type="datetime-local"
@@ -138,7 +143,7 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-ink">Submission deadline</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">Submission deadline</label>
             <input
               required
               type="datetime-local"
@@ -149,7 +154,7 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-ink">Judging opens</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">Judging opens</label>
             <input
               required
               type="datetime-local"
@@ -160,7 +165,7 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-ink">Judging closes</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">Judging closes</label>
             <input
               required
               type="datetime-local"

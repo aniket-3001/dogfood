@@ -42,8 +42,20 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "-apple-system", "sans-serif"],
-        display: ["var(--font-display)", "var(--font-sans)", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
+      },
+      // Typography tokens — one size+leading+tracking bundle per heading
+      // role, so a call site is `text-h1 font-semibold` instead of
+      // hand-picking a size/leading/tracking combo per file. display/h1
+      // use clamp() so they scale smoothly across viewport widths with no
+      // breakpoint jump; h2/h3 are fixed (already close to the most common
+      // existing sizes, so most pages barely shift — they mainly gain
+      // proper leading/tracking and a consistent weight).
+      fontSize: {
+        display: ["clamp(1.75rem, 1.35rem + 2vw, 2.5rem)", { lineHeight: "1.1", letterSpacing: "-0.02em" }],
+        h1: ["clamp(1.375rem, 1.2rem + 0.85vw, 1.625rem)", { lineHeight: "1.2", letterSpacing: "-0.015em" }],
+        h2: ["1.125rem", { lineHeight: "1.3", letterSpacing: "-0.01em" }],
+        h3: ["1rem", { lineHeight: "1.35", letterSpacing: "-0.005em" }],
       },
     },
   },

@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import type { Profile, ProfileField, PublicProfile } from "@hackpulse/shared";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
-import { Avatar, TagPill } from "../../../components/ui";
+import { Avatar, LoadingState, TagPill } from "../../../components/ui";
 
 const FIELD_LABELS: Record<ProfileField, string> = {
   bio: "Bio",
@@ -85,24 +85,24 @@ export default function ProfilePage() {
   }
 
   if (error && !publicProfile) return <p className="text-sm text-danger">{error}</p>;
-  if (!publicProfile) return <p className="text-sm text-muted">Loading…</p>;
+  if (!publicProfile) return <LoadingState />;
 
   return (
     <div className="max-w-xl">
       <div className="flex items-center gap-3">
         <Avatar name={publicProfile.name} size={48} />
-        <h1 className="font-display text-2xl font-bold text-ink">{publicProfile.name}</h1>
+        <h1 className="text-h1 font-semibold text-ink">{publicProfile.name}</h1>
       </div>
 
       {!isOwner && (
         <div className="mt-6 space-y-4">
           {publicProfile.workplace && (
-            <p className="text-sm text-ink">
+            <p className="text-sm leading-relaxed text-ink">
               <span className="text-muted">Works at </span>
               {publicProfile.workplace}
             </p>
           )}
-          {publicProfile.bio && <p className="whitespace-pre-wrap text-sm text-ink">{publicProfile.bio}</p>}
+          {publicProfile.bio && <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{publicProfile.bio}</p>}
           {publicProfile.skills && publicProfile.skills.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {publicProfile.skills.map((s) => (
@@ -133,14 +133,14 @@ export default function ProfilePage() {
             !publicProfile.githubUrl &&
             !publicProfile.linkedinUrl &&
             !publicProfile.websiteUrl && (
-              <p className="text-sm text-muted">This person hasn&rsquo;t shared any profile details.</p>
+              <p className="text-sm leading-relaxed text-muted">This person hasn&rsquo;t shared any profile details.</p>
             )}
         </div>
       )}
 
       {isOwner && mine && (
         <div className="mt-6 space-y-5">
-          <p className="text-xs text-muted">
+          <p className="text-xs leading-normal text-muted">
             Toggle &ldquo;Visible to others&rdquo; on each field to control what other users can see on this
             page. Hidden fields are always visible to you and to admins.
           </p>
@@ -200,7 +200,7 @@ export default function ProfilePage() {
           ).map(({ field, input }) => (
             <div key={field}>
               <div className="flex items-center justify-between">
-                <label className="block text-sm font-medium text-ink">{FIELD_LABELS[field]}</label>
+                <label className="block text-xs font-medium tracking-wide text-ink">{FIELD_LABELS[field]}</label>
                 <label className="flex items-center gap-1.5 text-xs text-muted">
                   <input
                     type="checkbox"
@@ -228,7 +228,7 @@ export default function ProfilePage() {
           </button>
         </div>
       )}
-      {isOwner && !mine && <p className="mt-6 text-sm text-muted">Loading…</p>}
+      {isOwner && !mine && <LoadingState className="mt-6" />}
     </div>
   );
 }

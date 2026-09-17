@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { api, ApiError } from "../../../../lib/api";
+import { LoadingState } from "../../../../components/ui";
 
 interface RubricRanking {
   submissionId: string;
@@ -58,14 +59,14 @@ export default function ResultsPage() {
   }, [eventId]);
 
   if (error) return <p className="text-sm text-muted">{error}</p>;
-  if (!results) return <p className="text-sm text-muted">Loading…</p>;
+  if (!results) return <LoadingState />;
 
   const pairwiseWithRankings = results.pairwiseResults.filter((p) => p.rankings.length > 0);
   const sectionCount = results.rubricResults.length + pairwiseWithRankings.length + 1;
 
   return (
     <div className="space-y-10">
-      <h1 className="text-2xl font-bold text-ink">Results</h1>
+      <h1 className="text-h1 font-semibold text-ink">Results</h1>
 
       {sectionCount > 3 && (
         <nav className="-mt-6 flex flex-wrap gap-1.5" aria-label="Jump to section">
@@ -73,7 +74,7 @@ export default function ResultsPage() {
             <a
               key={r.rubricId}
               href={`#rubric-${r.rubricId}`}
-              className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+              className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:border-accent hover:text-accent"
             >
               {r.rubricName}
             </a>
@@ -82,14 +83,14 @@ export default function ResultsPage() {
             <a
               key={p.trackId}
               href={`#pairwise-${p.trackId}`}
-              className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+              className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:border-accent hover:text-accent"
             >
               {p.trackName} (pairwise)
             </a>
           ))}
           <a
             href="#votes"
-            className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+            className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:border-accent hover:text-accent"
           >
             Community votes
           </a>
@@ -98,7 +99,7 @@ export default function ResultsPage() {
 
       {results.rubricResults.map((r) => (
         <section key={r.rubricId} id={`rubric-${r.rubricId}`} className="scroll-mt-4">
-          <h2 className="text-lg font-semibold text-ink">{r.rubricName}</h2>
+          <h2 className="text-h2 font-semibold text-ink">{r.rubricName}</h2>
           <table className="mt-3 w-full max-w-lg text-sm">
             <thead>
               <tr className="text-left text-muted">
@@ -126,7 +127,7 @@ export default function ResultsPage() {
         .filter((p) => p.rankings.length > 0)
         .map((p) => (
           <section key={p.trackId} id={`pairwise-${p.trackId}`} className="scroll-mt-4">
-            <h2 className="text-lg font-semibold text-ink">{p.trackName} (pairwise)</h2>
+            <h2 className="text-h2 font-semibold text-ink">{p.trackName} (pairwise)</h2>
             <table className="mt-3 w-full max-w-lg text-sm">
               <thead>
                 <tr className="text-left text-muted">
@@ -153,9 +154,9 @@ export default function ResultsPage() {
         ))}
 
       <section id="votes" className="scroll-mt-4">
-        <h2 className="text-lg font-semibold text-ink">Community votes</h2>
+        <h2 className="text-h2 font-semibold text-ink">Community votes</h2>
         {results.voteTally.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">No votes cast.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted">No votes cast.</p>
         ) : (
           <table className="mt-3 w-full max-w-lg text-sm">
             <thead>

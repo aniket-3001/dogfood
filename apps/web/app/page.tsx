@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Event } from "@hackpulse/shared";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { useTheme } from "../lib/theme-context";
+import { useInView } from "../lib/use-in-view";
 import { CountdownChip, StatusBadge } from "../components/ui";
 
 interface InstanceStats {
@@ -39,6 +40,20 @@ const FEATURES = [
   },
 ];
 
+// A small fade+slide-up shared by every scroll-revealed block below — the
+// hidden pre-reveal state only ever applies under motion-safe:, so a
+// reduced-motion visitor always sees the plain, fully visible state.
+function revealClass(revealed: boolean): string {
+  return revealed
+    ? "transition-all duration-700 ease-out opacity-100 translate-y-0"
+    : "transition-all duration-700 ease-out motion-safe:opacity-0 motion-safe:translate-y-6";
+}
+
+// Per-hero-shape scroll parallax rate — small and varied so it reads as
+// depth rather than a single block moving. Capped in the scroll handler so
+// it never drifts far from the hero even on a long scroll.
+const HERO_PARALLAX_RATES = [0.16, 0.22, 0.12, 0.18];
+
 // This is the marketing landing page — the actual events browser lives
 // at /events (linked from the nav and both CTAs below). Kept separate on
 // purpose: a first-time visitor and a returning participant want
@@ -61,48 +76,112 @@ export default function HomePage() {
       .catch(() => {});
   }, []);
 
+  const heroParallaxRefs = useRef<Array<HTMLSpanElement | null>>([null, null, null, null]);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    function onScroll() {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const y = window.scrollY;
+        heroParallaxRefs.current.forEach((el, i) => {
+          if (!el) return;
+          const offset = Math.min(y * HERO_PARALLAX_RATES[i], 60);
+          el.style.transform = `translateY(${offset}px)`;
+        });
+      });
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  const stats_ = useInView<HTMLElement>();
+  const features = useInView<HTMLElement>();
+  const screenshots = useInView<HTMLElement>();
+  const happening = useInView<HTMLElement>();
+
   return (
     <div>
       {/* Hero — a handful of decorative accents built from the app's own
           brand shapes (the nav dot, simple rings/squares in the existing
           palette), not stock illustration or generic clipart. Hidden
           below sm: at hero-text width they'd sit on top of the copy
-          instead of around it. */}
+          instead of around it. Each shape is two nested spans: the outer
+          one gets a scroll-linked translateY (parallax, set imperatively
+          in the effect above — cheap, no re-render per scroll frame), the
+          inner one keeps its existing idle drift/spin animation. Two
+          different things both writing to `transform` would otherwise
+          fight over the same property. The heading/subtext/CTAs fade+slide
+          up once on mount (hero-in), staggered — this is a one-time
+          entrance, not scroll-triggered; the hero is meant to be visible
+          immediately. */}
       <section className="relative overflow-hidden py-10 text-center sm:py-16">
         <span
+          ref={(el) => {
+            heroParallaxRefs.current[0] = el;
+          }}
           aria-hidden="true"
-          className="pointer-events-none absolute left-[8%] top-6 hidden h-10 w-10 rounded-full border-2 border-accent/35 sm:block"
-        />
+          className="pointer-events-none absolute left-[8%] top-6 hidden sm:block"
+        >
+          <span className="block h-10 w-10 rounded-full border-2 border-accent/35 motion-safe:animate-[decorative-drift_4s_ease-in-out_0s_infinite]" />
+        </span>
         <span
+          ref={(el) => {
+            heroParallaxRefs.current[1] = el;
+          }}
           aria-hidden="true"
-          className="pointer-events-none absolute right-[12%] top-14 hidden h-4 w-4 rounded-full bg-pulse/45 sm:block"
-        />
+          className="pointer-events-none absolute right-[12%] top-14 hidden sm:block"
+        >
+          <span className="block h-4 w-4 rounded-full bg-pulse/45 motion-safe:animate-[decorative-drift-sm_2s_ease-in-out_0.4s_infinite]" />
+        </span>
         <span
+          ref={(el) => {
+            heroParallaxRefs.current[2] = el;
+          }}
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-8 left-[15%] hidden h-6 w-6 rotate-12 rounded-md border-2 border-ink/20 sm:block"
-        />
+          className="pointer-events-none absolute bottom-8 left-[15%] hidden sm:block"
+        >
+          <span className="block h-6 w-6 rounded-md border-2 border-ink/20 motion-safe:animate-[decorative-spin-cw_14s_linear_infinite]" />
+        </span>
         <span
+          ref={(el) => {
+            heroParallaxRefs.current[3] = el;
+          }}
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-4 right-[10%] hidden h-14 w-14 rounded-full border-2 border-accent/35 sm:block"
-        />
-        <h1 className="relative mx-auto max-w-2xl font-display text-3xl font-extrabold leading-tight text-ink sm:text-4xl">
+          className="pointer-events-none absolute bottom-4 right-[10%] hidden sm:block"
+        >
+          <span className="block h-14 w-14 rounded-full border-2 border-accent/35 motion-safe:animate-[decorative-drift_6s_ease-in-out_0.7s_infinite]" />
+        </span>
+        <h1
+          className="relative mx-auto max-w-2xl text-display font-semibold text-ink motion-safe:animate-[hero-in_600ms_ease-out_both]"
+        >
           Run a hackathon end to end, with judging you can actually trust.
         </h1>
-        <p className="relative mx-auto mt-4 max-w-xl text-sm text-muted sm:text-base">
+        <p
+          style={{ animationDelay: "100ms" }}
+          className="relative mx-auto mt-4 max-w-xl text-sm leading-relaxed text-muted motion-safe:animate-[hero-in_600ms_ease-out_both] sm:text-base"
+        >
           Registration, teams, submissions, weighted judging, cross-judge normalization, and
           signed certificates — one self-hosted product, not a gallery bolted onto a scoring
           spreadsheet.
         </p>
-        <div className="relative mt-7 flex flex-wrap items-center justify-center gap-3">
+        <div
+          style={{ animationDelay: "200ms" }}
+          className="relative mt-7 flex flex-wrap items-center justify-center gap-3 motion-safe:animate-[hero-in_600ms_ease-out_both]"
+        >
           <Link
             href="/events"
-            className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent-dark"
+            className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white transition hover:bg-accent-dark motion-safe:active:scale-[0.97]"
           >
             Browse events
           </Link>
           <Link
             href={user ? "/events/new" : "/register"}
-            className="rounded-md border border-line px-5 py-2.5 text-sm font-medium text-ink hover:bg-surface-alt"
+            className="rounded-md border border-line bg-paper px-5 py-2.5 text-sm font-medium text-ink transition hover:bg-surface-alt motion-safe:active:scale-[0.97]"
           >
             Host an event
           </Link>
@@ -112,22 +191,23 @@ export default function HomePage() {
       {/* Real, live stats — not aspirational numbers */}
       {stats && (stats.eventCount > 0 || stats.submissionCount > 0) && (
         <section
+          ref={stats_.ref}
           data-testid="instance-stats"
-          className="grid grid-cols-3 gap-4 border-y border-line py-8 text-center"
+          className={`grid grid-cols-3 gap-4 border-y border-line py-8 text-center ${revealClass(stats_.revealed)}`}
         >
           <div>
-            <div className="font-mono text-3xl font-bold text-ink sm:text-4xl">{stats.eventCount}</div>
-            <div className="mt-1 text-xs uppercase tracking-wide text-muted">
+            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">{stats.eventCount}</div>
+            <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">
               Event{stats.eventCount === 1 ? "" : "s"} hosted
             </div>
           </div>
           <div>
-            <div className="font-mono text-3xl font-bold text-ink sm:text-4xl">{stats.submissionCount}</div>
-            <div className="mt-1 text-xs uppercase tracking-wide text-muted">Submissions</div>
+            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">{stats.submissionCount}</div>
+            <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">Submissions</div>
           </div>
           <div>
-            <div className="font-mono text-3xl font-bold text-ink sm:text-4xl">{stats.judgeCount}</div>
-            <div className="mt-1 text-xs uppercase tracking-wide text-muted">
+            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">{stats.judgeCount}</div>
+            <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">
               Judge{stats.judgeCount === 1 ? "" : "s"}
             </div>
           </div>
@@ -135,21 +215,25 @@ export default function HomePage() {
       )}
 
       {/* What actually makes this different, stated plainly */}
-      <section className="py-12">
-        <h2 className="text-center font-display text-xl font-bold text-ink">What you get</h2>
+      <section ref={features.ref} className="py-12">
+        <h2 className="text-center text-h2 font-semibold text-ink">What you get</h2>
         <div className="mt-8 grid gap-6 sm:grid-cols-2">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="rounded-xl border border-line bg-surface p-5">
-              <h3 className="font-display text-base font-bold text-ink">{f.title}</h3>
-              <p className="mt-2 text-sm text-muted">{f.body}</p>
+          {FEATURES.map((f, i) => (
+            <div
+              key={f.title}
+              style={{ transitionDelay: `${i * 90}ms` }}
+              className={`rounded-xl border border-line bg-surface p-5 ${revealClass(features.revealed)}`}
+            >
+              <h3 className="text-h3 font-semibold text-ink">{f.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">{f.body}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* Real product screenshots, not stock illustration */}
-      <section className="py-12">
-        <h2 className="text-center font-display text-xl font-bold text-ink">
+      <section ref={screenshots.ref} className="py-12">
+        <h2 className="text-center text-h2 font-semibold text-ink">
           Built for organizers, judges, and participants
         </h2>
         <div className="mt-8 grid gap-6 sm:grid-cols-3">
@@ -157,8 +241,12 @@ export default function HomePage() {
             { base: "dashboard", label: "Organizer dashboard" },
             { base: "gallery", label: "Public gallery" },
             { base: "scoring", label: "Judge scoring" },
-          ].map((shot) => (
-            <div key={shot.base} className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+          ].map((shot, i) => (
+            <div
+              key={shot.base}
+              style={{ transitionDelay: `${i * 90}ms` }}
+              className={`overflow-hidden rounded-xl border border-line bg-surface shadow-sm ${revealClass(screenshots.revealed)}`}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`/screenshots/${shot.base}-${theme}.png`}
@@ -173,19 +261,20 @@ export default function HomePage() {
 
       {/* Active events preview, feeding into the full browser */}
       {activeEvents && activeEvents.length > 0 && (
-        <section className="py-12">
+        <section ref={happening.ref} className="py-12">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-xl font-bold text-ink">Happening now</h2>
+            <h2 className="text-h2 font-semibold text-ink">Happening now</h2>
             <Link href="/events" className="text-sm text-accent hover:underline">
               View all →
             </Link>
           </div>
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
-            {activeEvents.map((event) => (
+            {activeEvents.map((event, i) => (
               <Link
                 key={event.id}
                 href={`/events/${event.id}`}
-                className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+                style={{ transitionDelay: `${i * 90}ms` }}
+                className={`overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md ${revealClass(happening.revealed)}`}
               >
                 {event.bannerImageUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -196,8 +285,8 @@ export default function HomePage() {
                   <StatusBadge status={event.status} />
                   {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
                 </div>
-                <h3 className="mt-3 font-display text-base font-bold text-ink">{event.name}</h3>
-                <p className="mt-1 line-clamp-2 text-sm text-muted">{event.description}</p>
+                <h3 className="mt-3 text-h3 font-semibold text-ink">{event.name}</h3>
+                <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">{event.description}</p>
                 </div>
               </Link>
             ))}

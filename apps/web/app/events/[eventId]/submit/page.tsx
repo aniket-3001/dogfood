@@ -101,11 +101,11 @@ export default function SubmitPage() {
 
   return (
     <div className="max-w-xl">
-      <h1 className="text-xl font-bold text-ink">
+      <h1 className="text-h1 font-semibold text-ink">
         {existing ? "Your submission" : "Submit a project"}
       </h1>
       {submitted && (
-        <p className="mt-2 rounded-md bg-success-soft px-3 py-2 text-sm text-success">
+        <p className="mt-2 rounded-md bg-success-soft px-3 py-2 text-sm leading-relaxed text-success">
           Submitted — you can still edit until the deadline, but editing will revert it to a draft
           and you&rsquo;ll need to submit again for judging.
         </p>
@@ -113,7 +113,7 @@ export default function SubmitPage() {
 
       <form onSubmit={save} className="mt-6 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-ink">Project name</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Project name</label>
           <input
             required
             data-testid="submission-name"
@@ -124,7 +124,7 @@ export default function SubmitPage() {
         </div>
         {!existing && (
           <div>
-            <label className="block text-sm font-medium text-ink">Track</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">Track</label>
             <select
               required
               data-testid="submission-track"
@@ -144,7 +144,7 @@ export default function SubmitPage() {
           </div>
         )}
         <div>
-          <label className="block text-sm font-medium text-ink">Tagline</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Tagline</label>
           <input
             data-testid="submission-tagline"
             value={form.tagline}
@@ -153,7 +153,7 @@ export default function SubmitPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-ink">Description</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Description</label>
           <textarea
             rows={4}
             data-testid="submission-description"
@@ -163,7 +163,7 @@ export default function SubmitPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-ink">Repository URL</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Repository URL</label>
           <input
             data-testid="submission-repo-url"
             value={form.repoUrl}
@@ -172,7 +172,7 @@ export default function SubmitPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-ink">Live / demo URL</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Live / demo URL</label>
           <input
             data-testid="submission-live-url"
             value={form.liveUrl}
@@ -189,7 +189,7 @@ export default function SubmitPage() {
             type="submit"
             disabled={busy}
             data-testid="submission-save-draft"
-            className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
+            className="rounded-md border border-line bg-paper px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
           >
             Save draft
           </button>

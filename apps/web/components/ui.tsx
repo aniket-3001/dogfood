@@ -106,6 +106,29 @@ export function TagPill({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Replaces the plain "Loading…" text that used to be scattered across every
+// page's data-fetch guard — a spinner (Tailwind's built-in animate-spin,
+// no custom keyframe needed) reads as "something is happening" at a glance
+// in a way static text doesn't. `className` lets each call site keep its
+// existing spacing (mt-2, mt-4, ...) instead of this component owning it.
+export function LoadingState({
+  label = "Loading…",
+  className = "",
+}: {
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <p className={`flex items-center gap-2 text-xs leading-normal text-muted ${className}`}>
+      <span
+        aria-hidden="true"
+        className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent opacity-60"
+      />
+      {label}
+    </p>
+  );
+}
+
 // Styled stand-in for window.confirm() — the native browser dialog ("this
 // site says...") can't be themed at all and looks jarring next to the
 // rest of the app's custom UI. Renders nothing when closed; the caller
@@ -130,22 +153,22 @@ export function ConfirmDialog({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 motion-safe:animate-[backdrop-in_150ms_ease-out]"
       onClick={onCancel}
     >
       <div
         role="alertdialog"
         aria-modal="true"
-        className="w-full max-w-sm rounded-lg border border-line bg-surface p-5 shadow-xl"
+        className="w-full max-w-sm rounded-lg border border-line bg-surface p-5 shadow-xl motion-safe:animate-[dialog-in_180ms_ease-out]"
         onClick={(e) => e.stopPropagation()}
       >
-        {title && <h3 className="font-display text-base font-bold text-ink">{title}</h3>}
-        <p className={`text-sm text-muted ${title ? "mt-1.5" : ""}`}>{message}</p>
+        {title && <h3 className="text-h3 font-semibold text-ink">{title}</h3>}
+        <p className={`text-sm leading-relaxed text-muted ${title ? "mt-1.5" : ""}`}>{message}</p>
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-alt"
+            className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:bg-surface-alt"
           >
             Cancel
           </button>
@@ -218,7 +241,7 @@ export function ThumbnailOrInitials({
     <div
       className={`flex h-full w-full items-center justify-center bg-gradient-to-br ${hue} to-surface-alt ${className}`}
     >
-      <span className="font-display text-2xl font-extrabold text-accent-dark">{initials || "?"}</span>
+      <span className="text-2xl font-semibold text-accent-dark">{initials || "?"}</span>
     </div>
   );
 }

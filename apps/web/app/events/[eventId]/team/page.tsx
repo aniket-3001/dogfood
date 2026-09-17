@@ -6,7 +6,7 @@ import type { Team, TeamMember } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
 import Link from "next/link";
-import { Avatar, useConfirm } from "../../../../components/ui";
+import { Avatar, LoadingState, useConfirm } from "../../../../components/ui";
 
 type TeamWithMembers = Team & { members: TeamMember[] };
 
@@ -57,7 +57,7 @@ export default function TeamPage() {
     }
   }
 
-  if (team === undefined) return <p className="text-sm text-muted">Loading…</p>;
+  if (team === undefined) return <LoadingState />;
 
   if (team) {
     const isOwner = user?.id === team.ownerUserId;
@@ -74,15 +74,15 @@ export default function TeamPage() {
     return (
       <div className="max-w-lg">
         {dialog}
-        <h1 className="text-xl font-bold text-ink">{team.name}</h1>
-        <p className="mt-1 text-sm text-muted">
+        <h1 className="text-h1 font-semibold text-ink">{team.name}</h1>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
           Invite code:{" "}
           <span data-testid="team-invite-code" className="font-mono font-medium text-ink">
             {team.inviteCode}
           </span>
         </p>
         {error && <p data-testid="team-error" className="mt-2 text-sm text-danger">{error}</p>}
-        <h2 className="mt-6 text-sm font-semibold text-ink">Members</h2>
+        <h2 className="mt-6 text-h2 font-semibold text-ink">Members</h2>
         <ul data-testid="team-members" className="mt-2 space-y-2">
           {team.members.map((m) => (
             <li key={m.id} className="flex items-center justify-between gap-2 text-sm text-ink">
@@ -98,7 +98,7 @@ export default function TeamPage() {
                   type="button"
                   data-testid={`team-remove-member-${m.userId}`}
                   onClick={() => removeMember(m.userId, m.userName)}
-                  className="rounded-md border border-line px-2 py-0.5 text-xs text-muted hover:bg-surface-alt"
+                  className="rounded-md border border-line bg-paper px-2 py-0.5 text-xs font-medium text-muted hover:bg-surface-alt"
                 >
                   Remove
                 </button>
@@ -118,7 +118,7 @@ export default function TeamPage() {
                   .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to leave team"));
               })
             }
-            className="mt-6 rounded-md border border-line px-3 py-1.5 text-sm text-muted hover:bg-surface-alt"
+            className="mt-6 rounded-md border border-line bg-paper px-3 py-1.5 text-sm font-medium text-muted hover:bg-surface-alt"
           >
             Leave team
           </button>
@@ -130,7 +130,7 @@ export default function TeamPage() {
   return (
     <div className="grid max-w-2xl gap-8 sm:grid-cols-2">
       <form onSubmit={createTeam} className="space-y-3">
-        <h2 className="font-semibold text-ink">Create a team</h2>
+        <h2 className="text-h2 font-semibold text-ink">Create a team</h2>
         <input
           required
           placeholder="Team name"
@@ -149,7 +149,7 @@ export default function TeamPage() {
         </button>
       </form>
       <form onSubmit={joinTeam} className="space-y-3">
-        <h2 className="font-semibold text-ink">Join with an invite code</h2>
+        <h2 className="text-h2 font-semibold text-ink">Join with an invite code</h2>
         <input
           required
           placeholder="Invite code"
@@ -162,7 +162,7 @@ export default function TeamPage() {
           type="submit"
           disabled={busy}
           data-testid="team-join-submit"
-          className="w-full rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
+          className="w-full rounded-md border border-line bg-paper px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
         >
           Join
         </button>

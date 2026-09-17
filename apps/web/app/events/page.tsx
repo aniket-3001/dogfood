@@ -6,7 +6,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import type { Event } from "@hackpulse/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
-import { CountdownChip, PrizeChip, StatusBadge } from "../../components/ui";
+import { CountdownChip, LoadingState, PrizeChip, StatusBadge } from "../../components/ui";
 
 interface EventListItem extends Event {
   submissionCount: number;
@@ -23,7 +23,7 @@ const NEW_WINDOW_MS = 48 * 60 * 60 * 1000;
 // search deep-link here via /events?search=... with the box pre-filled.
 export default function EventsPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+    <Suspense fallback={<LoadingState />}>
       <EventsPageInner />
     </Suspense>
   );
@@ -63,8 +63,8 @@ function EventsPageInner() {
     <div>
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-ink">Events</h1>
-          <p className="mt-1 text-sm text-muted">
+          <h1 className="text-h1 font-semibold text-ink">Events</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
             Browse hackathons running on this instance. Submissions, judging, and results are all
             driven through the same API this page calls.
           </p>
@@ -107,10 +107,10 @@ function EventsPageInner() {
 
       {error && <p className="mt-6 text-sm text-danger">{error}</p>}
 
-      {events === null && !error && <p className="mt-6 text-sm text-muted">Loading…</p>}
+      {events === null && !error && <LoadingState className="mt-6" />}
 
       {events?.length === 0 && (
-        <p className="mt-6 text-sm text-muted">
+        <p className="mt-6 text-sm leading-relaxed text-muted">
           {search
             ? "No events match your search."
             : phase === "active"
@@ -150,8 +150,8 @@ function EventsPageInner() {
                 </div>
                 {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
               </div>
-              <h2 className="mt-3 font-display text-lg font-bold text-ink">{event.name}</h2>
-              <p className="mt-1 line-clamp-2 text-sm text-muted">{event.description}</p>
+              <h2 className="mt-3 text-h2 font-semibold text-ink">{event.name}</h2>
+              <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">{event.description}</p>
               {(event.submissionCount > 0 || event.prizeNames.length > 0) && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {event.submissionCount > 0 && (

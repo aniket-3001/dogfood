@@ -94,10 +94,10 @@ function NavSearch() {
       {open && value.trim().length >= 2 && (
         <div
           data-testid="nav-search-results"
-          className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-line bg-surface p-2 shadow-lg"
+          className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-line bg-surface p-2 shadow-lg motion-safe:animate-[dropdown-in_150ms_ease-out]"
         >
           {!hasResults ? (
-            <p className="p-3 text-sm text-muted">{results ? "No matches." : "Searching…"}</p>
+            <p className="p-3 text-xs leading-normal text-muted">{results ? "No matches." : "Searching…"}</p>
           ) : (
             <>
               {results!.events.length > 0 && (
@@ -161,12 +161,12 @@ export function Nav() {
   return (
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold text-ink">
+        <Link href="/" className="flex items-center gap-2 text-lg font-semibold text-ink">
           <span className="h-2 w-2 rounded-full bg-pulse" aria-hidden="true" />
           HackPulse
         </Link>
         <nav className="flex items-center gap-1 text-sm">
-          <Link href="/events" className="rounded-md px-2.5 py-1.5 text-muted hover:bg-surface-alt hover:text-ink">
+          <Link href="/events" className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-surface-alt hover:text-ink">
             Events
           </Link>
           <NavSearch />
@@ -175,19 +175,19 @@ export function Nav() {
           <span className="mx-2 h-5 w-px bg-line" aria-hidden="true" />
           {loading ? null : user ? (
             <>
-              <Link href="/teams/mine" className="rounded-md px-2.5 py-1.5 text-muted hover:bg-surface-alt hover:text-ink">
+              <Link href="/teams/mine" className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-surface-alt hover:text-ink">
                 My teams
               </Link>
               <Link
                 href="/certificates/mine"
-                className="rounded-md px-2.5 py-1.5 text-muted hover:bg-surface-alt hover:text-ink"
+                className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-surface-alt hover:text-ink"
               >
                 Certificates
               </Link>
               <Link
                 href={`/users/${user.id}`}
                 data-testid="nav-profile-link"
-                className="ml-1 flex items-center gap-2 rounded-md px-2 py-1 text-muted hover:bg-surface-alt hover:text-ink"
+                className="ml-1 flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium text-muted hover:bg-surface-alt hover:text-ink"
               >
                 <Avatar name={user.name} size={22} />
                 {user.name}
@@ -198,19 +198,22 @@ export function Nav() {
                   router.push("/");
                   router.refresh();
                 }}
-                className="rounded-md px-3 py-1.5 text-ink hover:bg-surface-alt"
+                className="rounded-md px-3 py-1.5 text-sm font-medium text-ink hover:bg-surface-alt"
               >
                 Sign out
               </button>
             </>
           ) : (
             <>
-              <Link href="/login" className="rounded-md px-2.5 py-1.5 text-ink hover:bg-surface-alt">
+              <Link
+                href="/login"
+                className="rounded-md px-2.5 py-1.5 text-sm font-medium text-ink transition hover:bg-surface-alt motion-safe:active:scale-[0.97]"
+              >
                 Sign in
               </Link>
               <Link
                 href="/register"
-                className="ml-1 rounded-md bg-accent px-3 py-1.5 text-white hover:bg-accent-dark"
+                className="ml-1 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white transition hover:bg-accent-dark motion-safe:active:scale-[0.97]"
               >
                 Register
               </Link>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { CertificateType } from "@hackpulse/shared";
 import { api, ApiError } from "../../../lib/api";
+import { LoadingState } from "../../../components/ui";
 
 interface MyCertificate {
   id: string;
@@ -42,19 +43,19 @@ export default function MyCertificatesPage() {
 
   return (
     <div className="max-w-xl">
-      <h1 className="font-display text-2xl font-bold text-ink">My certificates</h1>
-      <p className="mt-1 text-sm text-muted">
+      <h1 className="text-h1 font-semibold text-ink">My certificates</h1>
+      <p className="mt-2 text-sm leading-relaxed text-muted">
         PDF certificates and signed judge-participation records issued to you, across every event.
       </p>
 
       {error && <p className="mt-4 text-sm text-danger">{error}</p>}
-      {data === null && !error && <p className="mt-4 text-sm text-muted">Loading…</p>}
+      {data === null && !error && <LoadingState className="mt-4" />}
 
       {data && (
         <>
-          <h2 className="mt-8 text-sm font-semibold text-ink">Certificates</h2>
+          <h2 className="mt-8 text-h2 font-semibold text-ink">Certificates</h2>
           {data.certificates.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">No certificates issued to you yet.</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">No certificates issued to you yet.</p>
           ) : (
             <ul data-testid="my-certificates-list" className="mt-3 space-y-2">
               {data.certificates.map((c) => (
@@ -66,14 +67,14 @@ export default function MyCertificatesPage() {
                     <div className="font-medium text-ink">
                       {TYPE_LABEL[c.type]} — {c.eventName}
                     </div>
-                    <div className="text-muted">{new Date(c.issuedAt).toLocaleDateString()}</div>
+                    <div className="text-xs leading-normal text-muted">{new Date(c.issuedAt).toLocaleDateString()}</div>
                   </div>
                   {c.ready ? (
                     <a
                       href={`/api/v1/events/${c.eventId}/certificates/${c.id}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="shrink-0 rounded-md border border-line px-3 py-1.5 text-accent hover:bg-surface-alt"
+                      className="shrink-0 rounded-md border border-line px-3 py-1.5 font-medium text-accent hover:bg-surface-alt"
                     >
                       Download
                     </a>
@@ -85,16 +86,16 @@ export default function MyCertificatesPage() {
             </ul>
           )}
 
-          <h2 className="mt-8 text-sm font-semibold text-ink">Signed judge-participation records</h2>
+          <h2 className="mt-8 text-h2 font-semibold text-ink">Signed judge-participation records</h2>
           {data.judgeRecords.length > 0 && (
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 text-xs leading-normal text-muted">
               This is the cryptographic backing for each &ldquo;Judge participation&rdquo; certificate
               above, not a separate award — the PDF links to the same record verified here, so anyone
               can confirm it&rsquo;s genuine without asking the organizer.
             </p>
           )}
           {data.judgeRecords.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">No judge records issued to you yet.</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">No judge records issued to you yet.</p>
           ) : (
             <ul data-testid="my-judge-records-list" className="mt-3 space-y-2">
               {data.judgeRecords.map((r) => (
@@ -104,13 +105,13 @@ export default function MyCertificatesPage() {
                 >
                   <div>
                     <div className="font-medium text-ink">{r.eventName}</div>
-                    <div className="text-muted">{new Date(r.issuedAt).toLocaleDateString()}</div>
+                    <div className="text-xs leading-normal text-muted">{new Date(r.issuedAt).toLocaleDateString()}</div>
                   </div>
                   <a
                     href={`/api/v1/verify/judge-record/${r.id}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="shrink-0 rounded-md border border-line px-3 py-1.5 text-accent hover:bg-surface-alt"
+                    className="shrink-0 rounded-md border border-line px-3 py-1.5 font-medium text-accent hover:bg-surface-alt"
                   >
                     Verify
                   </a>

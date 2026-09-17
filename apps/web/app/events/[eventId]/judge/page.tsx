@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import type { Rubric, RubricCriterion, Submission } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
-import { TagPill, ThumbnailOrInitials } from "../../../../components/ui";
+import { LoadingState, TagPill, ThumbnailOrInitials } from "../../../../components/ui";
 
 interface QueueEntry {
   assignment: { id: string; status: string; submissionId: string };
@@ -82,7 +82,7 @@ export default function JudgePage() {
   }
 
   if (error && !queue) return <p className="text-sm text-danger">{error}</p>;
-  if (!queue) return <p className="text-sm text-muted">Loading…</p>;
+  if (!queue) return <LoadingState />;
 
   if (active) {
     const rubric = rubricFor(active.submission);
@@ -97,9 +97,9 @@ export default function JudgePage() {
         <div className="mt-3 h-40 overflow-hidden rounded-xl border border-line">
           <ThumbnailOrInitials thumbnailUrl={active.submission.thumbnailUrl} name={active.submission.name} />
         </div>
-        <h1 className="mt-4 font-display text-xl font-bold text-ink">{active.submission.name}</h1>
-        {active.submission.tagline && <p className="mt-1 text-sm text-muted">{active.submission.tagline}</p>}
-        <p className="mt-3 whitespace-pre-wrap text-sm text-ink">{active.submission.description}</p>
+        <h1 className="mt-4 text-h1 font-semibold text-ink">{active.submission.name}</h1>
+        {active.submission.tagline && <p className="mt-1 text-sm leading-relaxed text-muted">{active.submission.tagline}</p>}
+        <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-ink">{active.submission.description}</p>
 
         {active.submission.techTags.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1">
@@ -137,12 +137,12 @@ export default function JudgePage() {
         )}
 
         {!rubric ? (
-          <p className="mt-6 text-sm text-muted">No rubric configured for this track yet.</p>
+          <p className="mt-6 text-sm leading-relaxed text-muted">No rubric configured for this track yet.</p>
         ) : (
           <div className="mt-6 space-y-4">
             {rubric.criteria.map((c) => (
               <div key={c.id}>
-                <label className="block text-sm font-medium text-ink">
+                <label className="block text-xs font-medium tracking-wide text-ink">
                   {c.name} <span className="text-muted">({(Number(c.weight) * 100).toFixed(0)}%)</span>
                 </label>
                 <input
@@ -154,11 +154,11 @@ export default function JudgePage() {
                   onChange={(e) => setValues({ ...values, [c.id]: Number(e.target.value) })}
                   className="mt-1 w-full"
                 />
-                <div className="text-sm text-muted">{values[c.id] ?? rubric.scaleMin}</div>
+                <div className="text-xs leading-normal text-muted">{values[c.id] ?? rubric.scaleMin}</div>
               </div>
             ))}
             <div>
-              <label className="block text-sm font-medium text-ink">Overall feedback</label>
+              <label className="block text-xs font-medium tracking-wide text-ink">Overall feedback</label>
               <textarea
                 rows={3}
                 data-testid="score-feedback"
@@ -176,7 +176,7 @@ export default function JudgePage() {
                 disabled={busy}
                 onClick={() => submitScore(rubric, false)}
                 data-testid="score-save-draft"
-                className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
+                className="rounded-md border border-line bg-paper px-4 py-2 text-sm font-medium hover:bg-surface-alt disabled:opacity-50"
               >
                 Save draft
               </button>
@@ -197,9 +197,9 @@ export default function JudgePage() {
 
   return (
     <div>
-      <h1 className="font-display text-xl font-bold text-ink">Your judging queue</h1>
+      <h1 className="text-h1 font-semibold text-ink">Your judging queue</h1>
       {queue.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">No submissions assigned to you yet.</p>
+        <p className="mt-4 text-sm leading-relaxed text-muted">No submissions assigned to you yet.</p>
       ) : (
         <div className="mt-4 space-y-2">
           {queue.map((entry) => (
@@ -210,11 +210,11 @@ export default function JudgePage() {
               className="flex w-full items-center justify-between rounded-lg border border-line bg-surface p-4 text-left hover:border-accent"
             >
               <div>
-                <div className="font-medium text-ink">{entry.submission.name}</div>
-                <div className="text-sm text-muted">{entry.submission.tagline}</div>
+                <div className="text-sm font-medium text-ink">{entry.submission.name}</div>
+                <div className="text-xs leading-normal text-muted">{entry.submission.tagline}</div>
               </div>
               <span
-                className={`rounded-full px-2 py-0.5 text-xs ${
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                   entry.assignment.status === "completed"
                     ? "bg-success-soft text-success"
                     : entry.assignment.status === "in_progress"

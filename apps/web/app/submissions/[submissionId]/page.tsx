@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import type { Comment, Submission } from "@hackpulse/shared";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
-import { Avatar, TagPill, ThumbnailOrInitials } from "../../../components/ui";
+import { Avatar, LoadingState, TagPill, ThumbnailOrInitials } from "../../../components/ui";
 
 export default function SubmissionDetailPage() {
   const { submissionId } = useParams<{ submissionId: string }>();
@@ -44,16 +44,16 @@ export default function SubmissionDetailPage() {
   }
 
   if (error) return <p className="text-sm text-danger">{error}</p>;
-  if (!submission) return <p className="text-sm text-muted">Loading…</p>;
+  if (!submission) return <LoadingState />;
 
   return (
     <div className="max-w-2xl">
       <div className="h-40 overflow-hidden rounded-xl border border-line">
         <ThumbnailOrInitials thumbnailUrl={submission.thumbnailUrl} name={submission.name} />
       </div>
-      <h1 className="mt-5 font-display text-2xl font-bold text-ink">{submission.name}</h1>
-      <p className="mt-1 text-sm text-muted">{submission.tagline}</p>
-      <p className="mt-4 whitespace-pre-wrap text-sm text-ink">{submission.description}</p>
+      <h1 className="mt-5 text-h1 font-semibold text-ink">{submission.name}</h1>
+      <p className="mt-1 text-sm leading-relaxed text-muted">{submission.tagline}</p>
+      <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink">{submission.description}</p>
 
       <div className="mt-3 flex flex-wrap gap-1">
         {submission.techTags.map((t) => (
@@ -74,9 +74,9 @@ export default function SubmissionDetailPage() {
         )}
       </div>
 
-      <h2 className="mt-10 font-display text-lg font-bold text-ink">Comments</h2>
+      <h2 className="mt-10 text-h2 font-semibold text-ink">Comments</h2>
       <div data-testid="comment-list" className="mt-3 space-y-3">
-        {comments.length === 0 && <p className="text-sm text-muted">No comments yet.</p>}
+        {comments.length === 0 && <p className="text-sm leading-relaxed text-muted">No comments yet.</p>}
         {comments.map((c) => {
           // The backend is the real authority (author or organizer/admin
           // of *this* comment's event) — Submission doesn't carry its
@@ -99,7 +99,7 @@ export default function SubmissionDetailPage() {
                 <Avatar name={c.authorLabel} size={28} />
                 <div>
                   <div className="font-medium text-ink">{c.authorLabel}</div>
-                  <div className="mt-0.5 text-muted">{c.body}</div>
+                  <div className="mt-0.5 leading-relaxed text-muted">{c.body}</div>
                 </div>
               </div>
               {canRemove && (
@@ -114,7 +114,7 @@ export default function SubmissionDetailPage() {
                       setCommentError(err instanceof ApiError ? err.message : "Failed to remove comment");
                     }
                   }}
-                  className="shrink-0 rounded-md border border-line px-2 py-0.5 text-xs text-muted hover:bg-surface-alt"
+                  className="shrink-0 rounded-md border border-line px-2 py-0.5 text-xs font-medium text-muted hover:bg-surface-alt"
                 >
                   Remove
                 </button>
@@ -136,12 +136,12 @@ export default function SubmissionDetailPage() {
             className="w-full rounded-md border border-line px-3 py-2 text-sm"
           />
           {commentError && <p data-testid="comment-error" className="text-sm text-danger">{commentError}</p>}
-          <button type="submit" data-testid="comment-submit" className="rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-dark">
+          <button type="submit" data-testid="comment-submit" className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark">
             Post comment
           </button>
         </form>
       ) : (
-        <p className="mt-3 text-sm text-muted">Sign in to leave a comment.</p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">Sign in to leave a comment.</p>
       )}
     </div>
   );

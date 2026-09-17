@@ -143,7 +143,7 @@ export function NotificationsBell() {
         {items.length > 0 && (
           <span
             data-testid="notifications-count"
-            className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-pulse font-mono text-[10px] font-bold text-white"
+            className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-pulse font-mono text-[10px] font-semibold text-white"
           >
             {items.length}
           </span>
@@ -154,10 +154,10 @@ export function NotificationsBell() {
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div
             data-testid="notifications-dropdown"
-            className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-line bg-surface p-2 shadow-lg"
+            className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-line bg-surface p-2 shadow-lg motion-safe:animate-[dropdown-in_150ms_ease-out]"
           >
             {items.length === 0 ? (
-              <p className="p-3 text-sm text-muted">Nothing new.</p>
+              <p className="p-3 text-xs leading-normal text-muted">Nothing new.</p>
             ) : (
               items.map((item) =>
                 item.kind === "judging" ? (
@@ -165,7 +165,7 @@ export function NotificationsBell() {
                     key={`judging-${item.eventId}`}
                     href={`/events/${item.eventId}/judge`}
                     onClick={() => setOpen(false)}
-                    className="block rounded-md p-2.5 text-sm hover:bg-surface-alt"
+                    className="block rounded-md p-2.5 text-sm leading-relaxed hover:bg-surface-alt"
                   >
                     <strong>{item.count}</strong> submission{item.count === 1 ? "" : "s"} waiting for your review in{" "}
                     <strong>{item.eventName}</strong>
@@ -175,7 +175,7 @@ export function NotificationsBell() {
                     key={`win-${item.eventId}`}
                     href={`/events/${item.eventId}`}
                     onClick={() => setOpen(false)}
-                    className="block rounded-md p-2.5 text-sm hover:bg-surface-alt"
+                    className="block rounded-md p-2.5 text-sm leading-relaxed hover:bg-surface-alt"
                   >
                     Your team placed <strong>#1</strong> in <strong>{item.wonIn.join(", ")}</strong> —{" "}
                     <strong>{item.eventName}</strong>

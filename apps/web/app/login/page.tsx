@@ -31,10 +31,10 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="text-xl font-bold text-ink">Sign in</h1>
+      <h1 className="text-h1 font-semibold text-ink">Sign in</h1>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-ink">Email</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Email</label>
           <input
             type="email"
             required
@@ -45,7 +45,7 @@ export default function LoginPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-ink">Password</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">Password</label>
           <input
             type="password"
             required
