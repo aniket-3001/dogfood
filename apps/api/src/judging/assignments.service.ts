@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { CreateAssignmentsInput } from "@hackpulse/shared";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
-import { eventRoles, judgeAssignments, judgeTrackScopes, submissions, tracks, user } from "../db/schema";
+import { eventRoles, judgeAssignments, judgeTrackScopes, profiles, submissions, teamMembers, tracks, user } from "../db/schema";
 
 @Injectable()
 export class AssignmentsService {
@@ -39,13 +39,50 @@ export class AssignmentsService {
       );
   }
 
+  // FR-JASSIGN-02's "conflict-of-interest exclusion by declared
+  // affiliation" — reuses the existing profile workplace field rather than
+  // a new one. A conflict is a case-insensitive match between a
+  // candidate judge's own workplace and any member of the submitting
+  // team's workplace; an empty/unset workplace never matches anything,
+  // not even another empty one (two people who both left it blank aren't
+  // "affiliated"). The more severe case — a judge who literally IS on the
+  // team — can't happen at all: TeamsService blocks an organizer/judge
+  // from ever joining a team on their own event, and EventRoleInvitesService
+  // blocks the reverse (a participant accepting a judge/organizer invite).
+  private async conflictedJudgeIds(teamId: string, candidateJudgeIds: string[]): Promise<Set<string>> {
+    if (candidateJudgeIds.length === 0) return new Set();
+
+    const members = await this.db
+      .select({ userId: teamMembers.userId })
+      .from(teamMembers)
+      .where(eq(teamMembers.teamId, teamId));
+    if (members.length === 0) return new Set();
+
+    const memberProfiles = await this.db
+      .select({ workplace: profiles.workplace })
+      .from(profiles)
+      .where(inArray(profiles.userId, members.map((m) => m.userId)));
+    const memberWorkplaces = new Set(
+      memberProfiles.map((p) => p.workplace.trim().toLowerCase()).filter((w) => w.length > 0),
+    );
+    if (memberWorkplaces.size === 0) return new Set();
+
+    const judgeProfiles = await this.db
+      .select({ userId: profiles.userId, workplace: profiles.workplace })
+      .from(profiles)
+      .where(inArray(profiles.userId, candidateJudgeIds));
+    return new Set(
+      judgeProfiles.filter((p) => memberWorkplaces.has(p.workplace.trim().toLowerCase())).map((p) => p.userId),
+    );
+  }
+
   // FR-JASSIGN-02 — a pair is only ever created if the judge is scoped to
   // the submission's track (ARCHITECTURE.md §6's "structural" half of track
   // isolation: a judge with no assignment outside their track has nothing
   // to leak, regardless of what any read endpoint later does).
   async create(eventId: string, input: CreateAssignmentsInput, assignedByUserId: string) {
     if (input.strategy === "manual") {
-      return this.createManual(eventId, input.submissionIds, input.judgeUserIds, assignedByUserId);
+      return this.createManual(eventId, input.submissionIds, input.judgeUserIds, assignedByUserId, !!input.force);
     }
     return this.createAlgorithmic(
       eventId,
@@ -60,6 +97,7 @@ export class AssignmentsService {
     submissionIds: string[],
     judgeUserIds: string[],
     assignedByUserId: string,
+    force: boolean,
   ) {
     const subs = await this.db
       .select()
@@ -70,6 +108,7 @@ export class AssignmentsService {
     const skipped: { submissionId: string; judgeUserId: string; reason: string }[] = [];
 
     for (const sub of subs) {
+      const conflicted = force ? new Set<string>() : await this.conflictedJudgeIds(sub.teamId, judgeUserIds);
       for (const judgeUserId of judgeUserIds) {
         const scoped = await this.isJudgeScopedToTrack(eventId, judgeUserId, sub.trackId);
         if (!scoped) {
@@ -77,6 +116,18 @@ export class AssignmentsService {
             submissionId: sub.id,
             judgeUserId,
             reason: "judge is not scoped to this submission's track",
+          });
+          continue;
+        }
+        // Warn, don't block — unlike track-scoping above, this is
+        // organizer-overridable (force: true) since manual assignment is
+        // already fully organizer-discretion, and a small event might have
+        // no clean judge left for one submission.
+        if (conflicted.has(judgeUserId)) {
+          skipped.push({
+            submissionId: sub.id,
+            judgeUserId,
+            reason: "conflict of interest — judge shares a declared workplace with a team member",
           });
           continue;
         }
@@ -114,11 +165,18 @@ export class AssignmentsService {
     const created = [];
     let offset = 0;
     for (const sub of subs) {
+      const conflicted = await this.conflictedJudgeIds(sub.teamId, judges.map((j) => j.judgeUserId));
+      const eligibleJudges = conflicted.size === 0 ? judges : judges.filter((j) => !conflicted.has(j.judgeUserId));
+
       const chosen = new Set<string>();
-      for (let i = 0; i < minJudgesPerSubmission && chosen.size < judges.length; i++) {
-        chosen.add(judges[(offset + i) % judges.length].judgeUserId);
+      for (let i = 0; i < minJudgesPerSubmission && chosen.size < eligibleJudges.length; i++) {
+        chosen.add(eligibleJudges[(offset + i) % eligibleJudges.length].judgeUserId);
       }
-      offset = (offset + 1) % judges.length; // rotate so load spreads across submissions
+      // Rotate against the full track pool, not just this submission's
+      // eligible subset — otherwise a submission with many conflicted
+      // judges would skew whose "turn" is next for every later submission
+      // too, defeating the point of rotating in the first place.
+      offset = (offset + 1) % judges.length;
 
       for (const judgeUserId of chosen) {
         const [row] = await this.db

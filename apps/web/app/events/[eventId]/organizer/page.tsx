@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import type { Event, EventRoleListEntry, Prize, Track } from "@hackpulse/shared";
+import type { Event, EventRoleListEntry, Prize, Submission, Track } from "@hackpulse/shared";
 import { api, ApiError } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
 import { Avatar, LoadingState, useConfirm } from "../../../../components/ui";
@@ -70,6 +70,15 @@ interface Rubric {
   criteria: Criterion[];
 }
 
+interface OutlierJudge {
+  judgeUserId: string;
+  judgeName: string;
+  scoreCount: number;
+  nearZeroVariance: boolean;
+  divergesFromPeers: boolean;
+  correlationWithPeers: number | null;
+}
+
 // datetime-local reads/writes local time with no timezone info — convert
 // the event's stored UTC ISO string to what the input expects to display.
 function toLocalInputValue(iso: string): string {
@@ -94,6 +103,7 @@ const EXPORTABLE_RESOURCES = [
   "assignments",
   "scores",
   "normalized-results",
+  "pairwise-rankings",
   "votes",
   "audit-log",
 ] as const;
@@ -140,6 +150,15 @@ export default function OrganizerPage() {
   const [selfJudgeTrackIds, setSelfJudgeTrackIds] = useState<string[]>([]);
   const [assignTrackId, setAssignTrackId] = useState("");
   const [minJudges, setMinJudges] = useState(2);
+  const [manualTrackId, setManualTrackId] = useState("");
+  const [manualSubmissions, setManualSubmissions] = useState<Submission[]>([]);
+  const [selectedSubmissionIds, setSelectedSubmissionIds] = useState<string[]>([]);
+  const [selectedJudgeUserIds, setSelectedJudgeUserIds] = useState<string[]>([]);
+  const [manualResult, setManualResult] = useState<{
+    created: number;
+    skipped: { submissionId: string; judgeUserId: string; reason: string }[];
+  } | null>(null);
+  const [outlierJudges, setOutlierJudges] = useState<(OutlierJudge & { rubricName: string })[]>([]);
   const [rubricName, setRubricName] = useState("Main Rubric");
   const [rubricTrackId, setRubricTrackId] = useState("");
   const [criteria, setCriteria] = useState<CriterionDraft[]>([]);
@@ -194,12 +213,35 @@ export default function OrganizerPage() {
       .get<Rubric[]>(`/events/${eventId}/judging/rubrics?includeArchived=true`)
       .then(setRubrics)
       .catch(() => {});
+  // FR-NORM-04 — one rubric's worth of scores at a time on the backend, so
+  // this fans out across every active rubric and merges the results,
+  // tagging each flagged judge with which rubric flagged them.
+  const loadOutlierJudges = (rubricList: Rubric[]) => {
+    const active = rubricList.filter((r) => !r.archived);
+    Promise.all(
+      active.map((r) =>
+        api
+          .get<OutlierJudge[]>(`/events/${eventId}/judging/results/outlier-judges?rubricId=${r.id}`)
+          .then((rows) => rows.map((row) => ({ ...row, rubricName: r.name })))
+          .catch(() => []),
+      ),
+    ).then((byRubric) => setOutlierJudges(byRubric.flat()));
+  };
   const loadProgress = () =>
     api
       .get<Progress>(`/events/${eventId}/judging/progress`)
       .then(setProgress)
       .catch(() => {});
   const loadEvent = () => api.get<Event>(`/events/${eventId}`).then(setEvent).catch(() => {});
+  // Gallery, not a dedicated submissions-listing endpoint — organizers get
+  // full access to it (including a hidden gallery) via the same
+  // isEventOrganizer bypass the public gallery view uses, and it's already
+  // filtered to submitted (assignable) entries.
+  const loadManualSubmissions = () =>
+    api
+      .get<{ items: Submission[] }>(`/events/${eventId}/gallery?limit=200`)
+      .then((r) => setManualSubmissions(r.items))
+      .catch(() => {});
 
   useEffect(() => {
     loadTracks();
@@ -209,8 +251,29 @@ export default function OrganizerPage() {
     loadRubrics();
     loadProgress();
     loadEvent();
+    loadManualSubmissions();
     loadAuditLog();
     loadTeamsForEvent();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId]);
+
+  // Re-derives outlier flags whenever the rubric list changes (initial
+  // load, or a rubric added/archived) — scores themselves change via
+  // actions elsewhere (judge scoring pages), not this dashboard, so this
+  // doesn't need its own poll the way progress does; reopening the
+  // Results tab or reloading the page picks up new scores.
+  useEffect(() => {
+    loadOutlierJudges(rubrics);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rubrics]);
+
+  // FR-DASH-01 — "near-real-time" progress: judges scoring in another tab
+  // don't otherwise touch this page in any way that would trigger a
+  // refetch, so without a poll the organizer would only ever see stale
+  // counts from whenever they last loaded or acted on this page themselves.
+  useEffect(() => {
+    const id = setInterval(loadProgress, 30_000);
+    return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
@@ -233,6 +296,27 @@ export default function OrganizerPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
       return false;
+    }
+  }
+
+  // Separate from run() — needs to inspect the response body (created
+  // count, skipped reasons) rather than just show a generic success
+  // message. A skipped conflict-of-interest pairing can be force-assigned
+  // individually by calling this again for just that one pair with
+  // force: true; a skipped track-scoping pairing can't (the backend has
+  // no override for that one).
+  async function submitManualAssignment(submissionIds: string[], judgeUserIds: string[], force: boolean) {
+    setError(null);
+    setStatus(null);
+    try {
+      const result = await api.post<{
+        created: unknown[];
+        skipped: { submissionId: string; judgeUserId: string; reason: string }[];
+      }>(`/events/${eventId}/judging/assignments`, { strategy: "manual", submissionIds, judgeUserIds, force });
+      setManualResult({ created: result.created.length, skipped: result.skipped });
+      loadProgress();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to assign");
     }
   }
 
@@ -453,32 +537,85 @@ export default function OrganizerPage() {
 
       <section>
         <h2 className="text-h2 font-semibold text-ink">Judging progress</h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          Refreshes automatically every 30s while this page is open — no reload needed to see a judge&rsquo;s
+          latest activity.
+        </p>
         {!progress ? (
           <LoadingState className="mt-2" />
         ) : progress.byJudge.length === 0 ? (
           <p className="mt-2 text-sm leading-relaxed text-muted">No assignments yet.</p>
         ) : (
-          <table className="mt-3 w-full max-w-lg text-sm">
+          <table data-testid="progress-by-judge" className="mt-3 w-full max-w-lg text-sm">
             <thead>
               <tr className="text-left text-muted">
                 <th className="pb-1">Judge</th>
                 <th className="pb-1">Completed</th>
+                <th className="pb-1">Status</th>
               </tr>
             </thead>
             <tbody>
-              {progress.byJudge.map((j) => (
-                <tr key={j.judgeUserId} className="border-t border-line">
-                  <td className="py-1">
-                    <span className="flex items-center gap-2">
-                      <Avatar name={j.judgeName} size={20} />
-                      {j.judgeName}
-                    </span>
-                  </td>
-                  <td className="py-1">
-                    {j.completed} / {j.total}
-                  </td>
-                </tr>
-              ))}
+              {progress.byJudge.map((j) => {
+                const label = j.completed === 0 ? "Not started" : j.completed === j.total ? "Done" : "In progress";
+                const badgeClass =
+                  j.completed === 0
+                    ? "bg-danger-soft text-danger"
+                    : j.completed === j.total
+                      ? "bg-success-soft text-success"
+                      : "bg-accent-soft text-accent-dark";
+                return (
+                  <tr key={j.judgeUserId} className="border-t border-line">
+                    <td className="py-1">
+                      <span className="flex items-center gap-2">
+                        <Avatar name={j.judgeName} size={20} />
+                        {j.judgeName}
+                      </span>
+                    </td>
+                    <td className="py-1">
+                      {j.completed} / {j.total}
+                    </td>
+                    <td className="py-1">
+                      <span
+                        data-testid={`judge-status-${j.judgeUserId}`}
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${badgeClass}`}
+                      >
+                        {label}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-h2 font-semibold text-ink">Per-submission coverage</h2>
+        {!progress ? (
+          <LoadingState className="mt-2" />
+        ) : progress.bySubmission.length === 0 ? (
+          <p className="mt-2 text-sm leading-relaxed text-muted">No assignments yet.</p>
+        ) : (
+          <table data-testid="progress-by-submission" className="mt-3 w-full max-w-lg text-sm">
+            <thead>
+              <tr className="text-left text-muted">
+                <th className="pb-1">Submission</th>
+                <th className="pb-1">Judged</th>
+              </tr>
+            </thead>
+            <tbody>
+              {progress.bySubmission.map((s) => {
+                const name = manualSubmissions.find((sub) => sub.id === s.submissionId)?.name ?? s.submissionId;
+                return (
+                  <tr key={s.submissionId} className="border-t border-line">
+                    <td className="py-1">{name}</td>
+                    <td className="py-1">
+                      {s.completed} / {s.assigned}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -1162,6 +1299,148 @@ export default function OrganizerPage() {
       </section>
       )}
 
+      {tab === "judges" && (
+      <section>
+        <h2 className="text-h2 font-semibold text-ink">Assign judges (manual)</h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          Pick specific submissions and judges to pair directly. A judge not scoped to a submission&rsquo;s
+          track is always skipped; a declared conflict of interest (a shared workplace with a team
+          member) is skipped by default but can be forced through individually below.
+        </p>
+
+        <div className="mt-3">
+          <label className="block text-xs font-medium tracking-wide text-muted">Filter by track</label>
+          <select
+            data-testid="manual-assign-track-filter"
+            value={manualTrackId}
+            onChange={(e) => setManualTrackId(e.target.value)}
+            className="mt-1 rounded-md border border-line px-3 py-2 text-sm"
+          >
+            <option value="">All tracks</option>
+            {tracks.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Submissions</h3>
+            <ul
+              data-testid="manual-submission-list"
+              className="mt-2 max-h-64 space-y-1 overflow-y-auto rounded-md border border-line p-2 text-sm"
+            >
+              {manualSubmissions
+                .filter((s) => !manualTrackId || s.trackId === manualTrackId)
+                .map((s) => (
+                  <li key={s.id}>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedSubmissionIds.includes(s.id)}
+                        onChange={(e) =>
+                          setSelectedSubmissionIds((prev) =>
+                            e.target.checked ? [...prev, s.id] : prev.filter((id) => id !== s.id),
+                          )
+                        }
+                      />
+                      {s.name}
+                    </label>
+                  </li>
+                ))}
+              {manualSubmissions.filter((s) => !manualTrackId || s.trackId === manualTrackId).length === 0 && (
+                <li className="text-xs text-muted">No submitted entries{manualTrackId ? " in this track" : ""} yet.</li>
+              )}
+            </ul>
+          </div>
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Judges</h3>
+            <ul
+              data-testid="manual-judge-list"
+              className="mt-2 max-h-64 space-y-1 overflow-y-auto rounded-md border border-line p-2 text-sm"
+            >
+              {judges
+                .filter((j) => j.status === "accepted")
+                .filter((j) => !manualTrackId || j.tracks.some((t) => t.id === manualTrackId))
+                .map((j) => (
+                  <li key={j.userId}>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedJudgeUserIds.includes(j.userId)}
+                        onChange={(e) =>
+                          setSelectedJudgeUserIds((prev) =>
+                            e.target.checked ? [...prev, j.userId] : prev.filter((id) => id !== j.userId),
+                          )
+                        }
+                      />
+                      {j.name}
+                    </label>
+                  </li>
+                ))}
+              {judges
+                .filter((j) => j.status === "accepted")
+                .filter((j) => !manualTrackId || j.tracks.some((t) => t.id === manualTrackId)).length === 0 && (
+                <li className="text-xs text-muted">No accepted judges{manualTrackId ? " scoped to this track" : ""} yet.</li>
+              )}
+            </ul>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          data-testid="manual-assign-submit"
+          disabled={selectedSubmissionIds.length === 0 || selectedJudgeUserIds.length === 0}
+          onClick={() => {
+            submitManualAssignment(selectedSubmissionIds, selectedJudgeUserIds, false);
+          }}
+          className="mt-3 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Assign selected
+        </button>
+
+        {manualResult && (
+          <div className="mt-3 rounded-md border border-line bg-surface-alt p-3 text-sm">
+            <p>
+              {manualResult.created} assignment{manualResult.created === 1 ? "" : "s"} created.
+            </p>
+            {manualResult.skipped.length > 0 && (
+              <ul className="mt-2 space-y-1.5">
+                {manualResult.skipped.map((s, i) => {
+                  const sub = manualSubmissions.find((x) => x.id === s.submissionId);
+                  const judge = judges.find((j) => j.userId === s.judgeUserId);
+                  const isConflict = s.reason.startsWith("conflict of interest");
+                  return (
+                    <li
+                      key={`${s.submissionId}-${s.judgeUserId}-${i}`}
+                      className="flex items-center justify-between gap-2 text-xs text-muted"
+                    >
+                      <span>
+                        <strong>{judge?.name ?? s.judgeUserId}</strong> × <strong>{sub?.name ?? s.submissionId}</strong>:{" "}
+                        {s.reason}
+                      </span>
+                      {isConflict && (
+                        <button
+                          type="button"
+                          data-testid={`manual-force-${s.submissionId}-${s.judgeUserId}`}
+                          onClick={() => submitManualAssignment([s.submissionId], [s.judgeUserId], true)}
+                          className="shrink-0 rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium hover:bg-surface-alt"
+                        >
+                          Force assign
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+      )}
+
       {tab === "results" && (
       <>
       <section>
@@ -1186,6 +1465,49 @@ export default function OrganizerPage() {
           Scores and vote tallies stay hidden from everyone but organizers until &ldquo;Publish
           results&rdquo; is clicked.
         </p>
+      </section>
+
+      <section>
+        <h2 className="text-h2 font-semibold text-ink">Outlier judges</h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          Normalization already corrects for a judge who scores consistently high or low or with no
+          variance &mdash; this is for cases that deserve a human look: a judge whose scores show
+          essentially no spread, or whose relative ranking of submissions runs opposite to their peers&rsquo;.
+          Flagging isn&rsquo;t a penalty; their scores are still counted.
+        </p>
+        {outlierJudges.length === 0 ? (
+          <p className="mt-2 text-sm leading-relaxed text-muted">No outliers flagged.</p>
+        ) : (
+          <ul data-testid="outlier-judge-list" className="mt-3 space-y-2 text-sm">
+            {outlierJudges.map((o, i) => (
+              <li
+                key={`${o.judgeUserId}-${o.rubricName}-${i}`}
+                data-testid={`outlier-judge-${o.judgeUserId}`}
+                className="rounded-md border border-line p-2.5"
+              >
+                <span className="flex items-center gap-2">
+                  <Avatar name={o.judgeName} size={20} />
+                  <strong>{o.judgeName}</strong>
+                  <span className="text-xs text-muted">
+                    {o.rubricName} &middot; {o.scoreCount} score{o.scoreCount === 1 ? "" : "s"}
+                  </span>
+                </span>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {o.nearZeroVariance && (
+                    <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger">
+                      Near-zero variance
+                    </span>
+                  )}
+                  {o.divergesFromPeers && (
+                    <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger">
+                      Diverges from peer consensus (r={o.correlationWithPeers!.toFixed(2)})
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section>

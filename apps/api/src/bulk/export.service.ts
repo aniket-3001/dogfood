@@ -7,11 +7,13 @@ import {
   events,
   judgeAssignments,
   normalizedResults,
+  pairwiseRankings,
   rubrics,
   scores,
   submissions,
   teamMembers,
   teams,
+  tracks,
   user,
   votes,
 } from "../db/schema";
@@ -23,6 +25,7 @@ export const EXPORTABLE_RESOURCES = [
   "assignments",
   "scores",
   "normalized-results",
+  "pairwise-rankings",
   "votes",
   "audit-log",
 ] as const;
@@ -133,6 +136,26 @@ export class ExportService {
           .innerJoin(submissions, eq(submissions.id, normalizedResults.submissionId))
           .innerJoin(rubrics, eq(rubrics.id, normalizedResults.rubricId))
           .where(eq(rubrics.eventId, eventId));
+
+      // FR-EXP-01's "final rankings" for a pairwise-mode track — the
+      // Bradley-Terry equivalent of normalized-results above. Found live:
+      // this resource didn't exist at all, so a pairwise-scored event had
+      // no CSV path to its own final ranking, only rubric-mode did.
+      case "pairwise-rankings":
+        return this.db
+          .select({
+            submissionName: submissions.name,
+            trackName: tracks.name,
+            btStrength: pairwiseRankings.btStrength,
+            rank: pairwiseRankings.rank,
+            ciLow: pairwiseRankings.ciLow,
+            ciHigh: pairwiseRankings.ciHigh,
+            computedAt: pairwiseRankings.computedAt,
+          })
+          .from(pairwiseRankings)
+          .innerJoin(submissions, eq(submissions.id, pairwiseRankings.submissionId))
+          .innerJoin(tracks, eq(tracks.id, pairwiseRankings.trackId))
+          .where(eq(pairwiseRankings.eventId, eventId));
 
       case "votes":
         return this.db
