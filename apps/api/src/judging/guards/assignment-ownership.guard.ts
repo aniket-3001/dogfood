@@ -12,6 +12,7 @@ import type { CurrentUser } from "@hackpulse/shared";
 import { DB } from "../../db/tokens";
 import type { Database } from "../../db/client";
 import { judgeAssignments } from "../../db/schema";
+import { isEventOrganizer } from "../../common/auth/is-event-organizer";
 
 interface RequestLike {
   user: CurrentUser | null;
@@ -38,9 +39,6 @@ export class AssignmentOwnershipGuard implements CanActivate {
     if (!user) {
       throw new UnauthorizedException();
     }
-    if (user.isAdmin) {
-      return true;
-    }
 
     const assignmentId = request.params.assignmentId;
     const [assignment] = await this.db
@@ -52,10 +50,10 @@ export class AssignmentOwnershipGuard implements CanActivate {
       throw new NotFoundException();
     }
 
-    const isOrganizer = user.eventRoles.some(
-      (r) => r.eventId === assignment.eventId && r.role === "organizer",
-    );
-    if (isOrganizer) {
+    // isAdmin deliberately does not bypass this anymore — see
+    // is-event-organizer.ts. Only an actual organizer role on *this*
+    // assignment's event, or being the assigned judge, grants access.
+    if (isEventOrganizer(user, assignment.eventId)) {
       return true;
     }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EventRole } from "./user";
 
 // FR-JASSIGN-01
 export const InviteJudgeInput = z.object({
@@ -6,6 +7,57 @@ export const InviteJudgeInput = z.object({
   trackIds: z.array(z.string().uuid()).min(1),
 });
 export type InviteJudgeInput = z.infer<typeof InviteJudgeInput>;
+
+export const JudgeInviteStatus = z.enum(["pending", "accepted", "declined"]);
+export type JudgeInviteStatus = z.infer<typeof JudgeInviteStatus>;
+
+// POST /events/:eventId/judges/self — an organizer judging their own event.
+// No email, no invite/accept round trip: clicking this button on their own
+// dashboard already is their consent, so it grants the role directly, the
+// same way an already-accepted judge gaining more tracks does.
+export const SelfJudgeInput = z.object({
+  trackIds: z.array(z.string().uuid()).min(1),
+});
+export type SelfJudgeInput = z.infer<typeof SelfJudgeInput>;
+
+// POST /events/:eventId/organizers — inviting a co-organizer. No trackIds:
+// organizing isn't track-scoped, unlike judging.
+export const InviteCoOrganizerInput = z.object({
+  email: z.string().email(),
+});
+export type InviteCoOrganizerInput = z.infer<typeof InviteCoOrganizerInput>;
+
+// GET /events/:eventId/judges and GET /events/:eventId/organizers —
+// accepted role-holders and unresolved/declined invites for that one role
+// in one list, so a dashboard tab can show who hasn't responded yet
+// instead of only ever showing already-active holders. Shared shape:
+// EventRoleInvitesService.listForEvent backs both endpoints, filtered by role.
+export const EventRoleListEntry = z.object({
+  // For an accepted holder this is their eventRoleId; for a pending/declined
+  // invite that hasn't been accepted yet, there's no eventRoles row, so
+  // this is the event_invites row's id instead — inviteId disambiguates.
+  id: z.string().uuid(),
+  inviteId: z.string().uuid().nullable(),
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  role: EventRole,
+  status: JudgeInviteStatus,
+  tracks: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
+});
+export type EventRoleListEntry = z.infer<typeof EventRoleListEntry>;
+
+// GET /users/me/event-invites — what the notifications bell polls. One
+// list covering both judge and co-organizer invites, tagged by role.
+export const MyEventInvite = z.object({
+  id: z.string().uuid(),
+  eventId: z.string().uuid(),
+  eventName: z.string(),
+  role: EventRole,
+  trackNames: z.array(z.string()),
+  invitedByName: z.string(),
+});
+export type MyEventInvite = z.infer<typeof MyEventInvite>;
 
 // FR-SCORE-01 — weights are fractions of 1.0 and must sum to it.
 export const RubricCriterionInput = z.object({

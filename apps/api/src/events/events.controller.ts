@@ -20,7 +20,7 @@ export class EventsController {
     @Body(new ZodValidationPipe(CreateEventInput)) body: CreateEventInput,
     @CurrentUser() user: CurrentUserType,
   ) {
-    return this.events.create(body, user.id);
+    return this.events.create(body, user);
   }
 
   @Get()

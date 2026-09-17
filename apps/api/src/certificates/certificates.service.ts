@@ -9,6 +9,7 @@ import { certificates, events, judgeParticipationRecords, user } from "../db/sch
 import { SigningKeyService } from "./signing-key.service";
 import { canonicalStringify } from "../audit/audit.service";
 import { WebhooksService } from "../webhooks/webhooks.service";
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 export const CERTIFICATES_DIR = process.env.CERTIFICATES_DIR ?? "./data/certificates";
 
@@ -22,13 +23,6 @@ export class CertificatesService {
     private readonly webhooks: WebhooksService,
     @InjectQueue("certificates") private readonly queue: Queue,
   ) {}
-
-  private isOrganizerOrAdmin(currentUser: CurrentUser, eventId: string): boolean {
-    return (
-      currentUser.isAdmin ||
-      currentUser.eventRoles.some((r) => r.eventId === eventId && r.role === "organizer")
-    );
-  }
 
   // FR-CERT-01 — queued, not rendered inline; PDF generation is exactly
   // the kind of slow, non-critical-path work ADR-007 reserves the queue
@@ -56,7 +50,7 @@ export class CertificatesService {
     if (!cert) {
       throw new NotFoundException();
     }
-    if (cert.recipientUserId !== currentUser.id && !this.isOrganizerOrAdmin(currentUser, cert.eventId)) {
+    if (cert.recipientUserId !== currentUser.id && !isEventOrganizer(currentUser, cert.eventId)) {
       throw new ForbiddenException();
     }
     if (!cert.pdfObjectKey) {

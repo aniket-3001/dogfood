@@ -9,6 +9,7 @@ import { PairwiseService } from "../judging/pairwise/pairwise.service";
 import { VotingService } from "../voting/voting.service";
 import { AuditService } from "../audit/audit.service";
 import { WebhooksService } from "../webhooks/webhooks.service";
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 @Injectable()
 export class ResultsService {
@@ -20,12 +21,6 @@ export class ResultsService {
     private readonly audit: AuditService,
     private readonly webhooks: WebhooksService,
   ) {}
-
-  private isOrganizerOrAdmin(user: CurrentUser | null, eventId: string): boolean {
-    if (!user) return false;
-    if (user.isAdmin) return true;
-    return user.eventRoles.some((r) => r.eventId === eventId && r.role === "organizer");
-  }
 
   private async assemble(eventId: string) {
     const eventRubrics = await this.db.select().from(rubrics).where(eq(rubrics.eventId, eventId));
@@ -59,7 +54,7 @@ export class ResultsService {
     if (!event) {
       throw new NotFoundException();
     }
-    if (event.status !== "results_published" && !this.isOrganizerOrAdmin(currentUser, eventId)) {
+    if (event.status !== "results_published" && !isEventOrganizer(currentUser, eventId)) {
       throw new ForbiddenException();
     }
     return this.assemble(eventId);

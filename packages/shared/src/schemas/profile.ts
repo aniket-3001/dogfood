@@ -52,5 +52,15 @@ export const PublicProfile = z.object({
   githubUrl: z.string().url().nullable().optional(),
   linkedinUrl: z.string().url().nullable().optional(),
   websiteUrl: z.string().url().nullable().optional(),
+  // Only ever populated when the *requester* is an admin viewing someone
+  // else's profile — this is where an admin sees/grants organizer access,
+  // never returned to a non-admin viewer (including the profile's own owner).
+  isAdmin: z.boolean().optional(),
+  canOrganizeEvents: z.boolean().optional(),
 });
+
+export const SetOrganizerStatusInput = z.object({
+  canOrganizeEvents: z.boolean(),
+});
+export type SetOrganizerStatusInput = z.infer<typeof SetOrganizerStatusInput>;
 export type PublicProfile = z.infer<typeof PublicProfile>;

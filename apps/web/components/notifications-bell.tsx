@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Event, Submission } from "@hackpulse/shared";
+import type { Event, MyEventInvite, Submission } from "@hackpulse/shared";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 
@@ -30,7 +30,16 @@ interface WinItem {
   eventName: string;
   wonIn: string[];
 }
-type NotificationItem = PendingItem | WinItem;
+interface InviteItem {
+  kind: "invite";
+  inviteId: string;
+  eventId: string;
+  eventName: string;
+  role: "judge" | "organizer";
+  trackNames: string[];
+  invitedByName: string;
+}
+type NotificationItem = PendingItem | WinItem | InviteItem;
 
 // Consolidates two signals that used to live as page-specific banners
 // (the homepage's "pending judging" card, the event page's "you won"
@@ -87,7 +96,13 @@ export function NotificationsBell() {
         .then((r) => r.items.filter((e) => e.status === "results_published"))
         .catch(() => [] as Event[]);
 
-      const [pendingResults, publishedMine] = await Promise.all([pendingPromise, minePromise]);
+      const invitesPromise = api.get<MyEventInvite[]>("/users/me/event-invites").catch(() => []);
+
+      const [pendingResults, publishedMine, invites] = await Promise.all([
+        pendingPromise,
+        minePromise,
+        invitesPromise,
+      ]);
 
       const winResults = await Promise.all(
         publishedMine.map(async (event) => {
@@ -110,6 +125,17 @@ export function NotificationsBell() {
 
       if (!cancelled) {
         setItems([
+          ...invites.map(
+            (inv): InviteItem => ({
+              kind: "invite",
+              inviteId: inv.id,
+              eventId: inv.eventId,
+              eventName: inv.eventName,
+              role: inv.role,
+              trackNames: inv.trackNames,
+              invitedByName: inv.invitedByName,
+            }),
+          ),
           ...pendingResults.filter((r): r is PendingItem => r !== null),
           ...winResults.filter((r): r is WinItem => r !== null),
         ]);
@@ -124,6 +150,25 @@ export function NotificationsBell() {
     // opened), not itself part of the query — see the effects above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, refreshKey]);
+
+  // Optimistic removal is what makes an invite "disappear... whenever
+  // the judge selects an option" immediately, rather than waiting for the
+  // next 30s poll or dropdown reopen. If the request actually failed, the
+  // next refresh cycle re-adds it — the bell isn't the system of record.
+  async function respondToInvite(
+    inviteId: string,
+    eventId: string,
+    role: "judge" | "organizer",
+    action: "accept" | "decline",
+  ) {
+    setItems((prev) => prev.filter((i) => !(i.kind === "invite" && i.inviteId === inviteId)));
+    const segment = role === "judge" ? "judge-invites" : "organizer-invites";
+    try {
+      await api.post(`/events/${eventId}/${segment}/${inviteId}/${action}`);
+    } catch {
+      setRefreshKey((k) => k + 1);
+    }
+  }
 
   if (!user) return null;
 
@@ -159,8 +204,44 @@ export function NotificationsBell() {
             {items.length === 0 ? (
               <p className="p-3 text-xs leading-normal text-muted">Nothing new.</p>
             ) : (
-              items.map((item) =>
-                item.kind === "judging" ? (
+              items.map((item) => {
+                if (item.kind === "invite") {
+                  return (
+                    <div key={`invite-${item.inviteId}`} className="rounded-md p-2.5 text-sm leading-relaxed">
+                      <p>
+                        <strong>{item.invitedByName}</strong>{" "}
+                        {item.role === "judge" ? "invited you to judge" : "invited you to co-organize"}{" "}
+                        <strong>{item.eventName}</strong>
+                        {item.trackNames.length > 0 && <> ({item.trackNames.join(", ")})</>}
+                      </p>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          data-testid={`invite-accept-${item.inviteId}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            respondToInvite(item.inviteId, item.eventId, item.role, "accept");
+                          }}
+                          className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-white hover:bg-accent-dark"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`invite-decline-${item.inviteId}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            respondToInvite(item.inviteId, item.eventId, item.role, "decline");
+                          }}
+                          className="rounded-md border border-line bg-paper px-3 py-1 text-xs font-medium hover:bg-surface-alt"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+                return item.kind === "judging" ? (
                   <Link
                     key={`judging-${item.eventId}`}
                     href={`/events/${item.eventId}/judge`}
@@ -180,8 +261,8 @@ export function NotificationsBell() {
                     Your team placed <strong>#1</strong> in <strong>{item.wonIn.join(", ")}</strong> —{" "}
                     <strong>{item.eventName}</strong>
                   </Link>
-                ),
-              )
+                );
+              })
             )}
           </div>
         </>

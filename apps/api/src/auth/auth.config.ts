@@ -26,6 +26,7 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       isAdmin: { type: "boolean", required: false, defaultValue: false, input: false },
+      canOrganizeEvents: { type: "boolean", required: false, defaultValue: false, input: false },
       locale: { type: "string", required: false, defaultValue: "en" },
       timezone: { type: "string", required: false, defaultValue: "UTC" },
     },

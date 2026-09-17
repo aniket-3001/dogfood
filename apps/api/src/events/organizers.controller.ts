@@ -1,0 +1,63 @@
+import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { InviteCoOrganizerInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
+import { EventRoleInvitesService } from "../common/event-roles/event-role-invites.service";
+import { CurrentUser } from "../auth/current-user.decorator";
+import { Roles } from "../common/decorators/roles.decorator";
+import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+
+// Empty @Controller() + full literal path per method, same pattern as
+// JudgesController/TeamsController — co-organizer invites reuse
+// EventRoleInvitesService (role="organizer" fixed) rather than
+// reimplementing the pending/accept/decline state machine judge invites
+// already have.
+@Controller()
+export class OrganizersController {
+  constructor(private readonly invites: EventRoleInvitesService) {}
+
+  @Post("events/:eventId/organizers")
+  @Roles("organizer")
+  invite(
+    @Param("eventId") eventId: string,
+    @Body(new ZodValidationPipe(InviteCoOrganizerInput)) body: InviteCoOrganizerInput,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.invites.invite(eventId, user.id, "organizer", body.email, []);
+  }
+
+  @Get("events/:eventId/organizers")
+  @Roles("organizer")
+  list(@Param("eventId") eventId: string) {
+    return this.invites.listForEvent(eventId, "organizer");
+  }
+
+  // Not @Roles()-guarded — same reasoning as judge-invite accept/decline:
+  // the invitee isn't an organizer on this event yet, so there's no event
+  // role to check against. EventRoleInvitesService verifies the caller is
+  // actually who the invite was addressed to.
+  @Post("events/:eventId/organizer-invites/:inviteId/accept")
+  accept(
+    @Param("eventId") eventId: string,
+    @Param("inviteId") inviteId: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.invites.accept(eventId, inviteId, user.id);
+  }
+
+  @Post("events/:eventId/organizer-invites/:inviteId/decline")
+  decline(
+    @Param("eventId") eventId: string,
+    @Param("inviteId") inviteId: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.invites.decline(eventId, inviteId, user.id);
+  }
+
+  // Not event-scoped (no :eventId in the path) — the current user's own
+  // pending invites across every event, both judge and co-organizer,
+  // tagged by role. What the notifications bell polls. Lives here rather
+  // than JudgesController since it's no longer judge-specific.
+  @Get("users/me/event-invites")
+  myInvites(@CurrentUser() user: CurrentUserType) {
+    return this.invites.myPending(user.id);
+  }
+}

@@ -25,6 +25,12 @@ export const scoringModeEnum = pgEnum("scoring_mode", ["rubric", "pairwise"]);
 
 export const eventRoleEnum = pgEnum("event_role", ["organizer", "judge"]);
 
+export const judgeInviteStatusEnum = pgEnum("judge_invite_status", [
+  "pending",
+  "accepted",
+  "declined",
+]);
+
 export const customQuestionTypeEnum = pgEnum("custom_question_type", [
   "text",
   "long_text",

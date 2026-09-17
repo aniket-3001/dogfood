@@ -5,6 +5,7 @@ import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { comments, events, submissions, teams } from "../db/schema";
 import { RateLimiterService } from "../common/rate-limiter.service";
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 @Injectable()
 export class CommentsService {
@@ -73,11 +74,8 @@ export class CommentsService {
     }
 
     const { event } = await this.loadSubmissionWithEvent(comment.submissionId);
-    const isOrganizerOrAdmin =
-      currentUser.isAdmin ||
-      currentUser.eventRoles.some((r) => r.eventId === event.id && r.role === "organizer");
 
-    if (comment.authorUserId !== currentUser.id && !isOrganizerOrAdmin) {
+    if (comment.authorUserId !== currentUser.id && !isEventOrganizer(currentUser, event.id)) {
       throw new ForbiddenException();
     }
 

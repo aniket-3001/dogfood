@@ -27,6 +27,7 @@ export default function ProfilePage() {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [skillsText, setSkillsText] = useState("");
+  const [organizerBusy, setOrganizerBusy] = useState(false);
 
   useEffect(() => {
     api
@@ -53,6 +54,26 @@ export default function ProfilePage() {
       ...mine,
       visibleFields: has ? mine.visibleFields.filter((f) => f !== field) : [...mine.visibleFields, field],
     });
+  }
+
+  // Admin-only — the only place a user's site-wide organizer capability
+  // ("may create/organize events") can be granted or revoked; there's no
+  // separate admin panel anywhere in the app. Only shown to an admin
+  // viewer looking at someone else's profile (the fields this reads never
+  // come back from the API otherwise — see ProfilesService.getPublic).
+  async function toggleOrganizerStatus() {
+    if (!publicProfile) return;
+    setOrganizerBusy(true);
+    setError(null);
+    try {
+      const next = !publicProfile.canOrganizeEvents;
+      await api.patch(`/users/${userId}/organizer-status`, { canOrganizeEvents: next });
+      setPublicProfile({ ...publicProfile, canOrganizeEvents: next });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update organizer access");
+    } finally {
+      setOrganizerBusy(false);
+    }
   }
 
   async function save() {
@@ -93,6 +114,29 @@ export default function ProfilePage() {
         <Avatar name={publicProfile.name} size={48} />
         <h1 className="text-h1 font-semibold text-ink">{publicProfile.name}</h1>
       </div>
+
+      {currentUser?.isAdmin && !isOwner && !publicProfile.isAdmin && (
+        <div
+          data-testid="admin-organizer-control"
+          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3 text-sm"
+        >
+          <span className="text-ink">
+            Organizer access:{" "}
+            <span className="font-medium">
+              {publicProfile.canOrganizeEvents ? "Granted" : "Not granted"}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={toggleOrganizerStatus}
+            disabled={organizerBusy}
+            data-testid="toggle-organizer-status"
+            className="rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-medium hover:bg-surface-alt disabled:opacity-50"
+          >
+            {publicProfile.canOrganizeEvents ? "Revoke" : "Grant"} organizer access
+          </button>
+        </div>
+      )}
 
       {!isOwner && (
         <div className="mt-6 space-y-4">

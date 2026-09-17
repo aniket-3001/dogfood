@@ -86,9 +86,7 @@ export default function SubmissionDetailPage() {
           // gets a clean 403 if they try; nothing unsafe about that.
           const canRemove =
             !!user &&
-            (c.authorUserId === user.id ||
-              user.isAdmin ||
-              user.eventRoles.some((r) => r.role === "organizer"));
+            (c.authorUserId === user.id || user.eventRoles.some((r) => r.role === "organizer"));
           return (
             <div
               key={c.id}

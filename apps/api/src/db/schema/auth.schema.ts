@@ -13,6 +13,12 @@ export const user = pgTable("user", {
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
   isAdmin: boolean("is_admin").default(false),
+  // Site-wide "may create/organize events at all" capability — deliberately
+  // not named isOrganizer, which would be confusable with the per-event
+  // event_roles.role="organizer" string. isAdmin alone also satisfies event
+  // creation (checked at each call site), so this only needs to be set for
+  // a non-admin user an admin has specifically authorized.
+  canOrganizeEvents: boolean("can_organize_events").default(false),
   locale: text("locale").default("en"),
   timezone: text("timezone").default("UTC"),
 });

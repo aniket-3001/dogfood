@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, Patch } from "@nestjs/common";
-import { UpdateProfileInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
+import { Body, Controller, ForbiddenException, Get, Param, Patch } from "@nestjs/common";
+import { SetOrganizerStatusInput, UpdateProfileInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
 import { ProfilesService } from "./profiles.service";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
@@ -30,6 +30,24 @@ export class ProfilesController {
   @Public()
   getPublic(@Param("userId") userId: string, @CurrentUser() currentUser: CurrentUserType | null) {
     const isPrivileged = currentUser?.id === userId || !!currentUser?.isAdmin;
-    return this.profiles.getPublic(userId, isPrivileged);
+    return this.profiles.getPublic(userId, isPrivileged, !!currentUser?.isAdmin);
+  }
+
+  // Admin-only — this is the only place a user's site-wide organizer
+  // capability can be granted/revoked; there's no separate admin panel
+  // anywhere in the app. Deliberately not @Roles()-guarded (that decorator
+  // checks a *per-event* role against an :eventId route param, which
+  // doesn't exist here) — a plain isAdmin check, same posture as
+  // EventsService.create()'s own inline gate.
+  @Patch("users/:userId/organizer-status")
+  setOrganizerStatus(
+    @Param("userId") userId: string,
+    @Body(new ZodValidationPipe(SetOrganizerStatusInput)) body: SetOrganizerStatusInput,
+    @CurrentUser() currentUser: CurrentUserType,
+  ) {
+    if (!currentUser.isAdmin) {
+      throw new ForbiddenException();
+    }
+    return this.profiles.setOrganizerStatus(userId, body.canOrganizeEvents);
   }
 }
