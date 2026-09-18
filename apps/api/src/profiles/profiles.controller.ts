@@ -48,6 +48,6 @@ export class ProfilesController {
     if (!currentUser.isAdmin) {
       throw new ForbiddenException();
     }
-    return this.profiles.setOrganizerStatus(userId, body.canOrganizeEvents);
+    return this.profiles.setOrganizerStatus(userId, body.canOrganizeEvents, currentUser.id);
   }
 }

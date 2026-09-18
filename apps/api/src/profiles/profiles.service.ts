@@ -4,6 +4,7 @@ import { PROFILE_FIELDS, type Profile, type PublicProfile, type UpdateProfileInp
 import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { profiles, user } from "../db/schema";
+import { AuditService } from "../audit/audit.service";
 
 function emptyProfile(userId: string): Profile {
   return {
@@ -20,7 +21,10 @@ function emptyProfile(userId: string): Profile {
 
 @Injectable()
 export class ProfilesService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly audit: AuditService,
+  ) {}
 
   // A user who has never touched their profile has no row at all — return
   // the same shape a fresh one would have rather than 404ing, so the
@@ -99,11 +103,23 @@ export class ProfilesService {
 
   // Admin-only (enforced in the controller) — grants or revokes the
   // site-wide "may create/organize events" capability on a non-admin user.
-  async setOrganizerStatus(targetUserId: string, canOrganizeEvents: boolean): Promise<void> {
+  async setOrganizerStatus(targetUserId: string, canOrganizeEvents: boolean, actorUserId: string): Promise<void> {
     const [target] = await this.db.select({ id: user.id }).from(user).where(eq(user.id, targetUserId));
     if (!target) {
       throw new NotFoundException();
     }
     await this.db.update(user).set({ canOrganizeEvents }).where(eq(user.id, targetUserId));
+
+    // FR-ABUSE-05 "role change" — no eventId, this is a site-wide
+    // capability, not a per-event role, so it lands in AuditService's
+    // GLOBAL partition. Distinct action name from event_role.* since it
+    // isn't a per-event role at all.
+    await this.audit.log({
+      actorUserId,
+      action: "user.organizer_status_changed",
+      resourceType: "user",
+      resourceId: targetUserId,
+      metadata: { canOrganizeEvents },
+    });
   }
 }

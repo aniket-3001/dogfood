@@ -115,12 +115,14 @@ export class AuditService {
     });
   }
 
+  // eventId: null reads the GLOBAL partition (site-wide actions with no
+  // event of their own — auth, admin capability grants).
   async list(
-    eventId: string,
+    eventId: string | null,
     opts: { since?: Date; action?: string; cursor?: string; limit?: number },
   ) {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
-    const conditions = [eq(auditLogEntries.eventId, eventId)];
+    const conditions = [eventId ? eq(auditLogEntries.eventId, eventId) : isNull(auditLogEntries.eventId)];
     if (opts.action) {
       conditions.push(eq(auditLogEntries.action, opts.action));
     }
@@ -148,12 +150,13 @@ export class AuditService {
 
   /** Recomputes every entry hash in creation order for this partition and
    * confirms it matches what's stored — this is the "readable and
-   * verifiable without a database client" half of FR-ABUSE-05. */
-  async verifyChain(eventId: string) {
+   * verifiable without a database client" half of FR-ABUSE-05.
+   * eventId: null verifies the GLOBAL partition. */
+  async verifyChain(eventId: string | null) {
     const rows = await this.db
       .select()
       .from(auditLogEntries)
-      .where(eq(auditLogEntries.eventId, eventId))
+      .where(eventId ? eq(auditLogEntries.eventId, eventId) : isNull(auditLogEntries.eventId))
       .orderBy(asc(auditLogEntries.createdAt));
 
     let expectedPrev = GENESIS_HASH;

@@ -44,8 +44,12 @@ export class JudgesController {
 
   @Delete("events/:eventId/judges/:eventRoleId")
   @Roles("organizer")
-  remove(@Param("eventId") eventId: string, @Param("eventRoleId") eventRoleId: string) {
-    return this.judges.remove(eventId, eventRoleId);
+  remove(
+    @Param("eventId") eventId: string,
+    @Param("eventRoleId") eventRoleId: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.judges.remove(eventId, eventRoleId, user.id);
   }
 
   // Not @Roles()-guarded — the invitee isn't a judge on this event yet

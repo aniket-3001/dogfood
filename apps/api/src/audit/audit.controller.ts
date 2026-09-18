@@ -50,3 +50,45 @@ export class AuditController {
     return this.audit.verifyChain(eventId);
   }
 }
+
+// The GLOBAL partition — site-wide actions with no event of their own
+// (auth, admin capability grants). No per-event organizer has any claim
+// to see instance-wide auth events, so this is admin-only, not the
+// organizer-or-admin posture the per-event routes above use. Separate
+// controller since AuditController's route is fixed to events/:eventId/...
+// and "global" isn't an eventId.
+@Controller("audit-log/global")
+export class AuditGlobalController {
+  constructor(private readonly audit: AuditService) {}
+
+  @Get()
+  list(
+    @Query("since") since: string | undefined,
+    @Query("action") action: string | undefined,
+    @Query("cursor") cursor: string | undefined,
+    @Query("limit") limit: string | undefined,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    if (!user.isAdmin) {
+      throw new ForbiddenException();
+    }
+    return this.audit.list(null, {
+      since: since ? new Date(since) : undefined,
+      action,
+      cursor,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  // Not @Public() like the per-event verify — the GLOBAL partition's
+  // existence and activity level (entriesChecked) is itself information
+  // about the whole instance, not any one organizer's event, so this
+  // stays admin-only rather than world-readable.
+  @Get("verify")
+  verify(@CurrentUser() user: CurrentUserType) {
+    if (!user.isAdmin) {
+      throw new ForbiddenException();
+    }
+    return this.audit.verifyChain(null);
+  }
+}

@@ -14,6 +14,7 @@ import {
 } from "../db/schema";
 import { NormalizationService } from "./normalization.service";
 import { WebhooksService } from "../webhooks/webhooks.service";
+import { AuditService } from "../audit/audit.service";
 
 @Injectable()
 export class ScoringService {
@@ -21,6 +22,7 @@ export class ScoringService {
     @Inject(DB) private readonly db: Database,
     private readonly normalization: NormalizationService,
     private readonly webhooks: WebhooksService,
+    private readonly audit: AuditService,
   ) {}
 
   // A track-specific rubric wins over an event-wide fallback (trackId
@@ -181,6 +183,18 @@ export class ScoringService {
 
     if (wasSubmitted) {
       await this.normalization.recompute(rubric.id);
+      // FR-ABUSE-05 "score submission/edit" — only the post-submit-edit
+      // case (FR-SCORE-05), the same moment that already creates a
+      // scoreRevisions snapshot above; an in-progress draft save isn't a
+      // sensitive "submission or edit" in the abuse sense.
+      await this.audit.log({
+        eventId: assignment.eventId,
+        actorUserId: currentUser.id,
+        action: "score.edit",
+        resourceType: "score",
+        resourceId: result.id,
+        metadata: { assignmentId, submissionId: assignment.submissionId },
+      });
     }
 
     return result;
@@ -188,6 +202,14 @@ export class ScoringService {
 
   // FR-SCORE-02 — locks the raw score in and triggers normalization.
   async submit(assignmentId: string, currentUser: CurrentUser) {
+    const [assignment] = await this.db
+      .select()
+      .from(judgeAssignments)
+      .where(eq(judgeAssignments.id, assignmentId));
+    if (!assignment) {
+      throw new NotFoundException();
+    }
+
     const [score] = await this.db
       .select()
       .from(scores)
@@ -245,6 +267,15 @@ export class ScoringService {
 
     await this.normalization.recompute(score.rubricId);
     await this.maybeFireJudgingCompleted(assignmentId);
+
+    await this.audit.log({
+      eventId: assignment.eventId,
+      actorUserId: currentUser.id,
+      action: "score.submit",
+      resourceType: "score",
+      resourceId: score.id,
+      metadata: { assignmentId, submissionId: assignment.submissionId },
+    });
 
     return updated;
   }

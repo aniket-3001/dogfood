@@ -5,12 +5,14 @@ import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { eventRoles, judgeAssignments, judgeTrackScopes, tracks } from "../db/schema";
 import { EventRoleInvitesService } from "../common/event-roles/event-role-invites.service";
+import { AuditService } from "../audit/audit.service";
 
 @Injectable()
 export class JudgesService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly invites: EventRoleInvitesService,
+    private readonly audit: AuditService,
   ) {}
 
   // FR-JASSIGN-01 — there is no email provider (NFR-OPS-01: no external
@@ -61,13 +63,29 @@ export class JudgesService {
           eq(eventRoles.role, "judge"),
         ),
       );
+    let isNewGrant = false;
     if (!role) {
       [role] = await this.db
         .insert(eventRoles)
         .values({ eventId, userId: organizerUserId, role: "judge" })
         .returning();
+      isNewGrant = true;
     }
     await this.addTrackScopes(role.id, input.trackIds);
+
+    if (isNewGrant) {
+      // FR-ABUSE-05 "role change" — logged only for the actual grant, not
+      // every subsequent call that just adds more tracks to an existing
+      // self-judge role.
+      await this.audit.log({
+        eventId,
+        actorUserId: organizerUserId,
+        action: "event_role.granted",
+        resourceType: "event_role",
+        resourceId: role.id,
+        metadata: { role: "judge", self: true },
+      });
+    }
     return { eventRoleId: role.id };
   }
 
@@ -88,7 +106,7 @@ export class JudgesService {
   // user.id, not eventRoles, so it wouldn't otherwise be cleaned up.
   // Cascades scores/criterionScores/scoreRevisions for those assignments;
   // the frontend confirms with the organizer before calling this.
-  async remove(eventId: string, eventRoleId: string) {
+  async remove(eventId: string, eventRoleId: string, removedByUserId: string) {
     const [role] = await this.db
       .select()
       .from(eventRoles)
@@ -108,6 +126,18 @@ export class JudgesService {
         .delete(judgeAssignments)
         .where(and(eq(judgeAssignments.eventId, eventId), eq(judgeAssignments.judgeUserId, role.userId)));
       await tx.delete(eventRoles).where(eq(eventRoles.id, eventRoleId));
+    });
+
+    // FR-ABUSE-05 "role change" — actor is the organizer who removed them,
+    // not the judge themselves (unlike the grant side, this isn't
+    // self-consented).
+    await this.audit.log({
+      eventId,
+      actorUserId: removedByUserId,
+      action: "event_role.revoked",
+      resourceType: "event_role",
+      resourceId: eventRoleId,
+      metadata: { role: "judge", targetUserId: role.userId },
     });
   }
 }
