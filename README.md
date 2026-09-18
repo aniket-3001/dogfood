@@ -17,16 +17,16 @@ Brings up Postgres, Redis, the API, and the web frontend. The API container runs
 - Web: **http://localhost:3000**
 - API directly: **http://localhost:3001/api/v1** (health check: `/api/v1/health`)
 
-Seeded accounts (all password `correct-horse-battery`), from `apps/api/src/db/seed.ts`:
+Seeded accounts (all password `helloworld`), from `apps/api/src/db/seed.ts` — 10 of each role, no events or other data:
 
-| Role | Email |
+| Role | Emails |
 |---|---|
-| Instance admin | `admin@hackpulse.local` |
-| Organizer | `organizer@hackpulse.local` |
-| Judges | `judge1@hackpulse.local`, `judge2@hackpulse.local` |
-| Participants | `alice@`, `bob@`, `carol@hackpulse.local` |
+| Admin (`isAdmin`) | `admin1@hackpulse.local` .. `admin10@hackpulse.local` |
+| Organizer (`canOrganizeEvents`) | `organizer1@hackpulse.local` .. `organizer10@hackpulse.local` |
+| Judge | `judge1@hackpulse.local` .. `judge10@hackpulse.local` |
+| Participant | `participant1@hackpulse.local` .. `participant10@hackpulse.local` |
 
-The seeded event (`demo-hackathon`) has two tracks, a weighted rubric, two teams with submitted projects, and one already-scored submission — enough to explore judging, normalization, and the public gallery immediately without setting anything up by hand.
+Judge and participant are per-event roles with nothing to scope them to yet — those accounts are plain users an organizer account grants judge/team roles to once they create an event. The instance otherwise starts completely empty; nothing is pre-built to explore.
 
 No external services, no cloud account, no API keys — the whole stack runs offline once the images are built.
 
