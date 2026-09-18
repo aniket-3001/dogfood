@@ -13,16 +13,16 @@ docker compose up
 |---|---|
 | Web app | `http://localhost:3000` |
 | API direct | `http://localhost:3001/api/v1` (health check: `/health`) |
-| Seeded event | slug `demo-hackathon` — 2 tracks, a weighted rubric, 2 teams with submitted projects, one already-scored |
+| Seeded data | none — the instance starts empty; only the accounts below exist |
 
-**Seeded accounts** — password `correct-horse-battery` for all:
+**Seeded accounts** — password `helloworld` for all, 10 per role:
 
-| Role | Email |
+| Role | Emails |
 |---|---|
-| Instance admin | `admin@hackpulse.local` |
-| Organizer | `organizer@hackpulse.local` |
-| Judges | `judge1@hackpulse.local`, `judge2@hackpulse.local` |
-| Participants | `alice@`, `bob@`, `carol@hackpulse.local` |
+| Admin | `admin1@hackpulse.local` .. `admin10@hackpulse.local` |
+| Organizer | `organizer1@hackpulse.local` .. `organizer10@hackpulse.local` |
+| Judge | `judge1@hackpulse.local` .. `judge10@hackpulse.local` |
+| Participant | `participant1@hackpulse.local` .. `participant10@hackpulse.local` |
 
 ---
 
@@ -157,7 +157,7 @@ Everything here is a real, documented API route — none of it has a dashboard p
   ```bash
   curl -c cookies.txt -X POST http://localhost:3001/api/v1/auth/sign-in/email \
     -H "Content-Type: application/json" -H "Origin: http://localhost:3001" \
-    -d '{"email":"organizer@hackpulse.local","password":"correct-horse-battery"}'
+    -d '{"email":"organizer1@hackpulse.local","password":"helloworld"}'
   ```
 
 - [ ] **Signed webhooks** — `API only`
