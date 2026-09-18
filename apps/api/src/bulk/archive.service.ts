@@ -273,12 +273,16 @@ export class ArchiveService {
 
       const eventRoleIdMap = new Map<string, string>();
       for (const er of archive.eventRoles ?? []) {
-        if (er.role !== "judge") continue;
+        if (er.role !== "judge" && er.role !== "organizer") continue;
         const newUserId = resolveUser(er.userId);
         if (!newUserId) continue;
+        // The importer was already granted organizer above; skip re-inserting
+        // their own original row so co-organizers (everyone else) are what's
+        // actually new here.
+        if (er.role === "organizer" && newUserId === importingUser.id) continue;
         const [ner] = await tx
           .insert(eventRoles)
-          .values({ eventId: newEvent.id, userId: newUserId, role: "judge" })
+          .values({ eventId: newEvent.id, userId: newUserId, role: er.role })
           .onConflictDoNothing()
           .returning();
         if (ner) eventRoleIdMap.set(er.id, ner.id);

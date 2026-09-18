@@ -108,6 +108,25 @@ const EXPORTABLE_RESOURCES = [
   "audit-log",
 ] as const;
 
+// FR-BULK-01 — mirrors CSV_IMPORT_SCHEMAS in apps/api/src/bulk/csv-import.service.ts.
+const CSV_IMPORT_RESOURCES = [
+  { value: "teams", label: "Teams", columns: "name, ownerEmail" },
+  { value: "registrations", label: "Registrations", columns: "teamName, userEmail" },
+  {
+    value: "submissions",
+    label: "Submissions",
+    columns: "teamName, trackName, name, tagline, description, repoUrl, liveUrl, demoVideoUrl",
+  },
+] as const;
+type CsvImportResource = (typeof CSV_IMPORT_RESOURCES)[number]["value"];
+
+interface CsvImportReport {
+  total: number;
+  succeeded: number;
+  failed: number;
+  results: Array<{ row: number; status: "created" | "error"; message?: string }>;
+}
+
 interface AuditEntry {
   id: string;
   actorUserId: string | null;
@@ -183,6 +202,8 @@ export default function OrganizerPage() {
   const [certRecipients, setCertRecipients] = useState<string[]>([]);
   const [generatedCertificates, setGeneratedCertificates] = useState<GeneratedCertificate[]>([]);
   const [importWarnings, setImportWarnings] = useState<string[] | null>(null);
+  const [csvImportResource, setCsvImportResource] = useState<CsvImportResource>("teams");
+  const [csvImportReport, setCsvImportReport] = useState<CsvImportReport | null>(null);
   const [widgetTrackId, setWidgetTrackId] = useState("");
   const [widgetLimit, setWidgetLimit] = useState(12);
   const [widgetTheme, setWidgetTheme] = useState<"light" | "dark">("light");
@@ -1747,6 +1768,81 @@ export default function OrganizerPage() {
             ))}
           </ul>
         )}
+
+        <hr className="my-4 border-line" />
+
+        <h3 className="text-sm font-semibold text-ink">CSV import</h3>
+        <p className="mt-1 text-xs leading-normal text-muted">
+          Bulk-add teams, registrations, or submissions to <em>this</em> event via CSV. Each row is
+          validated independently — a bad row is reported, not a reason to reject the whole file.
+        </p>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-xs font-medium tracking-wide text-muted">Resource</label>
+            <select
+              value={csvImportResource}
+              onChange={(e) => setCsvImportResource(e.target.value as CsvImportResource)}
+              className="mt-1 rounded-md border border-line bg-paper px-3 py-2 text-sm"
+              data-testid="csv-import-resource"
+            >
+              {CSV_IMPORT_RESOURCES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="rounded-md border border-line bg-paper px-4 py-2 text-sm font-medium hover:bg-surface-alt cursor-pointer">
+            Upload CSV…
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              data-testid="csv-import-input"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                setError(null);
+                setStatus(null);
+                setCsvImportReport(null);
+                try {
+                  const csv = await file.text();
+                  const report = await api.post<CsvImportReport>(
+                    `/events/${eventId}/import/${csvImportResource}`,
+                    { csv },
+                  );
+                  setCsvImportReport(report);
+                  setStatus(`Imported ${report.succeeded} of ${report.total} row(s).`);
+                } catch (err) {
+                  setError(err instanceof ApiError ? err.message : "Failed to import CSV");
+                }
+              }}
+            />
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          Columns: <code>{CSV_IMPORT_RESOURCES.find((r) => r.value === csvImportResource)?.columns}</code>
+        </p>
+        {csvImportReport && (
+          <div className="mt-3" data-testid="csv-import-report">
+            <p className="text-xs text-muted">
+              {csvImportReport.succeeded} succeeded, {csvImportReport.failed} failed, out of{" "}
+              {csvImportReport.total} row(s).
+            </p>
+            {csvImportReport.failed > 0 && (
+              <ul className="mt-2 space-y-1 text-xs text-warning">
+                {csvImportReport.results
+                  .filter((r) => r.status === "error")
+                  .map((r) => (
+                    <li key={r.row}>
+                      Row {r.row}: {r.message}
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </div>
+        )}
       </section>
 
       <section>
@@ -1834,14 +1930,23 @@ export default function OrganizerPage() {
   );
 }
 
+type DuplicateGroup =
+  | { kind: "exact"; key: string; submissions: { id: string; name: string }[] }
+  | { kind: "thumbnail"; key: string; submissions: { id: string; name: string }[] }
+  | { kind: "similar"; key: string; similarity: number; submissions: { id: string; name: string }[] };
+
+const DUPLICATE_KIND_LABEL: Record<DuplicateGroup["kind"], string> = {
+  exact: "Exact match",
+  thumbnail: "Same thumbnail",
+  similar: "Similar text",
+};
+
 function DuplicatesReport({ eventId }: { eventId: string }) {
-  const [groups, setGroups] = useState<{ contentHash: string; submissions: { id: string; name: string }[] }[] | null>(
-    null,
-  );
+  const [groups, setGroups] = useState<DuplicateGroup[] | null>(null);
 
   useEffect(() => {
     api
-      .get<typeof groups>(`/events/${eventId}/submissions/duplicates`)
+      .get<DuplicateGroup[]>(`/events/${eventId}/submissions/duplicates`)
       .then(setGroups)
       .catch(() => setGroups([]));
   }, [eventId]);
@@ -1852,7 +1957,11 @@ function DuplicatesReport({ eventId }: { eventId: string }) {
   return (
     <ul className="mt-3 space-y-2 text-sm">
       {groups.map((g) => (
-        <li key={g.contentHash} className="rounded-md border border-warning/30 bg-warning-soft p-3">
+        <li key={g.key} className="rounded-md border border-warning/30 bg-warning-soft p-3">
+          <span className="mr-2 rounded-full bg-warning/20 px-2 py-0.5 text-xs font-medium text-warning">
+            {DUPLICATE_KIND_LABEL[g.kind]}
+            {g.kind === "similar" && ` (${Math.round(g.similarity * 100)}%)`}
+          </span>
           {g.submissions.map((s) => s.name).join(" ≈ ")}
         </li>
       ))}
