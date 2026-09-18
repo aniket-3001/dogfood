@@ -2,8 +2,11 @@ import "reflect-metadata";
 import "dotenv/config";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, NestFastifyApplication } from "@nestjs/platform-fastify";
+import { fromNodeHeaders } from "better-auth/node";
 import { AppModule } from "./app.module";
 import { auth } from "./auth/auth.config";
+import { AuditService } from "./audit/audit.service";
+import { setupOpenApi } from "./openapi/setup";
 
 /**
  * Only the handful of fields toWebRequest actually reads — avoids importing
@@ -43,11 +46,41 @@ function toWebRequest(request: MinimalRequest): Request {
   });
 }
 
+// FR-ABUSE-05 "auth" — Better Auth owns /api/v1/auth/* directly (see
+// bootstrap() below), so there is no Nest controller layer to log these
+// from; this handler is the only place a sign-in/sign-up can be observed
+// at all. (sign-out is handled inline in bootstrap() instead — it needs
+// the session read *before* auth.handler runs, since sign-out invalidates
+// it, which doesn't fit this response-body-driven shape.) Best-effort by
+// design: a logging failure here must never turn a successful auth
+// response into a failed one for the user, so every step is swallowed.
+async function logSignInOrSignUp(auditService: AuditService, path: string, bodyBuffer: Buffer): Promise<void> {
+  const isSignIn = path.endsWith("/sign-in/email");
+  const isSignUp = path.endsWith("/sign-up/email");
+  if (!isSignIn && !isSignUp) return;
+
+  try {
+    const body = JSON.parse(bodyBuffer.toString("utf-8")) as { user?: { id?: string } };
+    const actorUserId = body.user?.id;
+    if (actorUserId) {
+      await auditService.log({
+        actorUserId,
+        action: isSignIn ? "auth.sign_in" : "auth.sign_up",
+        resourceType: "user",
+        resourceId: actorUserId,
+      });
+    }
+  } catch {
+    // Best-effort — see doc comment above.
+  }
+}
+
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({ logger: true }),
   );
+  const auditService = app.get(AuditService);
 
   // Better Auth owns /api/v1/auth/* directly on the raw Fastify instance —
   // not a Nest controller — since its route surface (sign-up/email,
@@ -65,14 +98,37 @@ async function bootstrap() {
     instance.addContentTypeParser("application/json", { parseAs: "buffer" }, passthrough);
     instance.addContentTypeParser("*", { parseAs: "buffer" }, passthrough);
     instance.all("/api/v1/auth/*", async (request, reply) => {
-      const response = await auth.handler(toWebRequest(request));
+      const webRequest = toWebRequest(request);
+      const path = request.url.split("?")[0];
+      // Read before auth.handler runs — sign-out invalidates the very
+      // session logAuthEvent would otherwise need to look up afterward.
+      const preSignOutSession = path.endsWith("/sign-out")
+        ? await auth.api.getSession({ headers: fromNodeHeaders(request.headers) }).catch(() => null)
+        : null;
+
+      const response = await auth.handler(webRequest);
+      const bodyBuffer = Buffer.from(await response.arrayBuffer());
       reply.status(response.status);
       response.headers.forEach((value, key) => reply.header(key, value));
-      reply.send(Buffer.from(await response.arrayBuffer()));
+      reply.send(bodyBuffer);
+
+      if (response.status < 400) {
+        if (path.endsWith("/sign-out")) {
+          const actorUserId = preSignOutSession?.user?.id;
+          if (actorUserId) {
+            await auditService
+              .log({ actorUserId, action: "auth.sign_out", resourceType: "user", resourceId: actorUserId })
+              .catch(() => {});
+          }
+        } else {
+          await logSignInOrSignUp(auditService, path, bodyBuffer);
+        }
+      }
     });
   });
 
   app.setGlobalPrefix("api/v1");
+  setupOpenApi(app, "api/v1");
 
   const port = Number(process.env.PORT ?? 3001);
   await app.listen(port, "0.0.0.0");

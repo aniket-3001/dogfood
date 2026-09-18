@@ -42,7 +42,10 @@ export class GalleryController {
   ) {
     const resolvedTheme = theme === "dark" ? "dark" : "light";
     reply.header("Cache-Control", "public, max-age=60");
-    reply.header("X-Frame-Options", "ALLOWALL");
+    // No X-Frame-Options here: it has no "allow everyone" value (ALLOWALL
+    // isn't a real directive), so the standards-compliant way to permit
+    // embedding from any origin is to omit it and rely on CSP instead.
+    reply.header("Content-Security-Policy", "frame-ancestors *");
 
     try {
       const { items, eventName } = await this.gallery.listForWidget(eventId, {

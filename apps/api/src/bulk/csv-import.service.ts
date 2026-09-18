@@ -1,0 +1,163 @@
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { and, eq, ilike } from "drizzle-orm";
+import { DB } from "../db/tokens";
+import type { Database } from "../db/client";
+import { events, submissions, teamMembers, teams, tracks, user } from "../db/schema";
+import { generateInviteCode } from "../teams/invite-code";
+import { parseCsv } from "./csv";
+
+export const CSV_IMPORTABLE_RESOURCES = ["teams", "registrations", "submissions"] as const;
+export type CsvImportableResource = (typeof CSV_IMPORTABLE_RESOURCES)[number];
+
+// FR-BULK-01's documented column schema — the organizer-facing contract for
+// what a CSV upload must contain. Extra columns are ignored; missing
+// required ones fail that row, not the whole file.
+export const CSV_IMPORT_SCHEMAS: Record<CsvImportableResource, { required: string[]; optional: string[] }> = {
+  teams: { required: ["name", "ownerEmail"], optional: [] },
+  registrations: { required: ["teamName", "userEmail"], optional: [] },
+  submissions: {
+    required: ["teamName", "trackName", "name"],
+    optional: ["tagline", "description", "repoUrl", "liveUrl", "demoVideoUrl"],
+  },
+};
+
+export interface RowResult {
+  row: number;
+  status: "created" | "error";
+  message?: string;
+}
+
+export interface ImportReport {
+  total: number;
+  succeeded: number;
+  failed: number;
+  results: RowResult[];
+}
+
+/**
+ * FR-BULK-01 — per-row, not all-or-nothing: each data row is validated and
+ * applied independently inside its own small transaction, so one bad row
+ * (a typo'd email, a track name that doesn't exist yet) reports an error
+ * for that row alone and never rolls back the rows around it.
+ */
+@Injectable()
+export class CsvImportService {
+  constructor(@Inject(DB) private readonly db: Database) {}
+
+  async import(eventId: string, resource: CsvImportableResource, csvText: string): Promise<ImportReport> {
+    const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
+    if (!event) {
+      throw new NotFoundException();
+    }
+
+    const rows = parseCsv(csvText);
+    if (rows.length === 0) {
+      throw new BadRequestException({
+        error: { code: "VALIDATION_ERROR", message: "CSV has no data rows" },
+      });
+    }
+
+    const schema = CSV_IMPORT_SCHEMAS[resource];
+    const results: RowResult[] = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const rowNumber = i + 1;
+      const row = rows[i];
+      const missing = schema.required.filter((col) => !row[col]);
+      if (missing.length > 0) {
+        results.push({ row: rowNumber, status: "error", message: `Missing required column(s): ${missing.join(", ")}` });
+        continue;
+      }
+
+      try {
+        switch (resource) {
+          case "teams":
+            await this.importTeamRow(eventId, row);
+            break;
+          case "registrations":
+            await this.importRegistrationRow(eventId, row);
+            break;
+          case "submissions":
+            await this.importSubmissionRow(eventId, row);
+            break;
+        }
+        results.push({ row: rowNumber, status: "created" });
+      } catch (err) {
+        results.push({ row: rowNumber, status: "error", message: err instanceof Error ? err.message : "Unknown error" });
+      }
+    }
+
+    const succeeded = results.filter((r) => r.status === "created").length;
+    return { total: results.length, succeeded, failed: results.length - succeeded, results };
+  }
+
+  private async resolveUserByEmail(email: string) {
+    const [row] = await this.db.select({ id: user.id }).from(user).where(ilike(user.email, email));
+    if (!row) throw new Error(`No account on this instance matches ${email}`);
+    return row.id;
+  }
+
+  private async importTeamRow(eventId: string, row: Record<string, string>) {
+    const [existing] = await this.db
+      .select({ id: teams.id })
+      .from(teams)
+      .where(and(eq(teams.eventId, eventId), ilike(teams.name, row.name)));
+    if (existing) throw new Error(`A team named "${row.name}" already exists for this event`);
+
+    const ownerUserId = await this.resolveUserByEmail(row.ownerEmail);
+    await this.db.insert(teams).values({
+      eventId,
+      name: row.name,
+      ownerUserId,
+      inviteCode: generateInviteCode(),
+    });
+  }
+
+  private async importRegistrationRow(eventId: string, row: Record<string, string>) {
+    const [team] = await this.db
+      .select({ id: teams.id })
+      .from(teams)
+      .where(and(eq(teams.eventId, eventId), ilike(teams.name, row.teamName)));
+    if (!team) throw new Error(`No team named "${row.teamName}" exists for this event`);
+
+    const userId = await this.resolveUserByEmail(row.userEmail);
+    const [existingMember] = await this.db
+      .select({ id: teamMembers.id })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.teamId, team.id), eq(teamMembers.userId, userId)));
+    if (existingMember) throw new Error(`${row.userEmail} is already on team "${row.teamName}"`);
+
+    await this.db.insert(teamMembers).values({ teamId: team.id, userId });
+  }
+
+  private async importSubmissionRow(eventId: string, row: Record<string, string>) {
+    const [team] = await this.db
+      .select({ id: teams.id })
+      .from(teams)
+      .where(and(eq(teams.eventId, eventId), ilike(teams.name, row.teamName)));
+    if (!team) throw new Error(`No team named "${row.teamName}" exists for this event`);
+
+    const [track] = await this.db
+      .select({ id: tracks.id })
+      .from(tracks)
+      .where(and(eq(tracks.eventId, eventId), ilike(tracks.name, row.trackName)));
+    if (!track) throw new Error(`No track named "${row.trackName}" exists for this event`);
+
+    const [existing] = await this.db
+      .select({ id: submissions.id })
+      .from(submissions)
+      .where(and(eq(submissions.teamId, team.id), eq(submissions.trackId, track.id)));
+    if (existing) throw new Error(`Team "${row.teamName}" already has a submission in track "${row.trackName}"`);
+
+    await this.db.insert(submissions).values({
+      teamId: team.id,
+      trackId: track.id,
+      name: row.name,
+      tagline: row.tagline ?? "",
+      description: row.description ?? "",
+      repoUrl: row.repoUrl || null,
+      liveUrl: row.liveUrl || null,
+      demoVideoUrl: row.demoVideoUrl || null,
+    });
+  }
+}

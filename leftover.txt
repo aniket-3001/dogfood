@@ -1,0 +1,11 @@
+1) A REST API and webhooks covering every action the UI can take
+
+2) Certificate and record generation
+
+3) Signed, publicly verifiable judge participation records
+
+4) An embeddable gallery widget
+
+5) Bulk import and export, so an organizer can leave as easily as they arrived
+
+6) All features and entire website should be functional without any network as well. Let me know if there are any features which need network.
