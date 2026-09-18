@@ -4,6 +4,7 @@ import type { EventRole, EventRoleListEntry, MyEventInvite } from "@hackpulse/sh
 import { DB } from "../../db/tokens";
 import type { Database } from "../../db/client";
 import { events, eventInvites, eventRoles, judgeTrackScopes, teamMembers, teams, tracks, user } from "../../db/schema";
+import { AuditService } from "../../audit/audit.service";
 
 // Shared by judge invites and co-organizer invites — same pending →
 // accept/decline state machine either way (built first for judges this
@@ -14,7 +15,10 @@ import { events, eventInvites, eventRoles, judgeTrackScopes, teamMembers, teams,
 // identity checks are done here since the invitee isn't a role-holder yet).
 @Injectable()
 export class EventRoleInvitesService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly audit: AuditService,
+  ) {}
 
   async invite(
     eventId: string,
@@ -159,6 +163,20 @@ export class EventRoleInvitesService {
       await tx.update(eventInvites).set({ status: "accepted", respondedAt: new Date() }).where(eq(eventInvites.id, inviteId));
 
       return { eventRoleId: role.id };
+    }).then(async (result) => {
+      // FR-ABUSE-05 "role change" — logged after the transaction commits,
+      // never before; a logged action must have actually happened. Shared
+      // action name across both roles this service grants (judge,
+      // co-organizer) since it's the same consent-then-grant machinery.
+      await this.audit.log({
+        eventId,
+        actorUserId: currentUserId,
+        action: "event_role.granted",
+        resourceType: "event_role",
+        resourceId: result.eventRoleId,
+        metadata: { role: invite.role },
+      });
+      return result;
     });
   }
 

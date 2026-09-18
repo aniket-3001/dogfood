@@ -14,9 +14,10 @@ import { WebhooksModule } from "../webhooks/webhooks.module";
 import { PairwiseController } from "./pairwise/pairwise.controller";
 import { PairwiseService } from "./pairwise/pairwise.service";
 import { EventRoleInvitesModule } from "../common/event-roles/event-role-invites.module";
+import { AuditModule } from "../audit/audit.module";
 
 @Module({
-  imports: [WebhooksModule, EventRoleInvitesModule],
+  imports: [WebhooksModule, EventRoleInvitesModule, AuditModule],
   controllers: [
     JudgesController,
     RubricsController,
