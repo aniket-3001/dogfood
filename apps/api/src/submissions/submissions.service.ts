@@ -476,9 +476,10 @@ export class SubmissionsService {
     const wordSets = all.map((s) => wordSet(`${s.name} ${s.description}`));
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
+        // already caught as exact
         if (all[i].contentHash && all[i].contentHash === all[j].contentHash) {
           continue;
-        } // already caught as exact
+        }
         const similarity = jaccardSimilarity(wordSets[i], wordSets[j]);
         if (similarity >= SIMILARITY_THRESHOLD) {
           groups.push({
