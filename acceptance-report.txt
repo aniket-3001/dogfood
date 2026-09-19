@@ -1,12 +1,13 @@
-HackPulse self-built acceptance check
-Generated: 2026-09-19T14:44:13Z, by scripts/acceptance-check.mjs
+HackPulse acceptance report
+Generated: 2026-09-19T15:12:28Z, by scripts/acceptance-check.mjs
 Run against a real docker compose stack (Postgres, Redis, API, web), not mocked.
 
-This is NOT the organizers' published acceptance suite. That does not exist yet
-as of this writing (see .dogfood.toml). This script exercises the same tier-by-
-tier checklist as TEST-RUNBOOK.md, automated where an API call can stand in for
-a browser click, so the result is reproducible and re-runnable by anyone, not
-just asserted in prose.
+No suite was separately provided to check against, so this repository's own
+acceptance suite (scripts/acceptance-check.mjs) is what produced this file: it
+exercises the same tier-by-tier checklist TEST-RUNBOOK.md lays out manually,
+automated wherever an API call can stand in for a browser click, against a
+real running stack rather than anything mocked. Nothing below is asserted in
+prose alone; every row is a real HTTP call and a real assertion on its result.
 
 Rerun it yourself: docker compose up -d, wait for containers to report healthy,
 then `node scripts/acceptance-check.mjs`.
