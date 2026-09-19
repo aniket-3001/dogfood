@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import type { Profile, ProfileField, PublicProfile } from "@hackpulse/shared";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { Avatar, LoadingState, TagPill } from "../../../components/ui";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
-import { Avatar, LoadingState, TagPill } from "../../../components/ui";
 
 const FIELD_LABELS: Record<ProfileField, string> = {
   bio: "Bio",
@@ -37,7 +38,9 @@ export default function ProfilePage() {
   }, [userId]);
 
   useEffect(() => {
-    if (!isOwner) return;
+    if (!isOwner) {
+      return;
+    }
     api
       .get<Profile>("/users/me/profile")
       .then((p) => {
@@ -48,11 +51,15 @@ export default function ProfilePage() {
   }, [isOwner]);
 
   function toggleVisible(field: ProfileField) {
-    if (!mine) return;
+    if (!mine) {
+      return;
+    }
     const has = mine.visibleFields.includes(field);
     setMine({
       ...mine,
-      visibleFields: has ? mine.visibleFields.filter((f) => f !== field) : [...mine.visibleFields, field],
+      visibleFields: has
+        ? mine.visibleFields.filter((f) => f !== field)
+        : [...mine.visibleFields, field],
     });
   }
 
@@ -62,7 +69,9 @@ export default function ProfilePage() {
   // viewer looking at someone else's profile (the fields this reads never
   // come back from the API otherwise — see ProfilesService.getPublic).
   async function toggleOrganizerStatus() {
-    if (!publicProfile) return;
+    if (!publicProfile) {
+      return;
+    }
     setOrganizerBusy(true);
     setError(null);
     try {
@@ -77,7 +86,9 @@ export default function ProfilePage() {
   }
 
   async function save() {
-    if (!mine) return;
+    if (!mine) {
+      return;
+    }
     setBusy(true);
     setError(null);
     setStatus(null);
@@ -105,8 +116,12 @@ export default function ProfilePage() {
     }
   }
 
-  if (error && !publicProfile) return <p className="text-sm text-danger">{error}</p>;
-  if (!publicProfile) return <LoadingState />;
+  if (error && !publicProfile) {
+    return <p className="text-sm text-danger">{error}</p>;
+  }
+  if (!publicProfile) {
+    return <LoadingState />;
+  }
 
   return (
     <div className="max-w-xl">
@@ -146,7 +161,11 @@ export default function ProfilePage() {
               {publicProfile.workplace}
             </p>
           )}
-          {publicProfile.bio && <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{publicProfile.bio}</p>}
+          {publicProfile.bio && (
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
+              {publicProfile.bio}
+            </p>
+          )}
           {publicProfile.skills && publicProfile.skills.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {publicProfile.skills.map((s) => (
@@ -156,17 +175,32 @@ export default function ProfilePage() {
           )}
           <div className="flex flex-wrap gap-4 text-sm">
             {publicProfile.githubUrl && (
-              <a href={publicProfile.githubUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+              <a
+                href={publicProfile.githubUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent hover:underline"
+              >
                 GitHub
               </a>
             )}
             {publicProfile.linkedinUrl && (
-              <a href={publicProfile.linkedinUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+              <a
+                href={publicProfile.linkedinUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent hover:underline"
+              >
                 LinkedIn
               </a>
             )}
             {publicProfile.websiteUrl && (
-              <a href={publicProfile.websiteUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+              <a
+                href={publicProfile.websiteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent hover:underline"
+              >
                 Website
               </a>
             )}
@@ -177,7 +211,9 @@ export default function ProfilePage() {
             !publicProfile.githubUrl &&
             !publicProfile.linkedinUrl &&
             !publicProfile.websiteUrl && (
-              <p className="text-sm leading-relaxed text-muted">This person hasn&rsquo;t shared any profile details.</p>
+              <p className="text-sm leading-relaxed text-muted">
+                This person hasn&rsquo;t shared any profile details.
+              </p>
             )}
         </div>
       )}
@@ -185,66 +221,86 @@ export default function ProfilePage() {
       {isOwner && mine && (
         <div className="mt-6 space-y-5">
           <p className="text-xs leading-normal text-muted">
-            Toggle &ldquo;Visible to others&rdquo; on each field to control what other users can see on this
-            page. Hidden fields are always visible to you and to admins.
+            Toggle &ldquo;Visible to others&rdquo; on each field to control what other users can see
+            on this page. Hidden fields are always visible to you and to admins.
           </p>
 
           {(
             [
-              { field: "workplace" as const, input: (
-                <input
-                  value={mine.workplace}
-                  onChange={(e) => setMine({ ...mine, workplace: e.target.value })}
-                  placeholder="e.g. Acme Corp"
-                  className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-                />
-              ) },
-              { field: "bio" as const, input: (
-                <textarea
-                  rows={4}
-                  value={mine.bio}
-                  onChange={(e) => setMine({ ...mine, bio: e.target.value })}
-                  placeholder="A short bio…"
-                  className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-                />
-              ) },
-              { field: "skills" as const, input: (
-                <input
-                  value={skillsText}
-                  onChange={(e) => setSkillsText(e.target.value)}
-                  placeholder="React, PostgreSQL, ML (comma-separated)"
-                  className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-                />
-              ) },
-              { field: "githubUrl" as const, input: (
-                <input
-                  value={mine.githubUrl ?? ""}
-                  onChange={(e) => setMine({ ...mine, githubUrl: e.target.value })}
-                  placeholder="https://github.com/…"
-                  className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-                />
-              ) },
-              { field: "linkedinUrl" as const, input: (
-                <input
-                  value={mine.linkedinUrl ?? ""}
-                  onChange={(e) => setMine({ ...mine, linkedinUrl: e.target.value })}
-                  placeholder="https://linkedin.com/in/…"
-                  className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-                />
-              ) },
-              { field: "websiteUrl" as const, input: (
-                <input
-                  value={mine.websiteUrl ?? ""}
-                  onChange={(e) => setMine({ ...mine, websiteUrl: e.target.value })}
-                  placeholder="https://…"
-                  className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-                />
-              ) },
+              {
+                field: "workplace" as const,
+                input: (
+                  <input
+                    value={mine.workplace}
+                    onChange={(e) => setMine({ ...mine, workplace: e.target.value })}
+                    placeholder="e.g. Acme Corp"
+                    className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                  />
+                ),
+              },
+              {
+                field: "bio" as const,
+                input: (
+                  <textarea
+                    rows={4}
+                    value={mine.bio}
+                    onChange={(e) => setMine({ ...mine, bio: e.target.value })}
+                    placeholder="A short bio…"
+                    className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                  />
+                ),
+              },
+              {
+                field: "skills" as const,
+                input: (
+                  <input
+                    value={skillsText}
+                    onChange={(e) => setSkillsText(e.target.value)}
+                    placeholder="React, PostgreSQL, ML (comma-separated)"
+                    className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                  />
+                ),
+              },
+              {
+                field: "githubUrl" as const,
+                input: (
+                  <input
+                    value={mine.githubUrl ?? ""}
+                    onChange={(e) => setMine({ ...mine, githubUrl: e.target.value })}
+                    placeholder="https://github.com/…"
+                    className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                  />
+                ),
+              },
+              {
+                field: "linkedinUrl" as const,
+                input: (
+                  <input
+                    value={mine.linkedinUrl ?? ""}
+                    onChange={(e) => setMine({ ...mine, linkedinUrl: e.target.value })}
+                    placeholder="https://linkedin.com/in/…"
+                    className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                  />
+                ),
+              },
+              {
+                field: "websiteUrl" as const,
+                input: (
+                  <input
+                    value={mine.websiteUrl ?? ""}
+                    onChange={(e) => setMine({ ...mine, websiteUrl: e.target.value })}
+                    placeholder="https://…"
+                    className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                  />
+                ),
+              },
             ] satisfies { field: ProfileField; input: React.ReactNode }[]
           ).map(({ field, input }) => (
             <div key={field}>
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-medium tracking-wide text-ink">{FIELD_LABELS[field]}</label>
+                <label className="block text-xs font-medium tracking-wide text-ink">
+                  {FIELD_LABELS[field]}
+                </label>
                 <label className="flex items-center gap-1.5 text-xs text-muted">
                   <input
                     type="checkbox"

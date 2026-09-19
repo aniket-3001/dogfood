@@ -1,10 +1,11 @@
+import type { CurrentUser } from "@hackpulse/shared";
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { fromNodeHeaders } from "better-auth/node";
-import type { CurrentUser } from "@hackpulse/shared";
+
+import { IS_PUBLIC_KEY } from "../common/decorators/public.decorator";
 import { auth } from "./auth.config";
 import { AuthService } from "./auth.service";
-import { IS_PUBLIC_KEY } from "../common/decorators/public.decorator";
 
 interface RequestLike {
   headers: Record<string, string | string[] | undefined>;
@@ -35,9 +36,7 @@ export class AuthGuard implements CanActivate {
       headers: fromNodeHeaders(request.headers),
     });
 
-    request.user = session
-      ? await this.authService.toCurrentUser(session.user as never)
-      : null;
+    request.user = session ? await this.authService.toCurrentUser(session.user as never) : null;
 
     if (!isPublic && !request.user) {
       throw new UnauthorizedException();

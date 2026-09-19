@@ -3,11 +3,15 @@
  * (join in whatever's useful for a human — e.g. judge email, not just
  * judge_user_id) rather than dumping raw table columns. */
 export function toCsv(rows: Record<string, unknown>[]): string {
-  if (rows.length === 0) return "";
+  if (rows.length === 0) {
+    return "";
+  }
 
   const headers = Object.keys(rows[0]);
   const escape = (value: unknown): string => {
-    if (value === null || value === undefined) return "";
+    if (value === null || value === undefined) {
+      return "";
+    }
     let s: string;
     if (value instanceof Date) {
       s = value.toISOString();
@@ -74,14 +78,18 @@ function parseCsvRows(text: string): string[][] {
   // extra all-empty row) so callers don't have to special-case it.
   if (rows.length > 0) {
     const last = rows[rows.length - 1];
-    if (last.length === 1 && last[0] === "") rows.pop();
+    if (last.length === 1 && last[0] === "") {
+      rows.pop();
+    }
   }
   return rows;
 }
 
 export function parseCsv(text: string): Record<string, string>[] {
   const rows = parseCsvRows(text);
-  if (rows.length === 0) return [];
+  if (rows.length === 0) {
+    return [];
+  }
   const [header, ...dataRows] = rows;
   return dataRows.map((row) =>
     Object.fromEntries(header.map((column, i) => [column.trim(), (row[i] ?? "").trim()])),

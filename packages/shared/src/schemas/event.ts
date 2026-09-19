@@ -117,7 +117,10 @@ export const CreateCustomQuestionInput = z
     required: z.boolean().default(false),
   })
   .refine(
-    (v) => (v.type === "single_select" || v.type === "multi_select" ? !!v.options && v.options.length > 0 : true),
+    (v) =>
+      v.type === "single_select" || v.type === "multi_select"
+        ? !!v.options && v.options.length > 0
+        : true,
     { message: "options is required for single_select/multi_select questions", path: ["options"] },
   );
 export type CreateCustomQuestionInput = z.infer<typeof CreateCustomQuestionInput>;

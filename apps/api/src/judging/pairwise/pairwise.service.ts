@@ -1,29 +1,30 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import type { PairwiseCompareInput } from "@hackpulse/shared";
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { and, desc, eq } from "drizzle-orm";
-import type { CurrentUser, PairwiseCompareInput } from "@hackpulse/shared";
-import { DB } from "../../db/tokens";
+
+import { JudgeTrackScopeService } from "../../common/judge-track-scope.service";
 import type { Database } from "../../db/client";
-import { eventRoles, judgeTrackScopes, pairwiseComparisons, pairwiseRankings, submissions } from "../../db/schema";
-import { rank, bootstrapConfidenceIntervals, type Comparison } from "./bradley-terry";
+import { pairwiseComparisons, pairwiseRankings, submissions } from "../../db/schema";
+import { DB } from "../../db/tokens";
+import { latestByKey } from "../latest-by-key.util";
+import { bootstrapConfidenceIntervals, type Comparison, rank } from "./bradley-terry";
 
 @Injectable()
 export class PairwiseService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly judgeTrackScope: JudgeTrackScopeService,
+  ) {}
 
   private async assertJudgeScoped(eventId: string, trackId: string, judgeUserId: string) {
-    const [row] = await this.db
-      .select({ id: judgeTrackScopes.id })
-      .from(judgeTrackScopes)
-      .innerJoin(eventRoles, eq(eventRoles.id, judgeTrackScopes.eventRoleId))
-      .where(
-        and(
-          eq(eventRoles.eventId, eventId),
-          eq(eventRoles.userId, judgeUserId),
-          eq(eventRoles.role, "judge"),
-          eq(judgeTrackScopes.trackId, trackId),
-        ),
-      );
-    if (!row) {
+    const scoped = await this.judgeTrackScope.isScoped(eventId, judgeUserId, trackId);
+    if (!scoped) {
       throw new ForbiddenException();
     }
   }
@@ -39,14 +40,22 @@ export class PairwiseService {
       .where(and(eq(submissions.trackId, trackId), eq(submissions.status, "submitted")));
     if (subs.length < 2) {
       throw new BadRequestException({
-        error: { code: "VALIDATION_ERROR", message: "Need at least two submitted projects in this track" },
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Need at least two submitted projects in this track",
+        },
       });
     }
 
     const prior = await this.db
       .select()
       .from(pairwiseComparisons)
-      .where(and(eq(pairwiseComparisons.trackId, trackId), eq(pairwiseComparisons.judgeUserId, judgeUserId)));
+      .where(
+        and(
+          eq(pairwiseComparisons.trackId, trackId),
+          eq(pairwiseComparisons.judgeUserId, judgeUserId),
+        ),
+      );
 
     const countBySubmission = new Map(subs.map((s) => [s.id, 0]));
     const comparedPairs = new Set<string>();
@@ -108,12 +117,16 @@ export class PairwiseService {
       .from(submissions)
       .where(and(eq(submissions.trackId, trackId), eq(submissions.status, "submitted")));
     const items = subs.map((s) => s.id);
-    if (items.length === 0) return;
+    if (items.length === 0) {
+      return;
+    }
 
     const rows = await this.db
       .select()
       .from(pairwiseComparisons)
-      .where(and(eq(pairwiseComparisons.eventId, eventId), eq(pairwiseComparisons.trackId, trackId)));
+      .where(
+        and(eq(pairwiseComparisons.eventId, eventId), eq(pairwiseComparisons.trackId, trackId)),
+      );
     const comparisons: Comparison[] = rows.map((r) => ({
       a: r.submissionAId,
       b: r.submissionBId,
@@ -146,10 +159,6 @@ export class PairwiseService {
       .where(and(eq(pairwiseRankings.eventId, eventId), eq(pairwiseRankings.trackId, trackId)))
       .orderBy(desc(pairwiseRankings.computedAt));
 
-    const latest = new Map<string, (typeof rows)[number]>();
-    for (const row of rows) {
-      if (!latest.has(row.submissionId)) latest.set(row.submissionId, row);
-    }
-    return [...latest.values()].sort((a, b) => a.rank - b.rank);
+    return latestByKey(rows, (r) => r.submissionId);
   }
 }

@@ -1,11 +1,20 @@
-import { ForbiddenException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, eq, isNull } from "drizzle-orm";
 import type { CreateCommentInput, CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
-import type { Database } from "../db/client";
-import { comments, events, submissions, teams } from "../db/schema";
-import { RateLimiterService } from "../common/rate-limiter.service";
+import {
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { and, eq, isNull } from "drizzle-orm";
+
 import { isEventOrganizer } from "../common/auth/is-event-organizer";
+import { RateLimiterService } from "../common/rate-limiter.service";
+import type { Database } from "../db/client";
+import { comments } from "../db/schema";
+import { loadSubmissionWithEvent } from "../db/submission-lookups";
+import { DB } from "../db/tokens";
 
 @Injectable()
 export class CommentsService {
@@ -14,23 +23,10 @@ export class CommentsService {
     private readonly rateLimiter: RateLimiterService,
   ) {}
 
-  private async loadSubmissionWithEvent(submissionId: string) {
-    const [row] = await this.db
-      .select({ submission: submissions, event: events })
-      .from(submissions)
-      .innerJoin(teams, eq(teams.id, submissions.teamId))
-      .innerJoin(events, eq(events.id, teams.eventId))
-      .where(eq(submissions.id, submissionId));
-    if (!row) {
-      throw new NotFoundException();
-    }
-    return row;
-  }
-
   // FR-COMMENT-01 — any authenticated user may comment on a submitted,
   // visible project. FR-ABUSE-01 — rate limited per author.
   async create(submissionId: string, input: CreateCommentInput, currentUser: CurrentUser) {
-    const { submission, event } = await this.loadSubmissionWithEvent(submissionId);
+    const { submission, event } = await loadSubmissionWithEvent(this.db, submissionId);
     if (submission.status !== "submitted" || event.galleryVisibility === "hidden") {
       throw new NotFoundException();
     }
@@ -73,7 +69,7 @@ export class CommentsService {
       throw new NotFoundException();
     }
 
-    const { event } = await this.loadSubmissionWithEvent(comment.submissionId);
+    const { event } = await loadSubmissionWithEvent(this.db, comment.submissionId);
 
     if (comment.authorUserId !== currentUser.id && !isEventOrganizer(currentUser, event.id)) {
       throw new ForbiddenException();

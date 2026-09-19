@@ -1,11 +1,12 @@
 "use client";
 
+import type { EventStatus } from "@hackpulse/shared";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import type { EventStatus } from "@hackpulse/shared";
-import { api } from "../../lib/api";
+
 import { LoadingState, StatusBadge } from "../../components/ui";
+import { api } from "../../lib/api";
 
 interface SearchResults {
   events: { id: string; name: string; status: EventStatus }[];
@@ -43,7 +44,9 @@ function SearchPageInner() {
   const debounceRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    if (debounceRef.current) {
+      window.clearTimeout(debounceRef.current);
+    }
     const trimmed = query.trim();
     if (trimmed.length < 2) {
       setResults(null);
@@ -62,7 +65,9 @@ function SearchPageInner() {
   }, [query]);
 
   const trimmed = query.trim();
-  const hasResults = results && (results.events.length > 0 || results.submissions.length > 0 || results.users.length > 0);
+  const hasResults =
+    results &&
+    (results.events.length > 0 || results.submissions.length > 0 || results.users.length > 0);
 
   return (
     <div>
@@ -100,12 +105,18 @@ function SearchPageInner() {
           {results.events.length > 0 && (
             <section>
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-                Events{results.eventsHasMore ? ` (showing first ${results.events.length}, refine your search for the rest)` : ""}
+                Events
+                {results.eventsHasMore
+                  ? ` (showing first ${results.events.length}, refine your search for the rest)`
+                  : ""}
               </h2>
               <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
                 {results.events.map((e) => (
                   <li key={e.id}>
-                    <Link href={`/events/${e.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-alt">
+                    <Link
+                      href={`/events/${e.id}`}
+                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-alt"
+                    >
                       <span className="text-sm font-medium text-ink">{e.name}</span>
                       <StatusBadge status={e.status} />
                     </Link>
@@ -119,12 +130,17 @@ function SearchPageInner() {
             <section>
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
                 Projects
-                {results.submissionsHasMore ? ` (showing first ${results.submissions.length}, refine your search for the rest)` : ""}
+                {results.submissionsHasMore
+                  ? ` (showing first ${results.submissions.length}, refine your search for the rest)`
+                  : ""}
               </h2>
               <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
                 {results.submissions.map((s) => (
                   <li key={s.id}>
-                    <Link href={`/submissions/${s.id}`} className="block px-4 py-3 hover:bg-surface-alt">
+                    <Link
+                      href={`/submissions/${s.id}`}
+                      className="block px-4 py-3 hover:bg-surface-alt"
+                    >
                       <p className="text-sm font-medium text-ink">
                         {s.name} <span className="font-normal text-muted">in {s.eventName}</span>
                       </p>
@@ -139,12 +155,18 @@ function SearchPageInner() {
           {results.users.length > 0 && (
             <section>
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-                People{results.usersHasMore ? ` (showing first ${results.users.length}, refine your search for the rest)` : ""}
+                People
+                {results.usersHasMore
+                  ? ` (showing first ${results.users.length}, refine your search for the rest)`
+                  : ""}
               </h2>
               <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
                 {results.users.map((u) => (
                   <li key={u.id}>
-                    <Link href={`/users/${u.id}`} className="block px-4 py-3 text-sm font-medium text-ink hover:bg-surface-alt">
+                    <Link
+                      href={`/users/${u.id}`}
+                      className="block px-4 py-3 text-sm font-medium text-ink hover:bg-surface-alt"
+                    >
                       {u.name}
                     </Link>
                   </li>

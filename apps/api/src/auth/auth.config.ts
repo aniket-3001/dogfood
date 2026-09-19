@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+
 import { db } from "../db/client";
 
 // ADR-005: Better Auth, self-hosted against our own Postgres instance via the
@@ -13,7 +14,10 @@ export const auth = betterAuth({
   // request is proxied server-to-server through it to this API (ADR-002) —
   // Better Auth checks the Origin header against this list regardless of
   // which service physically receives the request.
-  trustedOrigins: [process.env.WEB_ORIGIN ?? "http://localhost:3000", process.env.BETTER_AUTH_URL ?? "http://localhost:3001"],
+  trustedOrigins: [
+    process.env.WEB_ORIGIN ?? "http://localhost:3000",
+    process.env.BETTER_AUTH_URL ?? "http://localhost:3001",
+  ],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 10,

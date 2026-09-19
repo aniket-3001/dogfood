@@ -1,15 +1,16 @@
-import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import type { CurrentUser } from "@hackpulse/shared";
 import { InjectQueue } from "@nestjs/bullmq";
+import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { Queue } from "bullmq";
 import { eq } from "drizzle-orm";
-import type { CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
+import { canonicalStringify } from "../audit/audit.service";
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 import type { Database } from "../db/client";
 import { certificates, events, judgeParticipationRecords, user } from "../db/schema";
-import { SigningKeyService } from "./signing-key.service";
-import { canonicalStringify } from "../audit/audit.service";
+import { DB } from "../db/tokens";
 import { WebhooksService } from "../webhooks/webhooks.service";
-import { isEventOrganizer } from "../common/auth/is-event-organizer";
+import { SigningKeyService } from "./signing-key.service";
 
 export const CERTIFICATES_DIR = process.env.CERTIFICATES_DIR ?? "./data/certificates";
 
@@ -46,7 +47,10 @@ export class CertificatesService {
   }
 
   async getCertificate(certificateId: string, currentUser: CurrentUser) {
-    const [cert] = await this.db.select().from(certificates).where(eq(certificates.id, certificateId));
+    const [cert] = await this.db
+      .select()
+      .from(certificates)
+      .where(eq(certificates.id, certificateId));
     if (!cert) {
       throw new NotFoundException();
     }

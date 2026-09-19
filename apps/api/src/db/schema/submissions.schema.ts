@@ -1,4 +1,5 @@
 import { index, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+
 import { user } from "./auth.schema";
 import { submissionStatusEnum } from "./enums";
 import { customQuestions, tracks } from "./events.schema";

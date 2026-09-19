@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import type { Event, Submission } from "@hackpulse/shared";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { LoadingState } from "../../../../components/ui";
 import { api, ApiError } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
-import { LoadingState } from "../../../../components/ui";
 
 function getVoterToken(): string {
   const key = "hackpulse_voter_token";
@@ -30,14 +31,23 @@ export default function VotePage() {
   const emailGated = !user && event?.votingAccess === "email_gated";
 
   function headers(): Record<string, string> {
-    if (user) return {};
-    if (emailGated) return { "X-Voter-Email": voterEmail.trim() };
+    if (user) {
+      return {};
+    }
+    if (emailGated) {
+      return { "X-Voter-Email": voterEmail.trim() };
+    }
     return { "X-Voter-Token": getVoterToken() };
   }
 
   useEffect(() => {
-    api.get<Event>(`/events/${eventId}`).then(setEvent).catch(() => {});
-    fetch(`/api/v1/events/${eventId}/ballot`, { headers: user ? {} : { "X-Voter-Token": getVoterToken() } })
+    api
+      .get<Event>(`/events/${eventId}`)
+      .then(setEvent)
+      .catch(() => {});
+    fetch(`/api/v1/events/${eventId}/ballot`, {
+      headers: user ? {} : { "X-Voter-Token": getVoterToken() },
+    })
       .then((r) => r.json())
       .then(setBallot)
       .catch(() => setError("Failed to load ballot"));
@@ -58,15 +68,21 @@ export default function VotePage() {
         body: JSON.stringify({ submissionId, votes: votesInput[submissionId] ?? 1 }),
       });
       const body = await res.json();
-      if (!res.ok) throw new ApiError(res.status, body?.error?.code, body?.error?.message ?? "Vote failed");
+      if (!res.ok) {
+        throw new ApiError(res.status, body?.error?.code, body?.error?.message ?? "Vote failed");
+      }
       setMessage(`Vote recorded (cost: ${body.costPaid ?? 1}).`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to vote");
     }
   }
 
-  if (error && !ballot) return <p className="text-sm text-danger">{error}</p>;
-  if (!ballot) return <LoadingState />;
+  if (error && !ballot) {
+    return <p className="text-sm text-danger">{error}</p>;
+  }
+  if (!ballot) {
+    return <LoadingState />;
+  }
 
   return (
     <div>
@@ -87,13 +103,21 @@ export default function VotePage() {
             className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
           <p className="mt-1 text-xs leading-normal text-muted">
-            This event limits one vote per email address. We don&rsquo;t verify you own it, since it&rsquo;s
-            only used to prevent one person voting many times from the same browser.
+            This event limits one vote per email address. We don&rsquo;t verify you own it, since
+            it&rsquo;s only used to prevent one person voting many times from the same browser.
           </p>
         </div>
       )}
-      {error && <p data-testid="vote-error" className="mt-2 text-sm text-danger">{error}</p>}
-      {message && <p data-testid="vote-message" className="mt-2 text-sm text-success">{message}</p>}
+      {error && (
+        <p data-testid="vote-error" className="mt-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p data-testid="vote-message" className="mt-2 text-sm text-success">
+          {message}
+        </p>
+      )}
 
       <div className="mt-6 space-y-3">
         {ballot.map((s) => (
@@ -121,7 +145,10 @@ export default function VotePage() {
                     // corrected immediately rather than left to bounce back
                     // as a server error.
                     const raw = Math.floor(Number(e.target.value));
-                    setVotesInput({ ...votesInput, [s.id]: Number.isFinite(raw) ? Math.max(1, raw) : 1 });
+                    setVotesInput({
+                      ...votesInput,
+                      [s.id]: Number.isFinite(raw) ? Math.max(1, raw) : 1,
+                    });
                   }}
                   className="w-16 rounded-md border border-line px-2 py-1 text-sm"
                 />

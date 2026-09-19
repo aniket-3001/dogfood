@@ -1,6 +1,7 @@
-import { Controller, Get, Param, Query } from "@nestjs/common";
-import { NormalizationService } from "./normalization.service";
+import { Controller, Get, Query } from "@nestjs/common";
+
 import { Roles } from "../common/decorators/roles.decorator";
+import { NormalizationService } from "./normalization.service";
 
 @Controller("events/:eventId/judging/results")
 export class ResultsController {

@@ -1,12 +1,19 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { useParams } from "next/navigation";
 import type { Event, Prize, Submission, Track } from "@hackpulse/shared";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import {
+  CountdownChip,
+  LoadingState,
+  StatusBadge,
+  ThumbnailOrInitials,
+  VoteBadge,
+} from "../../../components/ui";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
-import { CountdownChip, LoadingState, StatusBadge, ThumbnailOrInitials, VoteBadge } from "../../../components/ui";
 
 interface VoteTallyRow {
   submissionId: string;
@@ -41,9 +48,15 @@ export default function EventPage() {
 
   const loadGallery = (opts: { search: string; track: string; tag: string }) => {
     const params = new URLSearchParams();
-    if (opts.search) params.set("search", opts.search);
-    if (opts.track) params.set("track", opts.track);
-    if (opts.tag) params.set("tag", opts.tag);
+    if (opts.search) {
+      params.set("search", opts.search);
+    }
+    if (opts.track) {
+      params.set("track", opts.track);
+    }
+    if (opts.tag) {
+      params.set("tag", opts.tag);
+    }
     const qs = params.toString();
     api
       .get<{ items: Submission[] }>(`/events/${eventId}/gallery${qs ? `?${qs}` : ""}`)
@@ -70,7 +83,9 @@ export default function EventPage() {
         if (e.status === "results_published") {
           api
             .get<VoteTallyRow[]>(`/events/${eventId}/votes/tally`)
-            .then((rows) => setTally(Object.fromEntries(rows.map((r) => [r.submissionId, r.totalVotes]))))
+            .then((rows) =>
+              setTally(Object.fromEntries(rows.map((r) => [r.submissionId, r.totalVotes]))),
+            )
             .catch(() => {});
         }
       })
@@ -91,7 +106,9 @@ export default function EventPage() {
   // wasteful); the track/tag filters re-fetch immediately since they're
   // discrete choices, not free text.
   useEffect(() => {
-    if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
+    if (searchDebounceRef.current) {
+      window.clearTimeout(searchDebounceRef.current);
+    }
     searchDebounceRef.current = window.setTimeout(() => {
       loadGallery({ search, track: trackFilter, tag: tagFilter });
     }, 300);
@@ -118,7 +135,9 @@ export default function EventPage() {
       api.get<Submission[]>(`/events/${eventId}/submissions/mine`).catch(() => []),
       api.get<ResultsResponse>(`/events/${eventId}/results`).catch(() => null),
     ]).then(([mine, results]) => {
-      if (cancelled || !results || mine.length === 0) return;
+      if (cancelled || !results || mine.length === 0) {
+        return;
+      }
       const mineIds = new Set(mine.map((s) => s.id));
       const wins = [
         ...results.rubricResults
@@ -142,8 +161,12 @@ export default function EventPage() {
   const isOrganizer = role === "organizer";
   const isJudge = role === "judge";
 
-  if (error) return <p className="text-sm text-danger">{error}</p>;
-  if (!event) return <LoadingState />;
+  if (error) {
+    return <p className="text-sm text-danger">{error}</p>;
+  }
+  if (!event) {
+    return <LoadingState />;
+  }
 
   return (
     <div>
@@ -160,14 +183,17 @@ export default function EventPage() {
           data-testid="win-banner"
           className="mb-6 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm leading-relaxed text-ink"
         >
-          Congratulations! Your team placed <strong>#1</strong> in <strong>{wonIn.join(", ")}</strong>.
+          Congratulations! Your team placed <strong>#1</strong> in{" "}
+          <strong>{wonIn.join(", ")}</strong>.
         </div>
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={event.status} />
-            {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
+            {event.status === "submissions_open" && (
+              <CountdownChip deadline={event.submissionCloseAt} />
+            )}
           </div>
           <h1 className="mt-2 text-h1 font-semibold text-ink">{event.name}</h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">{event.description}</p>
@@ -236,14 +262,19 @@ export default function EventPage() {
             {prizes.map((p) => {
               const track = p.trackId ? tracks.find((t) => t.id === p.trackId) : null;
               return (
-                <div key={p.id} className="rounded-lg border border-line bg-surface-alt px-3 py-2.5">
+                <div
+                  key={p.id}
+                  className="rounded-lg border border-line bg-surface-alt px-3 py-2.5"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-ink">{p.name}</span>
                     <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-muted">
                       {track ? track.name : "Overall"}
                     </span>
                   </div>
-                  {p.description && <p className="mt-1 text-sm leading-relaxed text-muted">{p.description}</p>}
+                  {p.description && (
+                    <p className="mt-1 text-sm leading-relaxed text-muted">{p.description}</p>
+                  )}
                 </div>
               );
             })}
@@ -322,13 +353,19 @@ export default function EventPage() {
                 <p className="mt-1 text-sm leading-relaxed text-muted">{s.tagline}</p>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {s.techTags.map((t) => (
-                    <span key={t} className="rounded-full bg-surface-alt px-2 py-0.5 text-xs text-muted">
+                    <span
+                      key={t}
+                      className="rounded-full bg-surface-alt px-2 py-0.5 text-xs text-muted"
+                    >
                       {t}
                     </span>
                   ))}
                 </div>
                 <div className="mt-auto flex gap-3 pt-3">
-                  <Link href={`/submissions/${s.id}`} className="text-sm text-accent hover:underline">
+                  <Link
+                    href={`/submissions/${s.id}`}
+                    className="text-sm text-accent hover:underline"
+                  >
                     Details & comments →
                   </Link>
                   {s.liveUrl && (

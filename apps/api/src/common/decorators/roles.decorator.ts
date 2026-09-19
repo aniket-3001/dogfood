@@ -1,5 +1,5 @@
-import { SetMetadata } from "@nestjs/common";
 import type { EventRole } from "@hackpulse/shared";
+import { SetMetadata } from "@nestjs/common";
 
 export const ROLES_KEY = "hackpulse:roles";
 

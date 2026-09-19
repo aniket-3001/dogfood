@@ -1,8 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import { judgeAssignments, normalizedResults, scores, user } from "../db/schema";
+import { DB } from "../db/tokens";
+import { latestByKey } from "./latest-by-key.util";
 
 // Below this, a judge's per-submission z-scores are treated as identical
 // for divergence purposes — avoids flagging "-0.28 vs -0.31" as somehow
@@ -36,7 +38,9 @@ function pearsonCorrelation(a: number[], b: number[]): number {
   // Either side has zero variance (e.g. a near-zero-variance judge, whose
   // z-scores are already flagged separately) — no ordering signal to
   // correlate, so no divergence claim either way.
-  if (varA === 0 || varB === 0) return 0;
+  if (varA === 0 || varB === 0) {
+    return 0;
+  }
   return cov / Math.sqrt(varA * varB);
 }
 
@@ -63,8 +67,12 @@ function pearsonCorrelation(a: number[], b: number[]): number {
 export class NormalizationService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  async recompute(rubricId: string) {
-    const submitted = await this.db
+  // Shared by recompute() and getOutlierJudges() below — both start from
+  // the same "every submitted score for this rubric, joined to who judged
+  // it" query and the same per-judge mean/stddev, then diverge on what
+  // they do with it (aggregate per submission vs. flag the judge).
+  private async fetchSubmittedScores(rubricId: string) {
+    return this.db
       .select({
         rawWeightedScore: scores.rawWeightedScore,
         submissionId: judgeAssignments.submissionId,
@@ -73,25 +81,40 @@ export class NormalizationService {
       .from(scores)
       .innerJoin(judgeAssignments, eq(judgeAssignments.id, scores.judgeAssignmentId))
       .where(and(eq(scores.rubricId, rubricId), eq(scores.status, "submitted")));
+  }
 
-    if (submitted.length === 0) {
-      return;
-    }
-
+  private groupByJudge(
+    submitted: { judgeUserId: string; rawWeightedScore: string | null }[],
+  ): Map<string, number[]> {
     const byJudge = new Map<string, number[]>();
     for (const row of submitted) {
-      const raw = Number(row.rawWeightedScore);
       const arr = byJudge.get(row.judgeUserId) ?? [];
-      arr.push(raw);
+      arr.push(Number(row.rawWeightedScore));
       byJudge.set(row.judgeUserId, arr);
     }
+    return byJudge;
+  }
 
+  private computeJudgeStats(
+    byJudge: Map<string, number[]>,
+  ): Map<string, { mean: number; stddev: number }> {
     const judgeStats = new Map<string, { mean: number; stddev: number }>();
     for (const [judgeId, values] of byJudge) {
       const mean = values.reduce((a, b) => a + b, 0) / values.length;
       const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
       judgeStats.set(judgeId, { mean, stddev: Math.sqrt(variance) });
     }
+    return judgeStats;
+  }
+
+  async recompute(rubricId: string) {
+    const submitted = await this.fetchSubmittedScores(rubricId);
+    if (submitted.length === 0) {
+      return;
+    }
+
+    const byJudge = this.groupByJudge(submitted);
+    const judgeStats = this.computeJudgeStats(byJudge);
 
     const bySubmission = new Map<string, { raw: number[]; normalized: number[] }>();
     for (const row of submitted) {
@@ -136,13 +159,7 @@ export class NormalizationService {
       .where(eq(normalizedResults.rubricId, rubricId))
       .orderBy(desc(normalizedResults.computedAt));
 
-    const latest = new Map<string, (typeof rows)[number]>();
-    for (const row of rows) {
-      if (!latest.has(row.submissionId)) {
-        latest.set(row.submissionId, row);
-      }
-    }
-    return [...latest.values()].sort((a, b) => a.rank - b.rank);
+    return latestByKey(rows, (r) => r.submissionId);
   }
 
   // Normalization Proof bonus: raw scores, normalized scores, and the
@@ -170,31 +187,13 @@ export class NormalizationService {
   // that table only stores the aggregated per-submission mean, not each
   // judge's individual z-score that fed into it.
   async getOutlierJudges(rubricId: string) {
-    const submitted = await this.db
-      .select({
-        rawWeightedScore: scores.rawWeightedScore,
-        submissionId: judgeAssignments.submissionId,
-        judgeUserId: judgeAssignments.judgeUserId,
-      })
-      .from(scores)
-      .innerJoin(judgeAssignments, eq(judgeAssignments.id, scores.judgeAssignmentId))
-      .where(and(eq(scores.rubricId, rubricId), eq(scores.status, "submitted")));
-
-    if (submitted.length === 0) return [];
-
-    const byJudge = new Map<string, number[]>();
-    for (const row of submitted) {
-      const arr = byJudge.get(row.judgeUserId) ?? [];
-      arr.push(Number(row.rawWeightedScore));
-      byJudge.set(row.judgeUserId, arr);
+    const submitted = await this.fetchSubmittedScores(rubricId);
+    if (submitted.length === 0) {
+      return [];
     }
 
-    const judgeStats = new Map<string, { mean: number; stddev: number }>();
-    for (const [judgeId, values] of byJudge) {
-      const mean = values.reduce((a, b) => a + b, 0) / values.length;
-      const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
-      judgeStats.set(judgeId, { mean, stddev: Math.sqrt(variance) });
-    }
+    const byJudge = this.groupByJudge(submitted);
+    const judgeStats = this.computeJudgeStats(byJudge);
 
     // z-score per (judge, submission), plus the inverse index (per
     // submission, every judge's z) needed to compute each judge's peers'
@@ -216,7 +215,10 @@ export class NormalizationService {
     }
 
     const judgeIds = [...byJudge.keys()];
-    const names = await this.db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, judgeIds));
+    const names = await this.db
+      .select({ id: user.id, name: user.name })
+      .from(user)
+      .where(inArray(user.id, judgeIds));
     const nameById = new Map(names.map((n) => [n.id, n.name]));
 
     const flagged: {
@@ -236,8 +238,12 @@ export class NormalizationService {
       const mine: number[] = [];
       const peerMeans: number[] = [];
       for (const [submissionId, z] of zByJudge.get(judgeId)!) {
-        const others = judgesBySubmission.get(submissionId)!.filter((p) => p.judgeUserId !== judgeId);
-        if (others.length === 0) continue;
+        const others = judgesBySubmission
+          .get(submissionId)!
+          .filter((p) => p.judgeUserId !== judgeId);
+        if (others.length === 0) {
+          continue;
+        }
         mine.push(z);
         peerMeans.push(others.reduce((s, p) => s + p.z, 0) / others.length);
       }

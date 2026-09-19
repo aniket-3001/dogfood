@@ -21,11 +21,16 @@ import { useCallback, useState } from "react";
 // appeared later. A callback ref fixes this at the root: it fires exactly
 // when React attaches (or detaches) the DOM node, whenever that happens to
 // be — not tied to when the *component* first mounted.
-export function useInView<T extends HTMLElement>(): { ref: (node: T | null) => void; revealed: boolean } {
+export function useInView<T extends HTMLElement>(): {
+  ref: (node: T | null) => void;
+  revealed: boolean;
+} {
   const [revealed, setRevealed] = useState(false);
 
   const ref = useCallback((node: T | null) => {
-    if (!node) return;
+    if (!node) {
+      return;
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {

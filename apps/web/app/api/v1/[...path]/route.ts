@@ -37,10 +37,10 @@ async function proxy(request: NextRequest, { params }: { params: { path: string[
 }
 
 export {
+  proxy as DELETE,
   proxy as GET,
+  proxy as OPTIONS,
+  proxy as PATCH,
   proxy as POST,
   proxy as PUT,
-  proxy as PATCH,
-  proxy as DELETE,
-  proxy as OPTIONS,
 };

@@ -1,7 +1,8 @@
 import { INestApplication, RequestMethod } from "@nestjs/common";
-import { PATH_METADATA, METHOD_METADATA } from "@nestjs/common/constants";
+import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import { ModulesContainer, Reflector } from "@nestjs/core";
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from "@nestjs/swagger";
+
 import { IS_PUBLIC_KEY } from "../common/decorators/public.decorator";
 import { ROLES_KEY } from "../common/decorators/roles.decorator";
 
@@ -34,31 +35,47 @@ function joinPath(...segments: Array<string | undefined>): string {
  * rather than throwing, since a missed annotation is far cheaper than a
  * broken spec.
  */
-export function annotateRequiredAccess(app: INestApplication, document: OpenAPIObject, globalPrefix: string): void {
+export function annotateRequiredAccess(
+  app: INestApplication,
+  document: OpenAPIObject,
+  globalPrefix: string,
+): void {
   const reflector = app.get(Reflector);
   const modulesContainer = app.get(ModulesContainer);
 
   for (const module of modulesContainer.values()) {
     for (const wrapper of module.controllers.values()) {
       const instance = wrapper.instance as object | undefined;
-      if (!instance) continue;
+      if (!instance) {
+        continue;
+      }
       const prototype = Object.getPrototypeOf(instance) as object;
-      const controllerPath = Reflect.getMetadata(PATH_METADATA, instance.constructor) as string | undefined;
+      const controllerPath = Reflect.getMetadata(PATH_METADATA, instance.constructor) as
+        string | undefined;
 
       for (const methodName of Object.getOwnPropertyNames(prototype)) {
-        if (methodName === "constructor") continue;
+        if (methodName === "constructor") {
+          continue;
+        }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const handler = (prototype as any)[methodName];
-        if (typeof handler !== "function") continue;
+        if (typeof handler !== "function") {
+          continue;
+        }
 
         const methodPath = Reflect.getMetadata(PATH_METADATA, handler) as string | undefined;
-        const httpMethod = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
+        const httpMethod = Reflect.getMetadata(METHOD_METADATA, handler) as
+          RequestMethod | undefined;
         const verb = httpMethod !== undefined ? HTTP_VERB_NAMES[httpMethod] : undefined;
-        if (methodPath === undefined || !verb) continue;
+        if (methodPath === undefined || !verb) {
+          continue;
+        }
 
         const fullPath = joinPath(globalPrefix, controllerPath, methodPath);
         const operation = document.paths[fullPath]?.[verb as keyof (typeof document.paths)[string]];
-        if (!operation || typeof operation !== "object") continue;
+        if (!operation || typeof operation !== "object") {
+          continue;
+        }
 
         const isPublic = reflector.get<boolean>(IS_PUBLIC_KEY, handler) === true;
         const roles = reflector.get<string[]>(ROLES_KEY, handler);

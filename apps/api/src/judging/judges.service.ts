@@ -1,11 +1,13 @@
+import type { EventRoleListEntry, InviteJudgeInput, SelfJudgeInput } from "@hackpulse/shared";
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, inArray } from "drizzle-orm";
-import type { EventRoleListEntry, InviteJudgeInput, SelfJudgeInput } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
-import type { Database } from "../db/client";
-import { eventRoles, judgeAssignments, judgeTrackScopes, tracks } from "../db/schema";
-import { EventRoleInvitesService } from "../common/event-roles/event-role-invites.service";
+
 import { AuditService } from "../audit/audit.service";
+import { EventRoleInvitesService } from "../common/event-roles/event-role-invites.service";
+import { JudgeTrackScopeService } from "../common/judge-track-scope.service";
+import type { Database } from "../db/client";
+import { eventRoles, judgeAssignments, tracks } from "../db/schema";
+import { DB } from "../db/tokens";
 
 @Injectable()
 export class JudgesService {
@@ -13,6 +15,7 @@ export class JudgesService {
     @Inject(DB) private readonly db: Database,
     private readonly invites: EventRoleInvitesService,
     private readonly audit: AuditService,
+    private readonly judgeTrackScope: JudgeTrackScopeService,
   ) {}
 
   // FR-JASSIGN-01 — there is no email provider (NFR-OPS-01: no external
@@ -49,7 +52,10 @@ export class JudgesService {
       .where(and(eq(tracks.eventId, eventId), inArray(tracks.id, input.trackIds)));
     if (validTracks.length !== input.trackIds.length) {
       throw new BadRequestException({
-        error: { code: "VALIDATION_ERROR", message: "One or more trackIds don't belong to this event" },
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "One or more trackIds don't belong to this event",
+        },
       });
     }
 
@@ -71,7 +77,7 @@ export class JudgesService {
         .returning();
       isNewGrant = true;
     }
-    await this.addTrackScopes(role.id, input.trackIds);
+    await this.judgeTrackScope.addTrackScopes(role.id, input.trackIds);
 
     if (isNewGrant) {
       // FR-ABUSE-05 "role change" — logged only for the actual grant, not
@@ -87,18 +93,6 @@ export class JudgesService {
       });
     }
     return { eventRoleId: role.id };
-  }
-
-  private async addTrackScopes(eventRoleId: string, trackIds: string[]): Promise<void> {
-    for (const trackId of trackIds) {
-      const [existing] = await this.db
-        .select()
-        .from(judgeTrackScopes)
-        .where(and(eq(judgeTrackScopes.eventRoleId, eventRoleId), eq(judgeTrackScopes.trackId, trackId)));
-      if (!existing) {
-        await this.db.insert(judgeTrackScopes).values({ eventRoleId, trackId });
-      }
-    }
   }
 
   // Deletes the eventRole (cascades judgeTrackScopes) and this judge's
@@ -124,7 +118,9 @@ export class JudgesService {
     await this.db.transaction(async (tx) => {
       await tx
         .delete(judgeAssignments)
-        .where(and(eq(judgeAssignments.eventId, eventId), eq(judgeAssignments.judgeUserId, role.userId)));
+        .where(
+          and(eq(judgeAssignments.eventId, eventId), eq(judgeAssignments.judgeUserId, role.userId)),
+        );
       await tx.delete(eventRoles).where(eq(eventRoles.id, eventRoleId));
     });
 

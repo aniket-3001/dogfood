@@ -12,10 +12,14 @@ export function encodeCursor(c: Cursor): string {
 }
 
 export function decodeCursor(raw: string | undefined): Cursor | null {
-  if (!raw) return null;
+  if (!raw) {
+    return null;
+  }
   try {
     const [updatedAt, id] = Buffer.from(raw, "base64url").toString("utf8").split("|");
-    if (!updatedAt || !id) return null;
+    if (!updatedAt || !id) {
+      return null;
+    }
     return { updatedAt, id };
   } catch {
     return null;

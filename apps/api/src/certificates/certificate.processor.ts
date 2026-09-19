@@ -1,15 +1,17 @@
-import { Inject } from "@nestjs/common";
-import { Processor, WorkerHost } from "@nestjs/bullmq";
-import type { Job } from "bullmq";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
+import { Processor, WorkerHost } from "@nestjs/bullmq";
+import { Inject } from "@nestjs/common";
+import type { Job } from "bullmq";
 import { eq } from "drizzle-orm";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import { certificates, events, user } from "../db/schema";
-import { renderCertificatePdf } from "./certificate-renderer";
-import { CertificatesService, CERTIFICATES_DIR } from "./certificates.service";
+import { DB } from "../db/tokens";
 import { WebhooksService } from "../webhooks/webhooks.service";
+import { renderCertificatePdf } from "./certificate-renderer";
+import { CERTIFICATES_DIR, CertificatesService } from "./certificates.service";
 
 interface RenderJobData {
   certificateId: string;
@@ -36,14 +38,19 @@ export class CertificateProcessor extends WorkerHost {
       .select()
       .from(certificates)
       .where(eq(certificates.id, job.data.certificateId));
-    if (!cert) return;
+    if (!cert) {
+      return;
+    }
 
     const [event] = await this.db.select().from(events).where(eq(events.id, cert.eventId));
     const [recipient] = await this.db.select().from(user).where(eq(user.id, cert.recipientUserId));
 
     let verifyUrl: string | undefined;
     if (cert.type === "judge") {
-      const record = await this.certificatesService.issueJudgeRecord(cert.eventId, cert.recipientUserId);
+      const record = await this.certificatesService.issueJudgeRecord(
+        cert.eventId,
+        cert.recipientUserId,
+      );
       const base = process.env.PUBLIC_API_URL ?? "http://localhost:3001";
       verifyUrl = `${base}/api/v1/verify/judge-record/${record.id}`;
     }

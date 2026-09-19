@@ -1,0 +1,16 @@
+{
+  "threshold": 1,
+  "minLines": 8,
+  "minTokens": 60,
+  "reporters": ["consoleFull"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.next/**",
+    "**/coverage/**",
+    "**/*.spec.ts",
+    "apps/api/drizzle/**",
+    "apps/api/src/db/seed.ts"
+  ],
+  "absolute": true
+}

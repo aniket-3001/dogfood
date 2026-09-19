@@ -1,9 +1,10 @@
+import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
 import { Controller, ForbiddenException, Get, Param, Query, Res } from "@nestjs/common";
 import type { FastifyReply } from "fastify";
-import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { GalleryService } from "./gallery.service";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
+import { GalleryService } from "./gallery.service";
 import { renderGalleryWidget, renderWidgetUnavailable } from "./widget-renderer";
 
 @Controller("events/:eventId/gallery")
@@ -52,7 +53,9 @@ export class GalleryController {
         track,
         limit: limit ? Number(limit) : 12,
       });
-      reply.type("text/html; charset=utf-8").send(renderGalleryWidget(eventName, items, resolvedTheme));
+      reply
+        .type("text/html; charset=utf-8")
+        .send(renderGalleryWidget(eventName, items, resolvedTheme));
     } catch (err) {
       if (err instanceof ForbiddenException) {
         reply.type("text/html; charset=utf-8").send(renderWidgetUnavailable());

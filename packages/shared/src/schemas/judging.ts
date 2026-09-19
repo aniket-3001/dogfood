@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { EventRole } from "./user";
 
 // FR-JASSIGN-01

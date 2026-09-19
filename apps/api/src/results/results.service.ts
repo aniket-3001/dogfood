@@ -1,15 +1,16 @@
+import type { CurrentUser } from "@hackpulse/shared";
 import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { eq } from "drizzle-orm";
-import type { CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
+import { AuditService } from "../audit/audit.service";
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 import type { Database } from "../db/client";
 import { events, rubrics, tracks } from "../db/schema";
+import { DB } from "../db/tokens";
 import { NormalizationService } from "../judging/normalization.service";
 import { PairwiseService } from "../judging/pairwise/pairwise.service";
 import { VotingService } from "../voting/voting.service";
-import { AuditService } from "../audit/audit.service";
 import { WebhooksService } from "../webhooks/webhooks.service";
-import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 @Injectable()
 export class ResultsService {
@@ -59,7 +60,11 @@ export class ResultsService {
     if (!event) {
       throw new NotFoundException();
     }
-    if (event.status !== "results_published" && !isEventOrganizer(currentUser, eventId) && !currentUser?.isAdmin) {
+    if (
+      event.status !== "results_published" &&
+      !isEventOrganizer(currentUser, eventId) &&
+      !currentUser?.isAdmin
+    ) {
       throw new ForbiddenException();
     }
     return this.assemble(eventId);

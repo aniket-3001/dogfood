@@ -1,11 +1,12 @@
+import type { CurrentUser } from "@hackpulse/shared";
 import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
-import type { CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 import type { Database } from "../db/client";
 import { events, submissions, teams } from "../db/schema";
+import { DB } from "../db/tokens";
 import { decodeCursor, encodeCursor } from "./cursor";
-import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 export interface GalleryQuery {
   search?: string;
@@ -78,13 +79,17 @@ export class GalleryService {
     // an organizer auditing duplicates uses the dedicated report, not
     // this endpoint — so it's stripped unconditionally here rather than
     // branching on privilege the way the single-submission GET does.
-    const items = rows.slice(0, limit).map(({ submission: { contentHash: _contentHash, ...rest } }) => rest);
+    const items = rows
+      .slice(0, limit)
+      .map(({ submission: { contentHash: _contentHash, ...rest } }) => rest);
     const last = rows.slice(0, limit).at(-1)?.submission;
 
     return {
       items,
       nextCursor:
-        hasMore && last ? encodeCursor({ updatedAt: last.updatedAt.toISOString(), id: last.id }) : null,
+        hasMore && last
+          ? encodeCursor({ updatedAt: last.updatedAt.toISOString(), id: last.id })
+          : null,
     };
   }
 

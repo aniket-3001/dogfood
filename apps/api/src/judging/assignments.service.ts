@@ -1,43 +1,18 @@
+import type { CreateAssignmentsInput } from "@hackpulse/shared";
 import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import { and, eq, inArray } from "drizzle-orm";
-import type { CreateAssignmentsInput } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
+import { JudgeTrackScopeService } from "../common/judge-track-scope.service";
 import type { Database } from "../db/client";
-import { eventRoles, judgeAssignments, judgeTrackScopes, profiles, submissions, teamMembers, tracks, user } from "../db/schema";
+import { judgeAssignments, profiles, submissions, teamMembers, tracks, user } from "../db/schema";
+import { DB } from "../db/tokens";
 
 @Injectable()
 export class AssignmentsService {
-  constructor(@Inject(DB) private readonly db: Database) {}
-
-  private async isJudgeScopedToTrack(eventId: string, judgeUserId: string, trackId: string) {
-    const [row] = await this.db
-      .select({ id: judgeTrackScopes.id })
-      .from(judgeTrackScopes)
-      .innerJoin(eventRoles, eq(eventRoles.id, judgeTrackScopes.eventRoleId))
-      .where(
-        and(
-          eq(eventRoles.eventId, eventId),
-          eq(eventRoles.userId, judgeUserId),
-          eq(eventRoles.role, "judge"),
-          eq(judgeTrackScopes.trackId, trackId),
-        ),
-      );
-    return !!row;
-  }
-
-  private async scopedJudgesForTrack(eventId: string, trackId: string) {
-    return this.db
-      .select({ judgeUserId: eventRoles.userId })
-      .from(judgeTrackScopes)
-      .innerJoin(eventRoles, eq(eventRoles.id, judgeTrackScopes.eventRoleId))
-      .where(
-        and(
-          eq(eventRoles.eventId, eventId),
-          eq(eventRoles.role, "judge"),
-          eq(judgeTrackScopes.trackId, trackId),
-        ),
-      );
-  }
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly judgeTrackScope: JudgeTrackScopeService,
+  ) {}
 
   // FR-JASSIGN-02's "conflict-of-interest exclusion by declared
   // affiliation" — reuses the existing profile workplace field rather than
@@ -49,30 +24,46 @@ export class AssignmentsService {
   // team — can't happen at all: TeamsService blocks an organizer/judge
   // from ever joining a team on their own event, and EventRoleInvitesService
   // blocks the reverse (a participant accepting a judge/organizer invite).
-  private async conflictedJudgeIds(teamId: string, candidateJudgeIds: string[]): Promise<Set<string>> {
-    if (candidateJudgeIds.length === 0) return new Set();
+  private async conflictedJudgeIds(
+    teamId: string,
+    candidateJudgeIds: string[],
+  ): Promise<Set<string>> {
+    if (candidateJudgeIds.length === 0) {
+      return new Set();
+    }
 
     const members = await this.db
       .select({ userId: teamMembers.userId })
       .from(teamMembers)
       .where(eq(teamMembers.teamId, teamId));
-    if (members.length === 0) return new Set();
+    if (members.length === 0) {
+      return new Set();
+    }
 
     const memberProfiles = await this.db
       .select({ workplace: profiles.workplace })
       .from(profiles)
-      .where(inArray(profiles.userId, members.map((m) => m.userId)));
+      .where(
+        inArray(
+          profiles.userId,
+          members.map((m) => m.userId),
+        ),
+      );
     const memberWorkplaces = new Set(
       memberProfiles.map((p) => p.workplace.trim().toLowerCase()).filter((w) => w.length > 0),
     );
-    if (memberWorkplaces.size === 0) return new Set();
+    if (memberWorkplaces.size === 0) {
+      return new Set();
+    }
 
     const judgeProfiles = await this.db
       .select({ userId: profiles.userId, workplace: profiles.workplace })
       .from(profiles)
       .where(inArray(profiles.userId, candidateJudgeIds));
     return new Set(
-      judgeProfiles.filter((p) => memberWorkplaces.has(p.workplace.trim().toLowerCase())).map((p) => p.userId),
+      judgeProfiles
+        .filter((p) => memberWorkplaces.has(p.workplace.trim().toLowerCase()))
+        .map((p) => p.userId),
     );
   }
 
@@ -82,7 +73,13 @@ export class AssignmentsService {
   // to leak, regardless of what any read endpoint later does).
   async create(eventId: string, input: CreateAssignmentsInput, assignedByUserId: string) {
     if (input.strategy === "manual") {
-      return this.createManual(eventId, input.submissionIds, input.judgeUserIds, assignedByUserId, !!input.force);
+      return this.createManual(
+        eventId,
+        input.submissionIds,
+        input.judgeUserIds,
+        assignedByUserId,
+        !!input.force,
+      );
     }
     return this.createAlgorithmic(
       eventId,
@@ -108,9 +105,11 @@ export class AssignmentsService {
     const skipped: { submissionId: string; judgeUserId: string; reason: string }[] = [];
 
     for (const sub of subs) {
-      const conflicted = force ? new Set<string>() : await this.conflictedJudgeIds(sub.teamId, judgeUserIds);
+      const conflicted = force
+        ? new Set<string>()
+        : await this.conflictedJudgeIds(sub.teamId, judgeUserIds);
       for (const judgeUserId of judgeUserIds) {
-        const scoped = await this.isJudgeScopedToTrack(eventId, judgeUserId, sub.trackId);
+        const scoped = await this.judgeTrackScope.isScoped(eventId, judgeUserId, sub.trackId);
         if (!scoped) {
           skipped.push({
             submissionId: sub.id,
@@ -132,16 +131,36 @@ export class AssignmentsService {
           continue;
         }
 
-        const [row] = await this.db
-          .insert(judgeAssignments)
-          .values({ eventId, judgeUserId, submissionId: sub.id, assignedByUserId })
-          .onConflictDoNothing()
-          .returning();
-        if (row) created.push(row);
+        const row = await this.insertAssignmentIfNew(
+          eventId,
+          judgeUserId,
+          sub.id,
+          assignedByUserId,
+        );
+        if (row) {
+          created.push(row);
+        }
       }
     }
 
     return { created, skipped };
+  }
+
+  // Shared by createManual and createAlgorithmic — same unique(judge,
+  // submission) constraint, same "already assigned, not an error, just no
+  // new row" handling either way.
+  private async insertAssignmentIfNew(
+    eventId: string,
+    judgeUserId: string,
+    submissionId: string,
+    assignedByUserId: string,
+  ) {
+    const [row] = await this.db
+      .insert(judgeAssignments)
+      .values({ eventId, judgeUserId, submissionId, assignedByUserId })
+      .onConflictDoNothing()
+      .returning();
+    return row;
   }
 
   private async createAlgorithmic(
@@ -155,7 +174,7 @@ export class AssignmentsService {
       .from(submissions)
       .where(and(eq(submissions.trackId, trackId), eq(submissions.status, "submitted")));
 
-    const judges = await this.scopedJudgesForTrack(eventId, trackId);
+    const judges = await this.judgeTrackScope.scopedJudgesForTrack(eventId, trackId);
     if (judges.length === 0) {
       throw new BadRequestException({
         error: { code: "VALIDATION_ERROR", message: "No judges are scoped to this track yet" },
@@ -165,8 +184,12 @@ export class AssignmentsService {
     const created = [];
     let offset = 0;
     for (const sub of subs) {
-      const conflicted = await this.conflictedJudgeIds(sub.teamId, judges.map((j) => j.judgeUserId));
-      const eligibleJudges = conflicted.size === 0 ? judges : judges.filter((j) => !conflicted.has(j.judgeUserId));
+      const conflicted = await this.conflictedJudgeIds(
+        sub.teamId,
+        judges.map((j) => j.judgeUserId),
+      );
+      const eligibleJudges =
+        conflicted.size === 0 ? judges : judges.filter((j) => !conflicted.has(j.judgeUserId));
 
       const chosen = new Set<string>();
       for (let i = 0; i < minJudgesPerSubmission && chosen.size < eligibleJudges.length; i++) {
@@ -179,12 +202,15 @@ export class AssignmentsService {
       offset = (offset + 1) % judges.length;
 
       for (const judgeUserId of chosen) {
-        const [row] = await this.db
-          .insert(judgeAssignments)
-          .values({ eventId, judgeUserId, submissionId: sub.id, assignedByUserId })
-          .onConflictDoNothing()
-          .returning();
-        if (row) created.push(row);
+        const row = await this.insertAssignmentIfNew(
+          eventId,
+          judgeUserId,
+          sub.id,
+          assignedByUserId,
+        );
+        if (row) {
+          created.push(row);
+        }
       }
     }
 
@@ -197,7 +223,9 @@ export class AssignmentsService {
       .select({ assignment: judgeAssignments, submission: submissions })
       .from(judgeAssignments)
       .innerJoin(submissions, eq(submissions.id, judgeAssignments.submissionId))
-      .where(and(eq(judgeAssignments.eventId, eventId), eq(judgeAssignments.judgeUserId, judgeUserId)));
+      .where(
+        and(eq(judgeAssignments.eventId, eventId), eq(judgeAssignments.judgeUserId, judgeUserId)),
+      );
   }
 
   // FR-DASH-01 — who hasn't started, aggregated in-process (the dataset
@@ -216,7 +244,10 @@ export class AssignmentsService {
     // event), so no additional exposure beyond what the role already grants.
     const judgeIds = [...new Set(rows.map((a) => a.judgeUserId))];
     const judgeNames = judgeIds.length
-      ? await this.db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, judgeIds))
+      ? await this.db
+          .select({ id: user.id, name: user.name })
+          .from(user)
+          .where(inArray(user.id, judgeIds))
       : [];
     const nameById = new Map(judgeNames.map((j) => [j.id, j.name]));
 
@@ -224,7 +255,10 @@ export class AssignmentsService {
       string,
       { judgeUserId: string; judgeName: string; total: number; completed: number }
     >();
-    const bySubmission = new Map<string, { submissionId: string; assigned: number; completed: number }>();
+    const bySubmission = new Map<
+      string,
+      { submissionId: string; assigned: number; completed: number }
+    >();
 
     for (const a of rows) {
       const j = byJudge.get(a.judgeUserId) ?? {
@@ -234,7 +268,9 @@ export class AssignmentsService {
         completed: 0,
       };
       j.total += 1;
-      if (a.status === "completed") j.completed += 1;
+      if (a.status === "completed") {
+        j.completed += 1;
+      }
       byJudge.set(a.judgeUserId, j);
 
       const s = bySubmission.get(a.submissionId) ?? {
@@ -243,7 +279,9 @@ export class AssignmentsService {
         completed: 0,
       };
       s.assigned += 1;
-      if (a.status === "completed") s.completed += 1;
+      if (a.status === "completed") {
+        s.completed += 1;
+      }
       bySubmission.set(a.submissionId, s);
     }
 
@@ -259,6 +297,10 @@ export class AssignmentsService {
       .where(and(eq(tracks.eventId, eventId), eq(submissions.status, "submitted")));
     const unassignedCount = submittedRows.filter((s) => !assignedSubmissionIds.has(s.id)).length;
 
-    return { byJudge: [...byJudge.values()], bySubmission: [...bySubmission.values()], unassignedCount };
+    return {
+      byJudge: [...byJudge.values()],
+      bySubmission: [...bySubmission.values()],
+      unassignedCount,
+    };
   }
 }

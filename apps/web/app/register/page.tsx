@@ -1,33 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { api, ApiError } from "../../lib/api";
-import { useAuth } from "../../lib/auth-context";
+
+import { useAuthSubmit } from "../../lib/use-auth-submit";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const router = useRouter();
-  const { refresh } = useAuth();
+  const { submit, error, submitting } = useAuthSubmit("/auth/sign-up/email");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      await api.post("/auth/sign-up/email", { name, email, password });
-      await refresh();
-      router.push("/");
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong");
-    } finally {
-      setSubmitting(false);
-    }
+    await submit({ name, email, password });
   }
 
   return (
@@ -68,7 +53,11 @@ export default function RegisterPage() {
           />
           <p className="mt-1 text-xs leading-normal text-muted">At least 10 characters.</p>
         </div>
-        {error && <p data-testid="register-error" className="text-sm text-danger">{error}</p>}
+        {error && (
+          <p data-testid="register-error" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
         <button
           type="submit"
           disabled={submitting}

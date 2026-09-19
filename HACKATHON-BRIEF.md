@@ -23,6 +23,7 @@ Registration → Teams → Submissions → Eligibility → Judge assignment → 
 ## 3. Tier ladder (cumulative — each tier assumes the last)
 
 ### T1 — Core (required gate; unscored if missed)
+
 - Auth + sessions
 - Real backend role model: visitor, participant, judge, organizer, admin
 - Event creation: configurable dates, tracks, prizes
@@ -33,6 +34,7 @@ Registration → Teams → Submissions → Eligibility → Judge assignment → 
 - Submission field set (stable across all platforms studied): name, tagline, long description, thumbnail, image gallery, hosted demo video URL, repo URL, live link, tech tags, track, + organizer-defined custom questions.
 
 ### T2 — Judging (where real engineering starts)
+
 - Judge invitation + assignment, batch or algorithmic
 - Weighted, organizer-configurable rubric (competitors either can't weight at all, or ship one fixed 5-criterion rubric platform-wide)
 - **Role isolation enforced in the backend**, not the UI:
@@ -45,15 +47,16 @@ Registration → Teams → Submissions → Eligibility → Judge assignment → 
 
 Role isolation matrix (backend-enforced, per FIG.02):
 
-| Actor | Own scores | Peer scores | Other track | Aggregate | Audit log |
-|---|---|---|---|---|---|
-| Visitor | ✗ | ✗ | ✗ | ✗ | ✗ |
-| Participant | ✗ | ✗ | ✗ | ✗ | ✗ |
-| Judge | + | ✗ | ✗ | ✗ | ✗ |
-| Organizer | + | + | + | + | + |
-| Admin | + | + | + | + | + |
+| Actor       | Own scores | Peer scores | Other track | Aggregate | Audit log |
+| ----------- | ---------- | ----------- | ----------- | --------- | --------- |
+| Visitor     | ✗          | ✗           | ✗           | ✗         | ✗         |
+| Participant | ✗          | ✗           | ✗           | ✗         | ✗         |
+| Judge       | +          | ✗           | ✗           | ✗         | ✗         |
+| Organizer   | +          | +           | +           | +         | +         |
+| Admin       | +          | +           | +           | +         | +         |
 
 ### T3 — Public
+
 - Community voting, configurable access (open link / email-gated / authenticated)
 - OR something better than 1-person-1-vote if defensible (e.g. quadratic voting: n votes costs √n influence)
 - Comments on gallery projects
@@ -62,6 +65,7 @@ Role isolation matrix (backend-enforced, per FIG.02):
 - Real anti-abuse: rate limits, duplicate detection, readable audit trail (no DB client needed)
 
 ### T4 — Stretch
+
 - Full REST API + webhooks covering every UI action
 - Certificate/record generation
 - Signed, publicly verifiable judge participation records
@@ -70,12 +74,12 @@ Role isolation matrix (backend-enforced, per FIG.02):
 
 ## 4. Bonus challenges (stack on top of tier score)
 
-| Challenge | Difficulty | Points |
-|---|---|---|
-| Normalization Proof | Hard | +5 |
-| Pairwise Mode | Hard | +5 |
-| Threat Model | Medium | +3 |
-| API First | Medium | +3 |
+| Challenge           | Difficulty | Points |
+| ------------------- | ---------- | ------ |
+| Normalization Proof | Hard       | +5     |
+| Pairwise Mode       | Hard       | +5     |
+| Threat Model        | Medium     | +3     |
+| API First           | Medium     | +3     |
 
 - **Normalization Proof**: implement cross-judge normalization, show raw vs normalized scores and the resulting ranking change, on the fixture data. Statistician-grade documentation.
 - **Pairwise Mode**: alternative judging mode — show judge two projects, ask which is better, recover global ranking via Bradley-Terry estimator (the Gavel approach). Sidesteps calibration entirely.
@@ -89,6 +93,7 @@ Role isolation matrix (backend-enforced, per FIG.02):
 3. A judge should be able to confirm the tier reached from that report alone, without reading code.
 
 ### Closed loopholes (named explicitly — do not attempt)
+
 - No hosted DB service — must run locally.
 - No auth-as-a-service — build it or self-host it.
 - A staging URL is not a submission — they run it, not visit it.
@@ -109,18 +114,19 @@ your-portal/
 ├── LICENSE                ← MIT or Apache-2.0
 └── .dogfood.toml          ← tiers claimed + one-line pitch
 ```
+
 Plus: public GitHub repo (OSI license), 5-minute demo video walking one full lifecycle (create event → submit → judge → publish results).
 
 Rule of thumb: **claim tiers honestly.** README claims T3 but report shows T2 pass → scored as T2 with a gap note. Overclaiming costs more than the tier was worth. A team that says "we hit T2, here's unfinished T3 work" beats a team claiming T4 with three broken endpoints.
 
 ## 7. Scoring rubric (final)
 
-| Criterion | Weight | What it actually checks |
-|---|---|---|
-| Tier Completion & Correctness | 40% | How far up the ladder, verified by the acceptance suite not the README. T1 is gate-only. Above it, correctness > breadth. Honest gap reporting rewarded; inflated claims penalized. |
-| Judging Integrity | 25% | Backend-enforced role isolation vs. UI-painted. Normalization documented/defensible vs. "we averaged it." Readable audit trail. Vote-abuse considered proactively. |
-| Adoptability & Operability | 20% | Runs Monday? One command to running, seeded with real data, docs a stranger can follow unassisted, a migration path in AND out, clean license. |
-| Code Quality & Innovation | 15% | Idiomatic to a senior reviewer in the chosen stack. Schema a DB person would defend. Plus: the one decision that makes a judge want to steal it. |
+| Criterion                     | Weight | What it actually checks                                                                                                                                                             |
+| ----------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tier Completion & Correctness | 40%    | How far up the ladder, verified by the acceptance suite not the README. T1 is gate-only. Above it, correctness > breadth. Honest gap reporting rewarded; inflated claims penalized. |
+| Judging Integrity             | 25%    | Backend-enforced role isolation vs. UI-painted. Normalization documented/defensible vs. "we averaged it." Readable audit trail. Vote-abuse considered proactively.                  |
+| Adoptability & Operability    | 20%    | Runs Monday? One command to running, seeded with real data, docs a stranger can follow unassisted, a migration path in AND out, clean license.                                      |
+| Code Quality & Innovation     | 15%    | Idiomatic to a senior reviewer in the chosen stack. Schema a DB person would defend. Plus: the one decision that makes a judge want to steal it.                                    |
 
 ## 8. Out of scope (score-killers)
 
@@ -155,4 +161,5 @@ Rule of thumb: **claim tiers honestly.** README claims T3 but report shows T2 pa
 - **Honesty over ambition** in `.dogfood.toml` and README — explicitly rewarded, overclaiming explicitly penalized with worse-than-baseline outcomes.
 
 ---
-*This document is my working understanding of the spec as given. Next steps once you're ready: pick a stack, define the data model, and start on T1 (auth/roles/event/team/submission/gallery) before anything else.*
+
+_This document is my working understanding of the spec as given. Next steps once you're ready: pick a stack, define the data model, and start on T1 (auth/roles/event/team/submission/gallery) before anything else._

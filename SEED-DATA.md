@@ -12,7 +12,7 @@ months ago") is computed relative to `Date.now()` at the moment the seed
 script actually runs, not hardcoded to a fixed calendar date. Clone this
 repo and run `docker compose up` for the first time next year, and Cascade
 Hacks 2026 still closed submissions "a few hours ago" and is still
-mid-judging; only the event *names* ("2025"/"2026") are fixed text, which
+mid-judging; only the event _names_ ("2025"/"2026") are fixed text, which
 is cosmetic, not something any code checks against.
 
 Regenerated automatically whenever the seed script runs on an empty
@@ -23,12 +23,12 @@ differ; the relationships described below stay the same.
 
 ## Events at a glance
 
-| Event | Slug | Organizer | Status | Submissions |
-|---|---|---|---|---|
-| Cascade Hacks 2026 | `cascade-hacks-2026` | organizer1 | judging (active) | 4 |
-| Winter AI Sprint 2025 | `winter-ai-sprint-2025` | organizer2 | archived (past) | 3 |
-| Open Source Weekend | `open-source-weekend` | organizer2 | archived (past) | 3 |
-| Spring Builders 2026 | `spring-builders-2026` | organizer1 | registration_open (active) | 0 (too early) |
+| Event                 | Slug                    | Organizer  | Status                     | Submissions   |
+| --------------------- | ----------------------- | ---------- | -------------------------- | ------------- |
+| Cascade Hacks 2026    | `cascade-hacks-2026`    | organizer1 | judging (active)           | 4             |
+| Winter AI Sprint 2025 | `winter-ai-sprint-2025` | organizer2 | archived (past)            | 3             |
+| Open Source Weekend   | `open-source-weekend`   | organizer2 | archived (past)            | 3             |
+| Spring Builders 2026  | `spring-builders-2026`  | organizer1 | registration_open (active) | 0 (too early) |
 
 organizer1 and organizer2 are each used twice, deliberately, showing that
 one organizer account can run more than one event, and that a second
@@ -46,25 +46,26 @@ progress, and judging closes in 2 days.
 Climate Tech
 
 **Judges** (both scoped to all three tracks):
+
 - judge1@hackpulse.local
 - judge2@hackpulse.local
 
 **Teams, participants, and submissions:**
 
-| Team | Participants | Submission | Track |
-|---|---|---|---|
-| Team Photon | participant1, participant2 | TriageIQ | AI & Machine Learning |
-| Green Grid | participant3, participant4 | GridSense | Climate Tech |
-| Pipeline Wizards | participant5, participant6 | DriftCatch | Developer Tools |
-| Aurora Labs | participant7, participant8 | Lecture Loom | AI & Machine Learning |
+| Team             | Participants               | Submission   | Track                 |
+| ---------------- | -------------------------- | ------------ | --------------------- |
+| Team Photon      | participant1, participant2 | TriageIQ     | AI & Machine Learning |
+| Green Grid       | participant3, participant4 | GridSense    | Climate Tech          |
+| Pipeline Wizards | participant5, participant6 | DriftCatch   | Developer Tools       |
+| Aurora Labs      | participant7, participant8 | Lecture Loom | AI & Machine Learning |
 
 **Who's judging what:**
 
-| Judge | Submission | Status |
-|---|---|---|
-| judge1 | TriageIQ, GridSense, DriftCatch, Lecture Loom | all completed |
-| judge2 | TriageIQ, GridSense, DriftCatch | completed |
-| judge2 | Lecture Loom | **assigned, not yet scored** (deliberate: this is what a judge's queue with real pending work looks like) |
+| Judge  | Submission                                    | Status                                                                                                    |
+| ------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| judge1 | TriageIQ, GridSense, DriftCatch, Lecture Loom | all completed                                                                                             |
+| judge2 | TriageIQ, GridSense, DriftCatch               | completed                                                                                                 |
+| judge2 | Lecture Loom                                  | **assigned, not yet scored** (deliberate: this is what a judge's queue with real pending work looks like) |
 
 **Current ranking** (normalized, z-score method; judge2's still-pending
 Lecture Loom score means its normalized mean reflects judge1's score alone):
@@ -85,16 +86,17 @@ Lecture Loom score means its normalized mean reflects judge1's score alone):
 Vision
 
 **Judges** (both scoped to both tracks):
+
 - judge3@hackpulse.local
 - judge4@hackpulse.local
 
 **Teams, participants, and submissions:**
 
-| Team | Participants | Submission | Track |
-|---|---|---|---|
-| Team Vertex | participant9, participant10 | PromptPilot | NLP & Agents |
-| Nightshade | participant1, participant3 | LeafScan | Computer Vision |
-| Quantum Leap | participant2, participant4 | MeetingDigest | NLP & Agents |
+| Team         | Participants                | Submission    | Track           |
+| ------------ | --------------------------- | ------------- | --------------- |
+| Team Vertex  | participant9, participant10 | PromptPilot   | NLP & Agents    |
+| Nightshade   | participant1, participant3  | LeafScan      | Computer Vision |
+| Quantum Leap | participant2, participant4  | MeetingDigest | NLP & Agents    |
 
 **Who's judging what:** judge3 and judge4 each judged all 3 submissions
 (PromptPilot, LeafScan, MeetingDigest), fully scored with nothing pending.
@@ -116,16 +118,17 @@ Vision
 prizes)
 
 **Judges** (both scoped to both tracks):
+
 - judge5@hackpulse.local
 - judge6@hackpulse.local
 
 **Teams, participants, and submissions:**
 
-| Team | Participants | Submission | Track |
-|---|---|---|---|
-| Team Anchor | participant5, participant7 | LintFlow | Tooling |
-| Byte Size | participant6, participant8 | OnboardKit | Documentation & DX |
-| Nullable | participant9, participant1 | SchemaGuard | Tooling |
+| Team        | Participants               | Submission  | Track              |
+| ----------- | -------------------------- | ----------- | ------------------ |
+| Team Anchor | participant5, participant7 | LintFlow    | Tooling            |
+| Byte Size   | participant6, participant8 | OnboardKit  | Documentation & DX |
+| Nullable    | participant9, participant1 | SchemaGuard | Tooling            |
 
 **Who's judging what:** judge5 and judge6 each judged all 3 submissions
 (LintFlow, OnboardKit, SchemaGuard), fully scored with nothing pending.
@@ -152,9 +155,9 @@ there's nothing to judge)
 
 **Teams and participants** (registered, no submissions yet):
 
-| Team | Participants |
-|---|---|
-| Team Basecamp | participant3, participant9 |
+| Team           | Participants                |
+| -------------- | --------------------------- |
+| Team Basecamp  | participant3, participant9  |
 | Team Northwind | participant4, participant10 |
 
 ---
@@ -165,18 +168,18 @@ Every participant account appears on a different team in more than one
 event, same as a real person entering multiple hackathons over time. No
 participant is tied to only one event:
 
-| Participant | Events (as a team member) |
-|---|---|
-| participant1 | Cascade Hacks 2026, Winter AI Sprint 2025, Open Source Weekend |
-| participant2 | Cascade Hacks 2026, Winter AI Sprint 2025 |
-| participant3 | Cascade Hacks 2026, Winter AI Sprint 2025, Spring Builders 2026 |
-| participant4 | Cascade Hacks 2026, Winter AI Sprint 2025, Spring Builders 2026 |
-| participant5 | Cascade Hacks 2026, Open Source Weekend |
-| participant6 | Cascade Hacks 2026, Open Source Weekend |
-| participant7 | Cascade Hacks 2026, Open Source Weekend |
-| participant8 | Cascade Hacks 2026, Open Source Weekend |
-| participant9 | Winter AI Sprint 2025, Open Source Weekend, Spring Builders 2026 |
-| participant10 | Winter AI Sprint 2025, Spring Builders 2026 |
+| Participant   | Events (as a team member)                                        |
+| ------------- | ---------------------------------------------------------------- |
+| participant1  | Cascade Hacks 2026, Winter AI Sprint 2025, Open Source Weekend   |
+| participant2  | Cascade Hacks 2026, Winter AI Sprint 2025                        |
+| participant3  | Cascade Hacks 2026, Winter AI Sprint 2025, Spring Builders 2026  |
+| participant4  | Cascade Hacks 2026, Winter AI Sprint 2025, Spring Builders 2026  |
+| participant5  | Cascade Hacks 2026, Open Source Weekend                          |
+| participant6  | Cascade Hacks 2026, Open Source Weekend                          |
+| participant7  | Cascade Hacks 2026, Open Source Weekend                          |
+| participant8  | Cascade Hacks 2026, Open Source Weekend                          |
+| participant9  | Winter AI Sprint 2025, Open Source Weekend, Spring Builders 2026 |
+| participant10 | Winter AI Sprint 2025, Spring Builders 2026                      |
 
 Judges 1–6 are each scoped to exactly one event apiece (judge1/judge2 →
 Cascade Hacks, judge3/judge4 → Winter AI Sprint, judge5/judge6 → Open

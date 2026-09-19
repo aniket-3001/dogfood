@@ -1,4 +1,5 @@
 import { jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
 import { user } from "./auth.schema";
 import { certificateTypeEnum } from "./enums";
 import { events } from "./events.schema";

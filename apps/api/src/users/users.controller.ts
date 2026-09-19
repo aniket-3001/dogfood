@@ -1,5 +1,6 @@
-import { Controller, Get } from "@nestjs/common";
 import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
+import { Controller, Get } from "@nestjs/common";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 
 @Controller("users")

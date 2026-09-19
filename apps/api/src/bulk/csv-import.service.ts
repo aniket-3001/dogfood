@@ -1,8 +1,9 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, ilike } from "drizzle-orm";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import { events, submissions, teamMembers, teams, tracks, user } from "../db/schema";
+import { DB } from "../db/tokens";
 import { generateInviteCode } from "../teams/invite-code";
 import { parseCsv } from "./csv";
 
@@ -12,7 +13,10 @@ export type CsvImportableResource = (typeof CSV_IMPORTABLE_RESOURCES)[number];
 // FR-BULK-01's documented column schema — the organizer-facing contract for
 // what a CSV upload must contain. Extra columns are ignored; missing
 // required ones fail that row, not the whole file.
-export const CSV_IMPORT_SCHEMAS: Record<CsvImportableResource, { required: string[]; optional: string[] }> = {
+export const CSV_IMPORT_SCHEMAS: Record<
+  CsvImportableResource,
+  { required: string[]; optional: string[] }
+> = {
   teams: { required: ["name", "ownerEmail"], optional: [] },
   registrations: { required: ["teamName", "userEmail"], optional: [] },
   submissions: {
@@ -44,7 +48,11 @@ export interface ImportReport {
 export class CsvImportService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  async import(eventId: string, resource: CsvImportableResource, csvText: string): Promise<ImportReport> {
+  async import(
+    eventId: string,
+    resource: CsvImportableResource,
+    csvText: string,
+  ): Promise<ImportReport> {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
       throw new NotFoundException();
@@ -65,7 +73,11 @@ export class CsvImportService {
       const row = rows[i];
       const missing = schema.required.filter((col) => !row[col]);
       if (missing.length > 0) {
-        results.push({ row: rowNumber, status: "error", message: `Missing required column(s): ${missing.join(", ")}` });
+        results.push({
+          row: rowNumber,
+          status: "error",
+          message: `Missing required column(s): ${missing.join(", ")}`,
+        });
         continue;
       }
 
@@ -83,7 +95,11 @@ export class CsvImportService {
         }
         results.push({ row: rowNumber, status: "created" });
       } catch (err) {
-        results.push({ row: rowNumber, status: "error", message: err instanceof Error ? err.message : "Unknown error" });
+        results.push({
+          row: rowNumber,
+          status: "error",
+          message: err instanceof Error ? err.message : "Unknown error",
+        });
       }
     }
 
@@ -93,7 +109,9 @@ export class CsvImportService {
 
   private async resolveUserByEmail(email: string) {
     const [row] = await this.db.select({ id: user.id }).from(user).where(ilike(user.email, email));
-    if (!row) throw new Error(`No account on this instance matches ${email}`);
+    if (!row) {
+      throw new Error(`No account on this instance matches ${email}`);
+    }
     return row.id;
   }
 
@@ -108,7 +126,9 @@ export class CsvImportService {
       .from(teamMembers)
       .innerJoin(teams, eq(teams.id, teamMembers.teamId))
       .where(and(eq(teams.eventId, eventId), eq(teamMembers.userId, userId)));
-    if (existing) throw new Error(`${email} is already on team "${existing.teamName}" for this event`);
+    if (existing) {
+      throw new Error(`${email} is already on team "${existing.teamName}" for this event`);
+    }
   }
 
   private async importTeamRow(eventId: string, row: Record<string, string>) {
@@ -116,7 +136,9 @@ export class CsvImportService {
       .select({ id: teams.id })
       .from(teams)
       .where(and(eq(teams.eventId, eventId), ilike(teams.name, row.name)));
-    if (existing) throw new Error(`A team named "${row.name}" already exists for this event`);
+    if (existing) {
+      throw new Error(`A team named "${row.name}" already exists for this event`);
+    }
 
     const ownerUserId = await this.resolveUserByEmail(row.ownerEmail);
     await this.assertNotAlreadyOnATeam(eventId, ownerUserId, row.ownerEmail);
@@ -132,12 +154,23 @@ export class CsvImportService {
     await this.db.insert(teamMembers).values({ teamId: team.id, userId: ownerUserId });
   }
 
-  private async importRegistrationRow(eventId: string, row: Record<string, string>) {
+  // Shared by importRegistrationRow and importSubmissionRow — both key off
+  // a team by its (case-insensitive) name within the event rather than an
+  // id, since a bulk-import CSV is human-authored and only ever has the
+  // name to go on.
+  private async findTeamByNameOrThrow(eventId: string, teamName: string) {
     const [team] = await this.db
       .select({ id: teams.id })
       .from(teams)
-      .where(and(eq(teams.eventId, eventId), ilike(teams.name, row.teamName)));
-    if (!team) throw new Error(`No team named "${row.teamName}" exists for this event`);
+      .where(and(eq(teams.eventId, eventId), ilike(teams.name, teamName)));
+    if (!team) {
+      throw new Error(`No team named "${teamName}" exists for this event`);
+    }
+    return team;
+  }
+
+  private async importRegistrationRow(eventId: string, row: Record<string, string>) {
+    const team = await this.findTeamByNameOrThrow(eventId, row.teamName);
 
     const userId = await this.resolveUserByEmail(row.userEmail);
     await this.assertNotAlreadyOnATeam(eventId, userId, row.userEmail);
@@ -146,23 +179,25 @@ export class CsvImportService {
   }
 
   private async importSubmissionRow(eventId: string, row: Record<string, string>) {
-    const [team] = await this.db
-      .select({ id: teams.id })
-      .from(teams)
-      .where(and(eq(teams.eventId, eventId), ilike(teams.name, row.teamName)));
-    if (!team) throw new Error(`No team named "${row.teamName}" exists for this event`);
+    const team = await this.findTeamByNameOrThrow(eventId, row.teamName);
 
     const [track] = await this.db
       .select({ id: tracks.id })
       .from(tracks)
       .where(and(eq(tracks.eventId, eventId), ilike(tracks.name, row.trackName)));
-    if (!track) throw new Error(`No track named "${row.trackName}" exists for this event`);
+    if (!track) {
+      throw new Error(`No track named "${row.trackName}" exists for this event`);
+    }
 
     const [existing] = await this.db
       .select({ id: submissions.id })
       .from(submissions)
       .where(and(eq(submissions.teamId, team.id), eq(submissions.trackId, track.id)));
-    if (existing) throw new Error(`Team "${row.teamName}" already has a submission in track "${row.trackName}"`);
+    if (existing) {
+      throw new Error(
+        `Team "${row.teamName}" already has a submission in track "${row.trackName}"`,
+      );
+    }
 
     await this.db.insert(submissions).values({
       teamId: team.id,

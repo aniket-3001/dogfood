@@ -1,3 +1,4 @@
+import type { CreateTeamInput, CurrentUser } from "@hackpulse/shared";
 import {
   ConflictException,
   ForbiddenException,
@@ -6,12 +7,12 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { and, count, eq } from "drizzle-orm";
-import type { CreateTeamInput, CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
 import type { Database } from "../db/client";
 import { events, teamMembers, teams, user } from "../db/schema";
+import { DB } from "../db/tokens";
 import { generateInviteCode } from "./invite-code";
-import { isEventOrganizer } from "../common/auth/is-event-organizer";
 
 @Injectable()
 export class TeamsService {
@@ -44,7 +45,11 @@ export class TeamsService {
   // currentUser.eventRoles, which is computed fresh per-request
   // server-side (unlike the frontend's cached copy) — free, no extra query.
   private assertNotOrganizerOrJudge(currentUser: CurrentUser, eventId: string): void {
-    if (currentUser.eventRoles.some((r) => r.eventId === eventId && (r.role === "organizer" || r.role === "judge"))) {
+    if (
+      currentUser.eventRoles.some(
+        (r) => r.eventId === eventId && (r.role === "organizer" || r.role === "judge"),
+      )
+    ) {
       throw new ConflictException({
         error: {
           code: "CONFLICT",
@@ -68,7 +73,10 @@ export class TeamsService {
       .where(and(eq(teams.eventId, eventId), eq(teamMembers.userId, userId)));
     if (existing) {
       throw new ConflictException({
-        error: { code: "CONFLICT", message: `Already on team "${existing.teamName}" for this event` },
+        error: {
+          code: "CONFLICT",
+          message: `Already on team "${existing.teamName}" for this event`,
+        },
       });
     }
   }
@@ -130,7 +138,9 @@ export class TeamsService {
       .innerJoin(teams, eq(teams.id, teamMembers.teamId))
       .where(and(eq(teams.eventId, eventId), eq(teamMembers.userId, userId)));
 
-    if (!row) return null;
+    if (!row) {
+      return null;
+    }
     const members = await this.getMembers(row.team.id);
     return { ...row.team, members };
   }
@@ -215,7 +225,10 @@ export class TeamsService {
         .where(and(eq(teams.eventId, team.eventId), eq(teamMembers.userId, currentUser.id)));
       if (otherTeam) {
         throw new ConflictException({
-          error: { code: "CONFLICT", message: `Already on team "${otherTeam.teamName}" for this event` },
+          error: {
+            code: "CONFLICT",
+            message: `Already on team "${otherTeam.teamName}" for this event`,
+          },
         });
       }
 
@@ -272,7 +285,11 @@ export class TeamsService {
     }
 
     const isSelf = targetUserId === currentUser.id;
-    if (!isSelf && team.ownerUserId !== currentUser.id && !isEventOrganizer(currentUser, team.eventId)) {
+    if (
+      !isSelf &&
+      team.ownerUserId !== currentUser.id &&
+      !isEventOrganizer(currentUser, team.eventId)
+    ) {
       throw new ForbiddenException();
     }
 

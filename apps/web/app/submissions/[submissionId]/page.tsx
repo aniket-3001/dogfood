@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import type { Comment, Submission } from "@hackpulse/shared";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { Avatar, LoadingState, TagPill, ThumbnailOrInitials } from "../../../components/ui";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
-import { Avatar, LoadingState, TagPill, ThumbnailOrInitials } from "../../../components/ui";
 
 export default function SubmissionDetailPage() {
   const { submissionId } = useParams<{ submissionId: string }>();
@@ -43,8 +44,12 @@ export default function SubmissionDetailPage() {
     }
   }
 
-  if (error) return <p className="text-sm text-danger">{error}</p>;
-  if (!submission) return <LoadingState />;
+  if (error) {
+    return <p className="text-sm text-danger">{error}</p>;
+  }
+  if (!submission) {
+    return <LoadingState />;
+  }
 
   return (
     <div className="max-w-2xl">
@@ -53,7 +58,9 @@ export default function SubmissionDetailPage() {
       </div>
       <h1 className="mt-5 text-h1 font-semibold text-ink">{submission.name}</h1>
       <p className="mt-1 text-sm leading-relaxed text-muted">{submission.tagline}</p>
-      <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink">{submission.description}</p>
+      <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink">
+        {submission.description}
+      </p>
 
       <div className="mt-3 flex flex-wrap gap-1">
         {submission.techTags.map((t) => (
@@ -63,12 +70,22 @@ export default function SubmissionDetailPage() {
 
       <div className="mt-3 flex gap-4 text-sm">
         {submission.repoUrl && (
-          <a href={submission.repoUrl} className="text-accent hover:underline" target="_blank" rel="noreferrer">
+          <a
+            href={submission.repoUrl}
+            className="text-accent hover:underline"
+            target="_blank"
+            rel="noreferrer"
+          >
             Repository
           </a>
         )}
         {submission.liveUrl && (
-          <a href={submission.liveUrl} className="text-accent hover:underline" target="_blank" rel="noreferrer">
+          <a
+            href={submission.liveUrl}
+            className="text-accent hover:underline"
+            target="_blank"
+            rel="noreferrer"
+          >
             Live demo
           </a>
         )}
@@ -76,7 +93,9 @@ export default function SubmissionDetailPage() {
 
       <h2 className="mt-10 text-h2 font-semibold text-ink">Comments</h2>
       <div data-testid="comment-list" className="mt-3 space-y-3">
-        {comments.length === 0 && <p className="text-sm leading-relaxed text-muted">No comments yet.</p>}
+        {comments.length === 0 && (
+          <p className="text-sm leading-relaxed text-muted">No comments yet.</p>
+        )}
         {comments.map((c) => {
           // The backend is the real authority (author or organizer/admin
           // of *this* comment's event) — Submission doesn't carry its
@@ -109,7 +128,9 @@ export default function SubmissionDetailPage() {
                       await api.delete(`/comments/${c.id}`);
                       loadComments();
                     } catch (err) {
-                      setCommentError(err instanceof ApiError ? err.message : "Failed to remove comment");
+                      setCommentError(
+                        err instanceof ApiError ? err.message : "Failed to remove comment",
+                      );
                     }
                   }}
                   className="shrink-0 rounded-md border border-line px-2 py-0.5 text-xs font-medium text-muted hover:bg-surface-alt"
@@ -133,8 +154,16 @@ export default function SubmissionDetailPage() {
             placeholder="Leave a comment…"
             className="w-full rounded-md border border-line px-3 py-2 text-sm"
           />
-          {commentError && <p data-testid="comment-error" className="text-sm text-danger">{commentError}</p>}
-          <button type="submit" data-testid="comment-submit" className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark">
+          {commentError && (
+            <p data-testid="comment-error" className="text-sm text-danger">
+              {commentError}
+            </p>
+          )}
+          <button
+            type="submit"
+            data-testid="comment-submit"
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark"
+          >
             Post comment
           </button>
         </form>

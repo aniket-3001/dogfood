@@ -1,4 +1,9 @@
-import { bootstrapConfidenceIntervals, fitBradleyTerry, rank, type Comparison } from "./bradley-terry";
+import {
+  bootstrapConfidenceIntervals,
+  type Comparison,
+  fitBradleyTerry,
+  rank,
+} from "./bradley-terry";
 
 describe("fitBradleyTerry", () => {
   it("recovers a clear transitive ordering: A beats B beats C", () => {

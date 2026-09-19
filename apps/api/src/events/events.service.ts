@@ -1,9 +1,33 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, count, countDistinct, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
-import type { CreateEventInput, CreateTrackInput, CurrentUser, UpdateEventInput } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+import type {
+  CreateEventInput,
+  CreateTrackInput,
+  CurrentUser,
+  UpdateEventInput,
+} from "@hackpulse/shared";
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import {
+  and,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
+
 import type { Database } from "../db/client";
 import { eventRoles, events, prizes, submissions, teamMembers, teams, tracks } from "../db/schema";
+import { DB } from "../db/tokens";
 
 const DATE_FIELDS = [
   "registrationOpenAt",
@@ -48,7 +72,8 @@ export class EventsService {
       throw new ForbiddenException({
         error: {
           code: "NOT_AUTHORIZED_TO_ORGANIZE",
-          message: "You don't have permission to create events. Ask an admin to grant you organizer access.",
+          message:
+            "You don't have permission to create events. Ask an admin to grant you organizer access.",
         },
       });
     }
@@ -79,7 +104,12 @@ export class EventsService {
   // type-level check on either side alone wouldn't.
   async list(
     currentUser: CurrentUser | null,
-    opts: { cursor?: string; limit?: number; phase?: "active" | "past" | "mine"; search?: string } = {},
+    opts: {
+      cursor?: string;
+      limit?: number;
+      phase?: "active" | "past" | "mine";
+      search?: string;
+    } = {},
   ) {
     const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
 
@@ -133,7 +163,9 @@ export class EventsService {
     if (opts.cursor) {
       const [createdAt, id] = Buffer.from(opts.cursor, "base64url").toString("utf8").split("|");
       if (createdAt && id) {
-        conditions.push(sql`(${events.createdAt}, ${events.id}) < (${createdAt}::timestamptz, ${id})`);
+        conditions.push(
+          sql`(${events.createdAt}, ${events.id}) < (${createdAt}::timestamptz, ${id})`,
+        );
       }
     }
 
@@ -176,7 +208,9 @@ export class EventsService {
     const prizeNamesByEvent = new Map<string, string[]>();
     for (const p of prizeRows) {
       const list = prizeNamesByEvent.get(p.eventId) ?? [];
-      if (list.length < 2) list.push(p.name);
+      if (list.length < 2) {
+        list.push(p.name);
+      }
       prizeNamesByEvent.set(p.eventId, list);
     }
 
@@ -196,14 +230,18 @@ export class EventsService {
   // list excludes them: an organizer's not-yet-announced event isn't
   // "instance activity" a visitor should see evidence of.
   async getInstanceStats() {
-    const [[{ value: eventCount }], [{ value: submissionCount }], [{ value: judgeCount }]] = await Promise.all([
-      this.db.select({ value: count() }).from(events).where(ne(events.status, "draft")),
-      this.db.select({ value: count() }).from(submissions).where(eq(submissions.status, "submitted")),
-      this.db
-        .select({ value: countDistinct(eventRoles.userId) })
-        .from(eventRoles)
-        .where(eq(eventRoles.role, "judge")),
-    ]);
+    const [[{ value: eventCount }], [{ value: submissionCount }], [{ value: judgeCount }]] =
+      await Promise.all([
+        this.db.select({ value: count() }).from(events).where(ne(events.status, "draft")),
+        this.db
+          .select({ value: count() })
+          .from(submissions)
+          .where(eq(submissions.status, "submitted")),
+        this.db
+          .select({ value: countDistinct(eventRoles.userId) })
+          .from(eventRoles)
+          .where(eq(eventRoles.role, "judge")),
+      ]);
     return { eventCount, submissionCount, judgeCount };
   }
 
@@ -217,8 +255,7 @@ export class EventsService {
     // event too and should be able to see its own draft, not just its
     // organizer. isAdmin no longer bypasses this either way.
     const visible =
-      event.status !== "draft" ||
-      currentUser?.eventRoles.some((r) => r.eventId === eventId);
+      event.status !== "draft" || currentUser?.eventRoles.some((r) => r.eventId === eventId);
 
     // A draft event a caller can't see returns 404, not 403 — its
     // existence is itself information the caller isn't entitled to.

@@ -1,6 +1,7 @@
+import type { CurrentUser } from "@hackpulse/shared";
 import { ExecutionContext, ForbiddenException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import type { CurrentUser } from "@hackpulse/shared";
+
 import { RolesGuard } from "./roles.guard";
 
 const EVENT_A = "11111111-1111-1111-1111-111111111111";

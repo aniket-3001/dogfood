@@ -1,9 +1,10 @@
-import { Controller, ForbiddenException, Get, Param, Query } from "@nestjs/common";
 import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { AuditService } from "./audit.service";
+import { Controller, ForbiddenException, Get, Param, Query } from "@nestjs/common";
+
 import { CurrentUser } from "../auth/current-user.decorator";
-import { Public } from "../common/decorators/public.decorator";
 import { isEventOrganizer } from "../common/auth/is-event-organizer";
+import { Public } from "../common/decorators/public.decorator";
+import { AuditService } from "./audit.service";
 
 @Controller("events/:eventId/audit-log")
 export class AuditController {

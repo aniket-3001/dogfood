@@ -1,12 +1,13 @@
 "use client";
 
+import type { Event } from "@hackpulse/shared";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import type { Event } from "@hackpulse/shared";
+
+import { CountdownChip, LoadingState, PrizeChip, StatusBadge } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
-import { CountdownChip, LoadingState, PrizeChip, StatusBadge } from "../../components/ui";
 
 interface EventListItem extends Event {
   submissionCount: number;
@@ -48,10 +49,14 @@ function EventsPageInner() {
     }
     setEvents(null);
     setError(null);
-    if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
+    if (searchDebounceRef.current) {
+      window.clearTimeout(searchDebounceRef.current);
+    }
     searchDebounceRef.current = window.setTimeout(() => {
       const params = new URLSearchParams({ phase });
-      if (search) params.set("search", search);
+      if (search) {
+        params.set("search", search);
+      }
       api
         .get<{ items: EventListItem[]; nextCursor: string | null }>(`/events?${params.toString()}`)
         .then((r) => setEvents(r.items))
@@ -78,19 +83,23 @@ function EventsPageInner() {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 border-b border-line" data-testid="event-phase-tabs">
-          {(user ? (["active", "past", "mine"] as const) : (["active", "past"] as const)).map((p) => (
-            <button
-              key={p}
-              type="button"
-              data-testid={`event-phase-${p}`}
-              onClick={() => setPhase(p)}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium capitalize ${
-                phase === p ? "border-accent text-accent-dark" : "border-transparent text-muted hover:text-ink"
-              }`}
-            >
-              {p === "mine" ? "My events" : p}
-            </button>
-          ))}
+          {(user ? (["active", "past", "mine"] as const) : (["active", "past"] as const)).map(
+            (p) => (
+              <button
+                key={p}
+                type="button"
+                data-testid={`event-phase-${p}`}
+                onClick={() => setPhase(p)}
+                className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium capitalize ${
+                  phase === p
+                    ? "border-accent text-accent-dark"
+                    : "border-transparent text-muted hover:text-ink"
+                }`}
+              >
+                {p === "mine" ? "My events" : p}
+              </button>
+            ),
+          )}
         </div>
         <input
           type="search"
@@ -129,38 +138,46 @@ function EventsPageInner() {
             >
               {event.bannerImageUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={event.bannerImageUrl} alt="" className="h-28 w-full border-b border-line object-cover" />
+                <img
+                  src={event.bannerImageUrl}
+                  alt=""
+                  className="h-28 w-full border-b border-line object-cover"
+                />
               )}
               <div className="p-4">
-              <span className="absolute inset-y-0 left-0 w-1 bg-pulse opacity-0 transition group-hover:opacity-100" />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={event.status} />
-                  {isNew && (
-                    <span
-                      data-testid="event-new-badge"
-                      className="inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-accent-dark"
-                    >
-                      New
-                    </span>
+                <span className="absolute inset-y-0 left-0 w-1 bg-pulse opacity-0 transition group-hover:opacity-100" />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={event.status} />
+                    {isNew && (
+                      <span
+                        data-testid="event-new-badge"
+                        className="inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-accent-dark"
+                      >
+                        New
+                      </span>
+                    )}
+                  </div>
+                  {event.status === "submissions_open" && (
+                    <CountdownChip deadline={event.submissionCloseAt} />
                   )}
                 </div>
-                {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
-              </div>
-              <h2 className="mt-3 text-h2 font-semibold text-ink">{event.name}</h2>
-              <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">{event.description}</p>
-              {(event.submissionCount > 0 || event.prizeNames.length > 0) && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {event.submissionCount > 0 && (
-                    <span className="text-xs text-muted">
-                      {event.submissionCount} submission{event.submissionCount === 1 ? "" : "s"}
-                    </span>
-                  )}
-                  {event.prizeNames.map((name) => (
-                    <PrizeChip key={name} name={name} />
-                  ))}
-                </div>
-              )}
+                <h2 className="mt-3 text-h2 font-semibold text-ink">{event.name}</h2>
+                <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">
+                  {event.description}
+                </p>
+                {(event.submissionCount > 0 || event.prizeNames.length > 0) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {event.submissionCount > 0 && (
+                      <span className="text-xs text-muted">
+                        {event.submissionCount} submission{event.submissionCount === 1 ? "" : "s"}
+                      </span>
+                    )}
+                    {event.prizeNames.map((name) => (
+                      <PrizeChip key={name} name={name} />
+                    ))}
+                  </div>
+                )}
               </div>
             </Link>
           );

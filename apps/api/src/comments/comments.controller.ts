@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
 import { CreateCommentInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { CommentsService } from "./comments.service";
+import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { CommentsService } from "./comments.service";
 
 @Controller()
 export class CommentsController {

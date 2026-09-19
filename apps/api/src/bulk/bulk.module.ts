@@ -1,9 +1,10 @@
 import { Module } from "@nestjs/common";
-import { BulkExportController, BulkImportController } from "./bulk.controller";
-import { ExportService } from "./export.service";
-import { ArchiveService } from "./archive.service";
-import { CsvImportService } from "./csv-import.service";
+
 import { AuditModule } from "../audit/audit.module";
+import { ArchiveService } from "./archive.service";
+import { BulkExportController, BulkImportController } from "./bulk.controller";
+import { CsvImportService } from "./csv-import.service";
+import { ExportService } from "./export.service";
 
 @Module({
   imports: [AuditModule],

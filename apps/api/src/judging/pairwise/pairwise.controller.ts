@@ -1,9 +1,10 @@
+import { type CurrentUser as CurrentUserType, PairwiseCompareInput } from "@hackpulse/shared";
 import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
-import { PairwiseCompareInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { PairwiseService } from "./pairwise.service";
+
 import { CurrentUser } from "../../auth/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
+import { PairwiseService } from "./pairwise.service";
 
 @Controller("events/:eventId/pairwise")
 export class PairwiseController {

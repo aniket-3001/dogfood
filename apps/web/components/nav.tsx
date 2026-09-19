@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
-import { Avatar, ThemeToggle } from "./ui";
 import { NotificationsBell } from "./notifications-bell";
+import { Avatar, ThemeToggle } from "./ui";
 
 interface SearchResults {
   events: { id: string; name: string; status: string }[];
@@ -40,7 +41,9 @@ function NavSearch() {
   }, []);
 
   useEffect(() => {
-    if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    if (debounceRef.current) {
+      window.clearTimeout(debounceRef.current);
+    }
     if (value.trim().length < 2) {
       setResults(null);
       return;
@@ -61,7 +64,8 @@ function NavSearch() {
   }
 
   const hasResults =
-    results && (results.events.length > 0 || results.submissions.length > 0 || results.users.length > 0);
+    results &&
+    (results.events.length > 0 || results.submissions.length > 0 || results.users.length > 0);
 
   return (
     <div ref={containerRef} className="relative">
@@ -73,7 +77,15 @@ function NavSearch() {
           aria-label="Search"
           className="rounded-md p-1.5 text-muted hover:bg-surface-alt hover:text-ink"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+          >
             <circle cx="11" cy="11" r="7" />
             <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
           </svg>
@@ -87,8 +99,12 @@ function NavSearch() {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && value.trim()) go(`/search?q=${encodeURIComponent(value.trim())}`);
-            if (e.key === "Escape") setOpen(false);
+            if (e.key === "Enter" && value.trim()) {
+              go(`/search?q=${encodeURIComponent(value.trim())}`);
+            }
+            if (e.key === "Escape") {
+              setOpen(false);
+            }
           }}
           className="w-64 rounded-md border border-line px-2.5 py-1 text-sm"
         />
@@ -100,7 +116,9 @@ function NavSearch() {
           className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-line bg-surface p-2 shadow-lg motion-safe:animate-[dropdown-in_150ms_ease-out]"
         >
           {!hasResults ? (
-            <p className="p-3 text-xs leading-normal text-muted">{results ? "No matches." : "Searching…"}</p>
+            <p className="p-3 text-xs leading-normal text-muted">
+              {results ? "No matches." : "Searching…"}
+            </p>
           ) : (
             <>
               {results!.events.length > 0 && (
@@ -175,7 +193,10 @@ export function Nav() {
           HackPulse
         </Link>
         <nav className="flex items-center gap-1 text-sm">
-          <Link href="/events" className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-surface-alt hover:text-ink">
+          <Link
+            href="/events"
+            className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-surface-alt hover:text-ink"
+          >
             Events
           </Link>
           <NavSearch />
@@ -184,7 +205,10 @@ export function Nav() {
           <span className="mx-2 h-5 w-px bg-line" aria-hidden="true" />
           {loading ? null : user ? (
             <>
-              <Link href="/teams/mine" className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-surface-alt hover:text-ink">
+              <Link
+                href="/teams/mine"
+                className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-surface-alt hover:text-ink"
+              >
                 My teams
               </Link>
               <Link

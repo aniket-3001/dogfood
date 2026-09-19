@@ -1,3 +1,4 @@
+import type { CurrentUser } from "@hackpulse/shared";
 import {
   CanActivate,
   ExecutionContext,
@@ -8,11 +9,11 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { eq } from "drizzle-orm";
-import type { CurrentUser } from "@hackpulse/shared";
-import { DB } from "../../db/tokens";
+
+import { isEventOrganizer } from "../../common/auth/is-event-organizer";
 import type { Database } from "../../db/client";
 import { judgeAssignments } from "../../db/schema";
-import { isEventOrganizer } from "../../common/auth/is-event-organizer";
+import { DB } from "../../db/tokens";
 
 interface RequestLike {
   user: CurrentUser | null;

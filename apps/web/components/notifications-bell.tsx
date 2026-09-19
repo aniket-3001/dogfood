@@ -1,8 +1,9 @@
 "use client";
 
+import type { Event, MyEventInvite, Submission } from "@hackpulse/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Event, MyEventInvite, Submission } from "@hackpulse/shared";
+
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 
@@ -61,13 +62,17 @@ export function NotificationsBell() {
   // it honest without needing every action that could affect it (scoring,
   // results publishing, ...) to know about the bell and push an update.
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      return;
+    }
     const id = setInterval(() => setRefreshKey((k) => k + 1), 30_000);
     return () => clearInterval(id);
   }, [user]);
 
   useEffect(() => {
-    if (open) setRefreshKey((k) => k + 1);
+    if (open) {
+      setRefreshKey((k) => k + 1);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -79,7 +84,9 @@ export function NotificationsBell() {
     let cancelled = false;
 
     async function load() {
-      const judgeEventIds = user!.eventRoles.filter((r) => r.role === "judge").map((r) => r.eventId);
+      const judgeEventIds = user!.eventRoles
+        .filter((r) => r.role === "judge")
+        .map((r) => r.eventId);
       const pendingPromise = Promise.all(
         judgeEventIds.map(async (eventId) => {
           const [event, queue] = await Promise.all([
@@ -87,7 +94,9 @@ export function NotificationsBell() {
             api.get<QueueEntry[]>(`/events/${eventId}/judging/queue`).catch(() => []),
           ]);
           const count = queue.filter((q) => q.assignment.status !== "completed").length;
-          return event && count > 0 ? ({ kind: "judging", eventId, eventName: event.name, count } as PendingItem) : null;
+          return event && count > 0
+            ? ({ kind: "judging", eventId, eventName: event.name, count } as PendingItem)
+            : null;
         }),
       );
 
@@ -106,36 +115,48 @@ export function NotificationsBell() {
 
       const winResults = await Promise.all(
         publishedMine.map(async (event) => {
-          const mine = await api.get<Submission[]>(`/events/${event.id}/submissions/mine`).catch(() => []);
-          if (mine.length === 0) return null;
-          const results = await api.get<ResultsResponse>(`/events/${event.id}/results`).catch(() => null);
-          if (!results) return null;
+          const mine = await api
+            .get<Submission[]>(`/events/${event.id}/submissions/mine`)
+            .catch(() => []);
+          if (mine.length === 0) {
+            return null;
+          }
+          const results = await api
+            .get<ResultsResponse>(`/events/${event.id}/results`)
+            .catch(() => null);
+          if (!results) {
+            return null;
+          }
           const mineIds = new Set(mine.map((s) => s.id));
           const wonIn = [
             ...results.rubricResults
-              .filter((r) => r.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)))
+              .filter((r) =>
+                r.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)),
+              )
               .map((r) => r.rubricName),
             ...results.pairwiseResults
-              .filter((p) => p.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)))
+              .filter((p) =>
+                p.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)),
+              )
               .map((p) => p.trackName),
           ];
-          return wonIn.length > 0 ? ({ kind: "win", eventId: event.id, eventName: event.name, wonIn } as WinItem) : null;
+          return wonIn.length > 0
+            ? ({ kind: "win", eventId: event.id, eventName: event.name, wonIn } as WinItem)
+            : null;
         }),
       );
 
       if (!cancelled) {
         setItems([
-          ...invites.map(
-            (inv): InviteItem => ({
-              kind: "invite",
-              inviteId: inv.id,
-              eventId: inv.eventId,
-              eventName: inv.eventName,
-              role: inv.role,
-              trackNames: inv.trackNames,
-              invitedByName: inv.invitedByName,
-            }),
-          ),
+          ...invites.map((inv): InviteItem => ({
+            kind: "invite",
+            inviteId: inv.id,
+            eventId: inv.eventId,
+            eventName: inv.eventName,
+            role: inv.role,
+            trackNames: inv.trackNames,
+            invitedByName: inv.invitedByName,
+          })),
           ...pendingResults.filter((r): r is PendingItem => r !== null),
           ...winResults.filter((r): r is WinItem => r !== null),
         ]);
@@ -170,7 +191,9 @@ export function NotificationsBell() {
     }
   }
 
-  if (!user) return null;
+  if (!user) {
+    return null;
+  }
 
   return (
     <div className="relative">
@@ -181,8 +204,20 @@ export function NotificationsBell() {
         aria-label="Notifications"
         className="relative rounded-md p-1.5 text-muted hover:bg-surface-alt hover:text-ink"
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          aria-hidden="true"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"
+          />
           <path strokeLinecap="round" d="M13.73 21a2 2 0 0 1-3.46 0" />
         </svg>
         {items.length > 0 && (
@@ -207,10 +242,15 @@ export function NotificationsBell() {
               items.map((item) => {
                 if (item.kind === "invite") {
                   return (
-                    <div key={`invite-${item.inviteId}`} className="rounded-md p-2.5 text-sm leading-relaxed">
+                    <div
+                      key={`invite-${item.inviteId}`}
+                      className="rounded-md p-2.5 text-sm leading-relaxed"
+                    >
                       <p>
                         <strong>{item.invitedByName}</strong>{" "}
-                        {item.role === "judge" ? "invited you to judge" : "invited you to co-organize"}{" "}
+                        {item.role === "judge"
+                          ? "invited you to judge"
+                          : "invited you to co-organize"}{" "}
                         <strong>{item.eventName}</strong>
                         {item.trackNames.length > 0 && <> ({item.trackNames.join(", ")})</>}
                       </p>
@@ -248,8 +288,8 @@ export function NotificationsBell() {
                     onClick={() => setOpen(false)}
                     className="block rounded-md p-2.5 text-sm leading-relaxed hover:bg-surface-alt"
                   >
-                    <strong>{item.count}</strong> submission{item.count === 1 ? "" : "s"} waiting for your review in{" "}
-                    <strong>{item.eventName}</strong>
+                    <strong>{item.count}</strong> submission{item.count === 1 ? "" : "s"} waiting
+                    for your review in <strong>{item.eventName}</strong>
                   </Link>
                 ) : (
                   <Link
@@ -258,8 +298,8 @@ export function NotificationsBell() {
                     onClick={() => setOpen(false)}
                     className="block rounded-md p-2.5 text-sm leading-relaxed hover:bg-surface-alt"
                   >
-                    Your team placed <strong>#1</strong> in <strong>{item.wonIn.join(", ")}</strong> at{" "}
-                    <strong>{item.eventName}</strong>
+                    Your team placed <strong>#1</strong> in <strong>{item.wonIn.join(", ")}</strong>{" "}
+                    at <strong>{item.eventName}</strong>
                   </Link>
                 );
               })

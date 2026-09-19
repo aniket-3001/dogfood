@@ -1,8 +1,9 @@
-import { BadRequestException, Controller, Get, Query } from "@nestjs/common";
 import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { SearchService } from "./search.service";
+import { BadRequestException, Controller, Get, Query } from "@nestjs/common";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
+import { SearchService } from "./search.service";
 
 @Controller("search")
 export class SearchController {

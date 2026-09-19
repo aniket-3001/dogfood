@@ -1,9 +1,18 @@
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  randomUUID,
+  sign as edSign,
+  verify as edVerify,
+} from "node:crypto";
+
 import { Inject, Injectable } from "@nestjs/common";
-import { generateKeyPairSync, randomUUID, sign as edSign, verify as edVerify, createPrivateKey, createPublicKey } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import { signingKeys } from "../db/schema";
+import { DB } from "../db/tokens";
 
 /**
  * One Ed25519 keypair per instance (FR-CERT-02), generated lazily on first
@@ -18,12 +27,16 @@ export class SigningKeyService {
 
   private async getOrCreate() {
     const [existing] = await this.db.select().from(signingKeys).limit(1);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
 
     return this.db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(918273645)`);
       const [raced] = await tx.select().from(signingKeys).limit(1);
-      if (raced) return raced;
+      if (raced) {
+        return raced;
+      }
 
       const { publicKey, privateKey } = generateKeyPairSync("ed25519");
       const [row] = await tx
@@ -54,7 +67,9 @@ export class SigningKeyService {
       .select()
       .from(signingKeys)
       .where(eq(signingKeys.publicKeyId, publicKeyId));
-    if (!key) return false;
+    if (!key) {
+      return false;
+    }
 
     const publicKey = createPublicKey({
       key: Buffer.from(key.publicKeyDer, "base64"),

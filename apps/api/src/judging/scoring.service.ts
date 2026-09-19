@@ -1,7 +1,14 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, eq } from "drizzle-orm";
 import type { CurrentUser, SaveScoreInput } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { and, eq } from "drizzle-orm";
+
+import { AuditService } from "../audit/audit.service";
 import type { Database } from "../db/client";
 import {
   criterionScores,
@@ -12,9 +19,9 @@ import {
   scores,
   submissions,
 } from "../db/schema";
-import { NormalizationService } from "./normalization.service";
+import { DB } from "../db/tokens";
 import { WebhooksService } from "../webhooks/webhooks.service";
-import { AuditService } from "../audit/audit.service";
+import { NormalizationService } from "./normalization.service";
 
 @Injectable()
 export class ScoringService {
@@ -221,7 +228,10 @@ export class ScoringService {
     }
     if (score.status === "submitted") {
       throw new ConflictException({
-        error: { code: "CONFLICT", message: "Already submitted. Use the save endpoint to revise it" },
+        error: {
+          code: "CONFLICT",
+          message: "Already submitted. Use the save endpoint to revise it",
+        },
       });
     }
 
@@ -236,7 +246,10 @@ export class ScoringService {
 
     if (values.length !== criteria.length) {
       throw new BadRequestException({
-        error: { code: "VALIDATION_ERROR", message: "Every criterion must be scored before submitting" },
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Every criterion must be scored before submitting",
+        },
       });
     }
 
@@ -287,7 +300,9 @@ export class ScoringService {
       .select()
       .from(judgeAssignments)
       .where(eq(judgeAssignments.id, assignmentId));
-    if (!assignment) return;
+    if (!assignment) {
+      return;
+    }
 
     const siblings = await this.db
       .select()
@@ -295,7 +310,9 @@ export class ScoringService {
       .where(eq(judgeAssignments.submissionId, assignment.submissionId));
 
     const allCompleted = siblings.every((a) => a.status === "completed");
-    if (!allCompleted) return;
+    if (!allCompleted) {
+      return;
+    }
 
     await this.webhooks.trigger(assignment.eventId, "judging.completed", {
       submissionId: assignment.submissionId,

@@ -1,5 +1,6 @@
-import { jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import type { ProfileField } from "@hackpulse/shared";
+import { jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
 import { user } from "./auth.schema";
 
 // One row per user, created lazily on first PATCH (not at registration —

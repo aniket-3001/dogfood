@@ -1,5 +1,5 @@
-import { Module } from "@nestjs/common";
 import { BullModule } from "@nestjs/bullmq";
+import { Module } from "@nestjs/common";
 
 function redisConnection() {
   const url = new URL(process.env.REDIS_URL ?? "redis://localhost:6379");

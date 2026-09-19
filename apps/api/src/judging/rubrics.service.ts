@@ -1,3 +1,4 @@
+import type { CreateRubricInput } from "@hackpulse/shared";
 import {
   ConflictException,
   Inject,
@@ -6,10 +7,17 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
-import type { CreateRubricInput } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
-import { criterionScores, events, normalizedResults, rubricCriteria, rubrics, scores } from "../db/schema";
+import {
+  criterionScores,
+  events,
+  normalizedResults,
+  rubricCriteria,
+  rubrics,
+  scores,
+} from "../db/schema";
+import { DB } from "../db/tokens";
 
 const WEIGHT_SUM_TOLERANCE = 0.001;
 
@@ -85,7 +93,10 @@ export class RubricsService {
     return Promise.all(
       eventRubrics.map(async (r) => ({
         ...r,
-        criteria: await this.db.select().from(rubricCriteria).where(eq(rubricCriteria.rubricId, r.id)),
+        criteria: await this.db
+          .select()
+          .from(rubricCriteria)
+          .where(eq(rubricCriteria.rubricId, r.id)),
       })),
     );
   }
@@ -102,10 +113,11 @@ export class RubricsService {
     return { ...rubric, criteria };
   }
 
-  // Blocked once any judge has scored against the rubric — scores.rubricId
-  // has no cascade, so this would otherwise fail as a raw FK violation
-  // anyway; checking first gives a clear 409 instead.
-  async delete(eventId: string, rubricId: string) {
+  // Shared by delete/deleteCriterion/archive/unarchive below — each needs
+  // the same "does this rubric exist under this event" check before doing
+  // anything else, scoped by eventId (not just rubricId) so an organizer
+  // can't act on another event's rubric by guessing its id.
+  private async findRubricOrThrow(eventId: string, rubricId: string) {
     const [rubric] = await this.db
       .select()
       .from(rubrics)
@@ -113,8 +125,20 @@ export class RubricsService {
     if (!rubric) {
       throw new NotFoundException();
     }
+    return rubric;
+  }
 
-    const [score] = await this.db.select().from(scores).where(eq(scores.rubricId, rubricId)).limit(1);
+  // Blocked once any judge has scored against the rubric — scores.rubricId
+  // has no cascade, so this would otherwise fail as a raw FK violation
+  // anyway; checking first gives a clear 409 instead.
+  async delete(eventId: string, rubricId: string) {
+    await this.findRubricOrThrow(eventId, rubricId);
+
+    const [score] = await this.db
+      .select()
+      .from(scores)
+      .where(eq(scores.rubricId, rubricId))
+      .limit(1);
     if (score) {
       throw new ConflictException({
         error: {
@@ -159,13 +183,7 @@ export class RubricsService {
   // remaining weights are rescaled proportionally so their *relative*
   // weighting is preserved and they sum back to exactly 1.0.
   async deleteCriterion(eventId: string, rubricId: string, criterionId: string) {
-    const [rubric] = await this.db
-      .select()
-      .from(rubrics)
-      .where(and(eq(rubrics.id, rubricId), eq(rubrics.eventId, eventId)));
-    if (!rubric) {
-      throw new NotFoundException();
-    }
+    await this.findRubricOrThrow(eventId, rubricId);
 
     const allCriteria = await this.db
       .select()
@@ -207,7 +225,8 @@ export class RubricsService {
       for (const c of remaining) {
         // weight is numeric(5,4) — rounded explicitly rather than relying
         // on Postgres's implicit truncation of a long float string.
-        const rebalanced = remainingSum > 0 ? Number(c.weight) / remainingSum : 1 / remaining.length;
+        const rebalanced =
+          remainingSum > 0 ? Number(c.weight) / remainingSum : 1 / remaining.length;
         await tx
           .update(rubricCriteria)
           .set({ weight: rebalanced.toFixed(4) })
@@ -221,13 +240,7 @@ export class RubricsService {
   // default, and scoring.service.ts's resolveRubric skips it too) without
   // touching any existing score data.
   async archive(eventId: string, rubricId: string) {
-    const [rubric] = await this.db
-      .select()
-      .from(rubrics)
-      .where(and(eq(rubrics.id, rubricId), eq(rubrics.eventId, eventId)));
-    if (!rubric) {
-      throw new NotFoundException();
-    }
+    await this.findRubricOrThrow(eventId, rubricId);
     const [updated] = await this.db
       .update(rubrics)
       .set({ archived: true })
@@ -237,13 +250,7 @@ export class RubricsService {
   }
 
   async unarchive(eventId: string, rubricId: string) {
-    const [rubric] = await this.db
-      .select()
-      .from(rubrics)
-      .where(and(eq(rubrics.id, rubricId), eq(rubrics.eventId, eventId)));
-    if (!rubric) {
-      throw new NotFoundException();
-    }
+    await this.findRubricOrThrow(eventId, rubricId);
     const [updated] = await this.db
       .update(rubrics)
       .set({ archived: false })

@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Post, Query } from "@nestjs/common";
 import { CreateRubricInput } from "@hackpulse/shared";
-import { RubricsService } from "./rubrics.service";
+import { Body, Controller, Delete, Get, Param, Post, Query } from "@nestjs/common";
+
 import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { RubricsService } from "./rubrics.service";
 
 @Controller("events/:eventId/judging/rubrics")
 export class RubricsController {
@@ -19,7 +20,10 @@ export class RubricsController {
 
   @Get()
   @Roles("organizer", "judge")
-  list(@Param("eventId") eventId: string, @Query("includeArchived") includeArchived: string | undefined) {
+  list(
+    @Param("eventId") eventId: string,
+    @Query("includeArchived") includeArchived: string | undefined,
+  ) {
     return this.rubrics.listForEvent(eventId, includeArchived === "true");
   }
 
