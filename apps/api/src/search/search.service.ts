@@ -37,11 +37,18 @@ export class SearchService {
           : ne(events.status, "draft"),
       );
     }
-    const eventResults = await this.db
+    // Ordered and over-fetched by one so "more exist than fit in the
+    // dropdown" is a known fact (hasMore), not silent data loss — without
+    // an ORDER BY, which 5 of e.g. 10 matches came back was whatever
+    // Postgres felt like today, not a stable or meaningful subset.
+    const eventRows = await this.db
       .select({ id: events.id, name: events.name, status: events.status })
       .from(events)
       .where(and(...eventConditions))
-      .limit(RESULTS_PER_KIND);
+      .orderBy(events.name)
+      .limit(RESULTS_PER_KIND + 1);
+    const eventResults = eventRows.slice(0, RESULTS_PER_KIND);
+    const eventsHasMore = eventRows.length > RESULTS_PER_KIND;
 
     // Submissions — must be submitted, and visible per the same
     // gallery-visibility rule GalleryService.list enforces (hidden: only
@@ -67,29 +74,54 @@ export class SearchService {
           or(ilike(submissions.name, term), ilike(submissions.tagline, term), ilike(submissions.description, term))!,
         ),
       )
+      .orderBy(submissions.name)
       .limit(RESULTS_PER_KIND * 4);
 
-    const submissionResults = submissionCandidates
-      .filter((s) => {
-        const isPrivileged = ownedEventIds.has(s.eventId);
-        if (s.galleryVisibility === "hidden") return isPrivileged;
-        if (s.galleryVisibility === "participants_only") return !!currentUser || isPrivileged;
-        return true;
-      })
+    const visibleSubmissions = submissionCandidates.filter((s) => {
+      const isPrivileged = ownedEventIds.has(s.eventId);
+      if (s.galleryVisibility === "hidden") return isPrivileged;
+      if (s.galleryVisibility === "participants_only") return !!currentUser || isPrivileged;
+      return true;
+    });
+    const submissionResults = visibleSubmissions
       .slice(0, RESULTS_PER_KIND)
       .map(({ galleryVisibility: _galleryVisibility, ...rest }) => rest);
+    // Best-effort: true whenever the overfetched, filtered set already
+    // exceeds the cap. Can under-report if visible matches exist past the
+    // RESULTS_PER_KIND * 4 candidates fetched — same boundary the
+    // overfetch itself already accepts.
+    const submissionsHasMore = visibleSubmissions.length > RESULTS_PER_KIND;
 
-    // People — name only, matching the same "a name isn't sensitive"
-    // posture already applied to team rosters and judge listings
-    // elsewhere in this app. Whatever profile fields exist behind that
-    // name are still gated by the profile's own visibility settings once
-    // the caller actually opens it.
-    const userResults = await this.db
-      .select({ id: user.id, name: user.name })
-      .from(user)
-      .where(ilike(user.name, term))
-      .limit(RESULTS_PER_KIND);
+    // People — name or email. Matching email too (not just name) is what
+    // makes finding someone by the identifier you actually have for them
+    // (an invite, an @-handle) work, not just a lucky substring of their
+    // display name. Safe to include now that this block is signed-in only
+    // (below): an anonymous caller can no longer use this to enumerate the
+    // instance's emails, which is exactly why it's gated at all. Whatever
+    // profile fields exist beyond name/email are still gated by the
+    // profile's own visibility settings once the caller opens it. Unlike
+    // events/submissions, there's no per-row visibility rule to reuse here
+    // — every user matches or doesn't.
+    let userResults: { id: string; name: string }[] = [];
+    let usersHasMore = false;
+    if (currentUser) {
+      const userRows = await this.db
+        .select({ id: user.id, name: user.name })
+        .from(user)
+        .where(or(ilike(user.name, term), ilike(user.email, term)))
+        .orderBy(user.name)
+        .limit(RESULTS_PER_KIND + 1);
+      userResults = userRows.slice(0, RESULTS_PER_KIND);
+      usersHasMore = userRows.length > RESULTS_PER_KIND;
+    }
 
-    return { events: eventResults, submissions: submissionResults, users: userResults };
+    return {
+      events: eventResults,
+      eventsHasMore,
+      submissions: submissionResults,
+      submissionsHasMore,
+      users: userResults,
+      usersHasMore,
+    };
   }
 }
