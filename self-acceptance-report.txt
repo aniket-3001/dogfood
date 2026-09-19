@@ -1,0 +1,72 @@
+HackPulse self-built acceptance check
+Generated: 2026-09-19T14:44:13Z, by scripts/acceptance-check.mjs
+Run against a real docker compose stack (Postgres, Redis, API, web), not mocked.
+
+This is NOT the organizers' published acceptance suite. That does not exist yet
+as of this writing (see .dogfood.toml). This script exercises the same tier-by-
+tier checklist as TEST-RUNBOOK.md, automated where an API call can stand in for
+a browser click, so the result is reproducible and re-runnable by anyone, not
+just asserted in prose.
+
+Rerun it yourself: docker compose up -d, wait for containers to report healthy,
+then `node scripts/acceptance-check.mjs`.
+
+Acceptance check starting against http://localhost:3001/api/v1 / http://localhost:3000
+
+[PASS] setup: organizer1 can sign in: HTTP 200
+[PASS] T1: Auth: wrong password fails cleanly (not 500): HTTP 401
+[PASS] T1: Event creation: HTTP 201
+[PASS] T1: Tracks: HTTP 201
+[PASS] T1: Prizes (event-wide + track-scoped): HTTP 201/201
+[PASS] T1: Custom questions: HTTP 201
+[PASS] T2: Role isolation: participant hitting a judging route is 403: HTTP 403
+[PASS] T1: Team formation: HTTP 201
+[PASS] T1: Team join by invite code: HTTP 201
+[PASS] T1: Team size limit enforced (max 4)
+[PASS] T1: Draft submission created: HTTP 201
+[PASS] T1: Submit for judging (fields lock): HTTP 201
+[PASS] T1: Deadline enforcement (409, not 500): HTTP 409
+[PASS] T1: Public gallery shows a submitted project to an anonymous visitor
+[PASS] T1: Gallery search filter
+[PASS] T2: Weighted rubric created (weights sum to 1.0): HTTP 201
+[PASS] T2: Rubric with weights != 1.0 is rejected: HTTP 422
+[PASS] T2: Judge invitation (case-insensitive email match): HTTP 201
+[PASS] T2: Judge invite accept: HTTP 201
+[PASS] T2: Algorithmic assignment: HTTP 201
+[PASS] T2: Judge sees assigned submission in queue
+[PASS] T2: Judge scoring (save + submit): HTTP 200/201
+[PASS] T2: Live progress dashboard reflects a submitted score
+[PASS] T2: Cross-judge normalization proof endpoint responds: HTTP 200
+[PASS] T2: CSV export (scores)
+[PASS] T3: Voting ballot endpoint reachable: HTTP 200
+[PASS] T3: Quadratic vote cast (4 votes): HTTP 201
+[PASS] T3: Comment on a gallery project: HTTP 201
+[PASS] T3: Results hidden before publish (non-organizer): HTTP 403
+[PASS] T3: Vote tally hidden from non-organizer during voting window: HTTP 403
+[PASS] T3: Public, tamper-evident audit log verify: {"valid":true,"entriesChecked":4}
+[PASS] T3: Sign-in rate limit triggers 429
+[PASS] T4: Webhook registration (signed payload secret returned): HTTP 201
+[PASS] T4: Certificate generation queued: HTTP 201
+[PASS] T4: Embeddable gallery widget (standalone HTML, no auth): HTTP 200
+[PASS] T4: Bulk archive export
+[PASS] T4: Bulk archive import (round trip, independent copy): HTTP 201
+[PASS] Bonus: Pairwise mode: next-pair endpoint returns a comparison: HTTP 200
+[PASS] Bonus: Pairwise mode: comparison recorded: HTTP 201
+[PASS] smoke: Web app root reachable: HTTP 200
+
+=== Tier-by-tier summary ===
+setup: 1/1 passed
+T1: 13/13 passed
+T2: 11/11 passed
+T3: 7/7 passed
+T4: 5/5 passed
+Bonus: 2/2 passed
+smoke: 1/1 passed
+
+Total: 40/40 checks passed.
+
+This is a self-built script exercising the same API the UI calls, not the organizers'
+published acceptance suite (which does not exist yet as of this writing, see .dogfood.toml).
+Rows marked `Browser` in TEST-RUNBOOK.md that have no meaningful API-only equivalent
+(pure UI/UX checks like ballot-order persistence across reloads, or the duplicate-
+submission panel's rendering) are not included here; see that file for the manual steps.

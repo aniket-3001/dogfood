@@ -1,6 +1,6 @@
 # HackPulse Test Runbook
 
-Every feature in the brief, one row each, with the exact click-path or the exact `curl` call to prove it works.
+Every feature in the brief, one row each, with the exact click-path or the exact `curl` call to prove it works. `scripts/acceptance-check.mjs` automates most of the `API only` rows below against a live stack; `self-acceptance-report.txt` is its last saved run.
 
 ## Quickstart
 
