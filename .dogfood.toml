@@ -11,11 +11,19 @@ pitch = "A self-hosted, API-first hackathon submission-and-judging portal with b
 #                        see README.md's "Tests" section for what that
 #                        covered. This is NOT the same claim as passing the
 #                        organizers' published acceptance suite, which does
-#                        not exist yet as of this writing.
-#   acceptance_verified — acceptance-report.txt exists and backs this tier.
-#                        Not used anywhere below because that suite hasn't
-#                        been published yet; claiming it here early would be
-#                        exactly the overclaiming the brief penalizes.
+#                        not exist yet as of this writing. As of this
+#                        writing this status is also backed by
+#                        self-acceptance-report.txt, the saved output of
+#                        scripts/acceptance-check.mjs (a self-built,
+#                        automated, re-runnable script), not just prose.
+#   acceptance_verified — acceptance-report.txt (the organizers' filename,
+#                        deliberately not the one this repo's own
+#                        self-acceptance-report.txt uses) exists and backs
+#                        this tier. Not used anywhere below because that
+#                        suite hasn't been published yet; claiming it here
+#                        early, or naming our own script's output the same
+#                        thing, would be exactly the overclaiming the brief
+#                        penalizes.
 t1_core = "self_verified"
 t2_judging = "self_verified"
 t3_public = "self_verified"

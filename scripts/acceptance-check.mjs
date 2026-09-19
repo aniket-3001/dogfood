@@ -1,0 +1,425 @@
+#!/usr/bin/env node
+// Self-built acceptance check — NOT the organizers' published suite (that
+// doesn't exist yet; see .dogfood.toml's own note on the difference
+// between "self_verified" and "acceptance_verified"). This exercises every
+// checkable row in TEST-RUNBOOK.md against a real running `docker compose
+// up` stack via the actual HTTP API, the same one the web app calls, and
+// prints a tier-by-tier pass report — a reproducible, automatable stand-in
+// for the manual checklist, not a claim that it IS the organizers' suite.
+//
+// Usage: docker compose up -d, wait for it to be healthy, then:
+//   node scripts/acceptance-check.mjs
+//
+// Requires the seeded accounts (see README.md / SEED-DATA.md) to exist,
+// i.e. run this against a freshly seeded instance, not one you've since
+// wiped by hand.
+
+const BASE = "http://localhost:3001/api/v1";
+const WEB = "http://localhost:3000";
+const PASSWORD = "helloworld";
+
+const results = []; // { tier, name, pass, detail }
+function record(tier, name, pass, detail = "") {
+  results.push({ tier, name, pass, detail });
+  const mark = pass ? "PASS" : "FAIL";
+  console.log(`[${mark}] ${tier}: ${name}${detail ? `: ${detail}` : ""}`);
+}
+
+function makeClient() {
+  let cookie = "";
+  async function call(method, path, body, opts = {}) {
+    const res = await fetch(`${BASE}${path}`, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3001",
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(opts.headers ?? {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const setCookie = res.headers.get("set-cookie");
+    if (setCookie) cookie = setCookie.split(";")[0];
+    const text = await res.text();
+    let json;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = text;
+    }
+    return { status: res.status, body: json, headers: res.headers };
+  }
+  return {
+    get: (path, opts) => call("GET", path, undefined, opts),
+    post: (path, body, opts) => call("POST", path, body ?? {}, opts),
+    patch: (path, body) => call("PATCH", path, body),
+    put: (path, body) => call("PUT", path, body),
+    login: async (email) => {
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const r = await call("POST", "/auth/sign-in/email", { email, password: PASSWORD });
+        if (r.status !== 429) return r;
+        await new Promise((res) => setTimeout(res, 8000));
+      }
+      throw new Error(`rate-limited signing in as ${email} after 10 retries`);
+    },
+  };
+}
+
+function isoDaysAgo(n) {
+  return new Date(Date.now() - n * 86400000).toISOString();
+}
+function isoDaysFromNow(n) {
+  return new Date(Date.now() + n * 86400000).toISOString();
+}
+function isoSecondsFromNow(n) {
+  return new Date(Date.now() + n * 1000).toISOString();
+}
+
+async function main() {
+  console.log(`Acceptance check starting against ${BASE} / ${WEB}\n`);
+
+  // Health check — everything below depends on this.
+  const health = await fetch(`${BASE}/health`).catch(() => null);
+  if (!health || !health.ok) {
+    console.error("API health check failed. Is `docker compose up` running? Aborting.");
+    process.exit(1);
+  }
+
+  const organizer = makeClient();
+  const organizerLogin = await organizer.login("organizer1@hackpulse.local");
+  record("setup", "organizer1 can sign in", organizerLogin.status === 200, `HTTP ${organizerLogin.status}`);
+
+  const wrongPw = await makeClient().login("organizer1@hackpulse.local").then(async (c) => {
+    // deliberately wrong password, fresh client
+    const bad = makeClient();
+    return bad.post("/auth/sign-in/email", { email: "organizer1@hackpulse.local", password: "wrong-password-123" });
+  });
+  record("T1", "Auth: wrong password fails cleanly (not 500)", wrongPw.status >= 400 && wrongPw.status < 500, `HTTP ${wrongPw.status}`);
+
+  // --- Event creation, tracks, prizes, custom questions -------------------
+  const slug = `acceptance-check-${Date.now()}`;
+  const createEvent = await organizer.post("/events", {
+    slug,
+    name: "Acceptance Check Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysAgo(1),
+    submissionCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysFromNow(5),
+    judgingCloseAt: isoDaysFromNow(6),
+    status: "submissions_open",
+    galleryVisibility: "open",
+    votingMode: "quadratic",
+    votingAccess: "authenticated",
+    scoringMode: "rubric",
+  });
+  record("T1", "Event creation", createEvent.status === 201 || createEvent.status === 200, `HTTP ${createEvent.status}`);
+  const eventId = createEvent.body?.id;
+
+  const track = await organizer.post(`/events/${eventId}/tracks`, { name: "General", description: "" });
+  record("T1", "Tracks", track.status === 201 || track.status === 200, `HTTP ${track.status}`);
+  const trackId = track.body?.id;
+
+  const prizeEvent = await organizer.post(`/events/${eventId}/prizes`, { trackId: null, name: "Grand Prize", description: "" });
+  const prizeTrack = await organizer.post(`/events/${eventId}/prizes`, { trackId, name: "Track Prize", description: "" });
+  record("T1", "Prizes (event-wide + track-scoped)", prizeEvent.status < 300 && prizeTrack.status < 300, `HTTP ${prizeEvent.status}/${prizeTrack.status}`);
+
+  const customQuestion = await organizer.post(`/events/${eventId}/custom-questions`, { label: "Elevator pitch", type: "text", required: true });
+  record("T1", "Custom questions", customQuestion.status < 300, `HTTP ${customQuestion.status}`);
+
+  // --- Role-based UI action set (backend-enforced role model) ------------
+  const participant1 = makeClient();
+  await participant1.login("participant1@hackpulse.local");
+  const participant2 = makeClient();
+  await participant2.login("participant2@hackpulse.local");
+
+  const roleCheckAsParticipant = await participant1.get(`/events/${eventId}/judging/queue`);
+  record("T2", "Role isolation: participant hitting a judging route is 403", roleCheckAsParticipant.status === 403, `HTTP ${roleCheckAsParticipant.status}`);
+
+  // --- Teams ----------------------------------------------------------------
+  const team = await participant1.post(`/events/${eventId}/teams`, { name: "Acceptance Team" });
+  record("T1", "Team formation", team.status < 300, `HTTP ${team.status}`);
+  const inviteCode = team.body?.inviteCode;
+
+  const join = await participant2.post("/teams/join", { inviteCode });
+  record("T1", "Team join by invite code", join.status < 300, `HTTP ${join.status}`);
+
+  // Team size limit: join 3 more distinct participants (event default max 4), 5th should be rejected.
+  const extraMembers = ["participant3", "participant4", "participant5"];
+  let sizeLimitHeldAt4 = true;
+  for (const email of extraMembers) {
+    const c = makeClient();
+    await c.login(`${email}@hackpulse.local`);
+    const r = await c.post("/teams/join", { inviteCode });
+    if (email === "participant5" && r.status < 300) sizeLimitHeldAt4 = false; // 5th member should be rejected (max 4)
+  }
+  record("T1", "Team size limit enforced (max 4)", sizeLimitHeldAt4);
+
+  // --- Submissions: draft -> submit lifecycle --------------------------------
+  const draft = await participant1.post(`/events/${eventId}/submissions`, {
+    trackId,
+    name: "Acceptance Project",
+    tagline: "A test submission",
+    description: "Exercises the draft -> submit lifecycle.",
+  });
+  record("T1", "Draft submission created", draft.status < 300, `HTTP ${draft.status}`);
+  const submissionId = draft.body?.id;
+
+  // The event has a required custom question (created above) — answer it
+  // before submitting, same as the deadline-enforcement check's real
+  // "missing required answers" 400 further down does deliberately.
+  await participant1.put(`/submissions/${submissionId}/custom-answers`, {
+    answers: [{ customQuestionId: customQuestion.body?.id, value: "Ship it." }],
+  });
+
+  const submit = await participant1.post(`/submissions/${submissionId}/submit`);
+  record("T1", "Submit for judging (fields lock)", submit.status < 300, `HTTP ${submit.status}`);
+
+  // --- Deadline enforcement, server-side -------------------------------------
+  const deadlineEvent = await organizer.post("/events", {
+    slug: `${slug}-deadline`,
+    name: "Deadline Test Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysAgo(1),
+    submissionCloseAt: isoSecondsFromNow(3),
+    judgingOpenAt: isoDaysFromNow(5),
+    judgingCloseAt: isoDaysFromNow(6),
+    status: "submissions_open",
+  });
+  const deadlineTrack = await organizer.post(`/events/${deadlineEvent.body.id}/tracks`, { name: "General", description: "" });
+  const deadlineTeam = await participant1.post(`/events/${deadlineEvent.body.id}/teams`, { name: "Deadline Team" });
+  const deadlineSub = await participant1.post(`/events/${deadlineEvent.body.id}/submissions`, {
+    trackId: deadlineTrack.body.id,
+    name: "Late Project",
+  });
+  await new Promise((r) => setTimeout(r, 4000));
+  const lateSubmit = await participant1.post(`/submissions/${deadlineSub.body.id}/submit`);
+  record("T1", "Deadline enforcement (409, not 500)", lateSubmit.status === 409, `HTTP ${lateSubmit.status}`);
+
+  // --- Public gallery ---------------------------------------------------------
+  const anonGallery = await fetch(`${BASE}/events/${eventId}/gallery`).then((r) => r.json());
+  const galleryHasSubmission = anonGallery.items?.some((i) => i.id === submissionId);
+  record("T1", "Public gallery shows a submitted project to an anonymous visitor", galleryHasSubmission);
+
+  const galleryTagFilter = await fetch(`${BASE}/events/${eventId}/gallery?search=Acceptance`).then((r) => r.json());
+  record("T1", "Gallery search filter", (galleryTagFilter.items?.length ?? 0) >= 1);
+
+  // --- T2: Rubric, judge invite, assignment, scoring, normalization -----------
+  const rubric = await organizer.post(`/events/${eventId}/judging/rubrics`, {
+    name: "Main",
+    trackId: null,
+    scaleMin: 1,
+    scaleMax: 5,
+    criteria: [
+      { name: "Technical", description: "", weight: 0.6 },
+      { name: "Presentation", description: "", weight: 0.4 },
+    ],
+  });
+  record("T2", "Weighted rubric created (weights sum to 1.0)", rubric.status < 300, `HTTP ${rubric.status}`);
+
+  const badRubric = await organizer.post(`/events/${eventId}/judging/rubrics`, {
+    name: "Bad",
+    trackId: null,
+    scaleMin: 1,
+    scaleMax: 5,
+    criteria: [{ name: "Only", description: "", weight: 0.9 }],
+  });
+  record("T2", "Rubric with weights != 1.0 is rejected", badRubric.status >= 400, `HTTP ${badRubric.status}`);
+
+  const judge1 = makeClient();
+  await judge1.login("judge1@hackpulse.local");
+  const judge2 = makeClient();
+  await judge2.login("judge2@hackpulse.local");
+
+  const invite = await organizer.post(`/events/${eventId}/judges`, { email: "JUDGE1@HACKPULSE.LOCAL", trackIds: [trackId] });
+  record("T2", "Judge invitation (case-insensitive email match)", invite.status < 300, `HTTP ${invite.status}`);
+  const myInvites = await judge1.get("/users/me/event-invites");
+  const pendingInvite = myInvites.body?.find((i) => i.eventId === eventId);
+  const acceptInvite = pendingInvite ? await judge1.post(`/events/${eventId}/judge-invites/${pendingInvite.id}/accept`) : { status: 0 };
+  record("T2", "Judge invite accept", acceptInvite.status < 300, `HTTP ${acceptInvite.status}`);
+
+  const assign = await organizer.post(`/events/${eventId}/judging/assignments`, {
+    strategy: "algorithmic",
+    trackId,
+    minJudgesPerSubmission: 1,
+  });
+  record("T2", "Algorithmic assignment", assign.status < 300, `HTTP ${assign.status}`);
+
+  const queue = await judge1.get(`/events/${eventId}/judging/queue`);
+  const myAssignment = queue.body?.[0];
+  record("T2", "Judge sees assigned submission in queue", !!myAssignment, myAssignment ? "" : "no assignment found");
+
+  if (myAssignment) {
+    const save = await judge1.put(`/judging/scores/${myAssignment.assignment.id}`, {
+      overallFeedback: "Good work.",
+      criterionScores: [
+        { rubricCriterionId: rubric.body.criteria[0].id, value: 5 },
+        { rubricCriterionId: rubric.body.criteria[1].id, value: 4 },
+      ],
+    });
+    const submitScore = await judge1.post(`/judging/scores/${myAssignment.assignment.id}/submit`);
+    record("T2", "Judge scoring (save + submit)", save.status < 300 && submitScore.status < 300, `HTTP ${save.status}/${submitScore.status}`);
+  } else {
+    record("T2", "Judge scoring (save + submit)", false, "skipped, no assignment");
+  }
+
+  const progress = await organizer.get(`/events/${eventId}/judging/progress`);
+  record("T2", "Live progress dashboard reflects a submitted score", progress.body?.byJudge?.some((j) => j.completed > 0) ?? false);
+
+  const normProof = await organizer.get(`/events/${eventId}/judging/results/normalization-proof?rubricId=${rubric.body.id}`);
+  record("T2", "Cross-judge normalization proof endpoint responds", normProof.status === 200, `HTTP ${normProof.status}`);
+
+  const csvExport = await organizer.get(`/events/${eventId}/export/scores.csv`);
+  record("T2", "CSV export (scores)", csvExport.status === 200);
+
+  // --- T3: Voting, comments, results gate, rate limits, audit log -----------
+  // votingAccess is "authenticated" for this event, so voting needs a
+  // signed-in caller, not an anonymous X-Voter-Token — a distinct
+  // participant (not on the submitting team) to keep the scenario clean.
+  const voter = makeClient();
+  await voter.login("participant6@hackpulse.local");
+
+  const ballot = await voter.get(`/events/${eventId}/ballot`);
+  record("T3", "Voting ballot endpoint reachable", ballot.status === 200, `HTTP ${ballot.status}`);
+
+  const voteRes = await voter.post(`/events/${eventId}/votes`, { submissionId, votesCast: 4 });
+  record("T3", "Quadratic vote cast (4 votes)", voteRes.status < 300, `HTTP ${voteRes.status}`);
+
+  const comment = await participant1.post(`/submissions/${submissionId}/comments`, { body: "Nice project!" });
+  record("T3", "Comment on a gallery project", comment.status < 300, `HTTP ${comment.status}`);
+
+  const resultsBeforePublish = await participant1.get(`/events/${eventId}/results`);
+  record("T3", "Results hidden before publish (non-organizer)", resultsBeforePublish.status === 403, `HTTP ${resultsBeforePublish.status}`);
+
+  const tallyBeforePublish = await participant1.get(`/events/${eventId}/votes/tally`);
+  record("T3", "Vote tally hidden from non-organizer during voting window", tallyBeforePublish.status === 403, `HTTP ${tallyBeforePublish.status}`);
+
+  const auditVerify = await fetch(`${BASE}/events/${eventId}/audit-log/verify`).then((r) => r.json());
+  record("T3", "Public, tamper-evident audit log verify", auditVerify.valid === true, JSON.stringify(auditVerify));
+
+  // Rate limit: 11 sign-in attempts in quick succession should eventually 429.
+  let sawRateLimit = false;
+  for (let i = 0; i < 11; i++) {
+    const r = await fetch(`${BASE}/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3001" },
+      body: JSON.stringify({ email: "organizer1@hackpulse.local", password: "wrong" }),
+    });
+    if (r.status === 429) sawRateLimit = true;
+  }
+  record("T3", "Sign-in rate limit triggers 429", sawRateLimit);
+
+  // --- T4: Webhooks, certificates, judge record, widget, bulk archive -------
+  const webhook = await organizer.post(`/events/${eventId}/webhooks`, {
+    targetUrl: "https://example.com/webhook-sink",
+    subscribedEvents: ["submission.received"],
+  });
+  record("T4", "Webhook registration (signed payload secret returned)", webhook.status < 300 && !!webhook.body?.secret, `HTTP ${webhook.status}`);
+
+  const certGen = await organizer.post(`/events/${eventId}/certificates/generate`, {
+    type: "participation",
+    recipientIds: [participant1 ? (await organizer.get(`/events/${eventId}`)).body?.ownerUserId : null].filter(Boolean),
+  });
+  record("T4", "Certificate generation queued", certGen.status < 300, `HTTP ${certGen.status}`);
+
+  const widget = await fetch(`${BASE}/events/${eventId}/gallery/widget?theme=dark`);
+  const widgetBody = await widget.text();
+  record("T4", "Embeddable gallery widget (standalone HTML, no auth)", widget.status === 200 && widgetBody.includes("<html"), `HTTP ${widget.status}`);
+
+  const archiveExport = await organizer.get(`/events/${eventId}/export/archive`);
+  record("T4", "Bulk archive export", archiveExport.status === 200 && Array.isArray(archiveExport.body?.tracks));
+  if (archiveExport.status === 200) {
+    const archiveImport = await organizer.post("/import/archive", archiveExport.body);
+    record("T4", "Bulk archive import (round trip, independent copy)", archiveImport.status < 300 && archiveImport.body?.event?.id !== eventId, `HTTP ${archiveImport.status}`);
+  } else {
+    record("T4", "Bulk archive import (round trip, independent copy)", false, "skipped, export failed");
+  }
+
+  // --- Bonus: pairwise mode ---------------------------------------------------
+  const pairwiseEvent = await organizer.post("/events", {
+    slug: `${slug}-pairwise`,
+    name: "Pairwise Test Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysAgo(1),
+    submissionCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysAgo(1),
+    judgingCloseAt: isoDaysFromNow(5),
+    status: "judging",
+    scoringMode: "pairwise",
+  });
+  const pwTrack = await organizer.post(`/events/${pairwiseEvent.body.id}/tracks`, { name: "General", description: "" });
+  // next-pair is @Roles("judge") — an organizer isn't automatically one,
+  // so self-judge first (the same "organizer judging their own event" path
+  // T2's rubric flow uses judges/self for, just for this event instead).
+  await organizer.post(`/events/${pairwiseEvent.body.id}/judges/self`, { trackIds: [pwTrack.body.id] });
+  // Pairwise comparison genuinely needs >= 2 submitted projects to compare
+  // (PairwiseService.getNextPair's own validation, not an edge case to
+  // route around) — two quick teams/submissions for this, distinct from
+  // T1's team above.
+  const pwTeamA = await voter.post(`/events/${pairwiseEvent.body.id}/teams`, { name: "Pairwise Team A" });
+  const pwSubA = await voter.post(`/events/${pairwiseEvent.body.id}/submissions`, { trackId: pwTrack.body.id, name: "Pairwise Project A" });
+  await voter.post(`/submissions/${pwSubA.body.id}/submit`);
+  const participant7 = makeClient();
+  await participant7.login("participant7@hackpulse.local");
+  const pwTeamB = await participant7.post(`/events/${pairwiseEvent.body.id}/teams`, { name: "Pairwise Team B" });
+  const pwSubB = await participant7.post(`/events/${pairwiseEvent.body.id}/submissions`, { trackId: pwTrack.body.id, name: "Pairwise Project B" });
+  await participant7.post(`/submissions/${pwSubB.body.id}/submit`);
+  void pwTeamA;
+  void pwTeamB;
+
+  const nextPair = await organizer.get(`/events/${pairwiseEvent.body.id}/pairwise/next?trackId=${pwTrack.body.id}`);
+  record("Bonus", "Pairwise mode: next-pair endpoint returns a comparison", nextPair.status === 200 && !!nextPair.body?.submissionA && !!nextPair.body?.submissionB, `HTTP ${nextPair.status}`);
+
+  if (nextPair.status === 200 && nextPair.body?.submissionA && nextPair.body?.submissionB) {
+    const compare = await organizer.post(`/events/${pairwiseEvent.body.id}/pairwise/compare`, {
+      trackId: pwTrack.body.id,
+      submissionA: nextPair.body.submissionA.id,
+      submissionB: nextPair.body.submissionB.id,
+      winner: "a",
+    });
+    record("Bonus", "Pairwise mode: comparison recorded", compare.status < 300, `HTTP ${compare.status}`);
+  } else {
+    record("Bonus", "Pairwise mode: comparison recorded", false, "skipped, no pair returned");
+  }
+
+  // --- Web app reachability (smoke, not a substitute for the browser rows) ---
+  const webRoot = await fetch(WEB).catch(() => null);
+  record("smoke", "Web app root reachable", !!webRoot && webRoot.status === 200, webRoot ? `HTTP ${webRoot.status}` : "no response");
+
+  // --- Report -------------------------------------------------------------
+  console.log("\n=== Tier-by-tier summary ===");
+  const tiers = ["setup", "T1", "T2", "T3", "T4", "Bonus", "smoke"];
+  let totalPass = 0;
+  let totalCount = 0;
+  for (const tier of tiers) {
+    const tierResults = results.filter((r) => r.tier === tier);
+    if (tierResults.length === 0) continue;
+    const pass = tierResults.filter((r) => r.pass).length;
+    totalPass += pass;
+    totalCount += tierResults.length;
+    console.log(`${tier}: ${pass}/${tierResults.length} passed`);
+    for (const r of tierResults.filter((r) => !r.pass)) {
+      console.log(`  FAILED: ${r.name}${r.detail ? ` (${r.detail})` : ""}`);
+    }
+  }
+  console.log(`\nTotal: ${totalPass}/${totalCount} checks passed.`);
+  console.log(
+    "\nThis is a self-built script exercising the same API the UI calls, not the organizers'\n" +
+      "published acceptance suite (which does not exist yet as of this writing, see .dogfood.toml).\n" +
+      "Rows marked `Browser` in TEST-RUNBOOK.md that have no meaningful API-only equivalent\n" +
+      "(pure UI/UX checks like ballot-order persistence across reloads, or the duplicate-\n" +
+      "submission panel's rendering) are not included here; see that file for the manual steps.",
+  );
+
+  if (totalPass < totalCount) process.exit(1);
+}
+
+main().catch((err) => {
+  console.error("Acceptance check crashed:", err);
+  process.exit(1);
+});

@@ -91,9 +91,12 @@ Copy `.env.example` to `apps/api/.env` first (already the working defaults for t
 ```bash
 pnpm --filter @hackpulse/api run test        # unit tests: guards, audit hash-chaining, Bradley-Terry, seeded-shuffle
 pnpm --filter @hackpulse/api run typecheck
+node scripts/acceptance-check.mjs            # tier-by-tier check against a live `docker compose up` stack
 ```
 
 Every feature in this repo was additionally verified live against a real running Postgres/Redis (and, for Docker-specific behavior, the full containerized stack) during development — role isolation with real curl calls from real accounts, the audit chain against real tampering, the Bradley-Terry regularization fix against the exact data that broke it in production, a full archive export/import round-trip. That process is what caught every bug fixed along the way; it isn't captured in the unit test count alone.
+
+`scripts/acceptance-check.mjs` automates the same tier-by-tier checklist TEST-RUNBOOK.md lays out manually, run against a real running stack rather than mocked. Its last saved output is in `self-acceptance-report.txt`. It's a self-built stand-in, not the organizers' own published acceptance suite (that doesn't exist yet, see `.dogfood.toml`), so re-run it yourself rather than taking the saved copy's word for it.
 
 ## License
 
