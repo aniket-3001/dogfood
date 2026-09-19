@@ -221,7 +221,7 @@ export class ScoringService {
     }
     if (score.status === "submitted") {
       throw new ConflictException({
-        error: { code: "CONFLICT", message: "Already submitted — use the save endpoint to revise it" },
+        error: { code: "CONFLICT", message: "Already submitted. Use the save endpoint to revise it" },
       });
     }
 

@@ -105,7 +105,7 @@ export default function NewEventPage() {
     <div className="mx-auto max-w-lg">
       <h1 className="text-h1 font-semibold text-ink">Create an event</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        Dates default to a sensible schedule starting today, in your local timezone — edit
+        Dates default to a sensible schedule starting today, in your local timezone. Edit
         anything below, or change it later from the organizer dashboard.
       </p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
@@ -121,7 +121,7 @@ export default function NewEventPage() {
         </div>
         <div>
           <label className="block text-xs font-medium tracking-wide text-ink">
-            Slug <span className="text-muted">(optional — derived from name if blank)</span>
+            Slug <span className="text-muted">(optional, derived from name if blank)</span>
           </label>
           <input
             data-testid="event-slug"

@@ -65,7 +65,7 @@ export default function MyCertificatesPage() {
                 >
                   <div>
                     <div className="font-medium text-ink">
-                      {TYPE_LABEL[c.type]} — {c.eventName}
+                      {TYPE_LABEL[c.type]} for {c.eventName}
                     </div>
                     <div className="text-xs leading-normal text-muted">{new Date(c.issuedAt).toLocaleDateString()}</div>
                   </div>
@@ -90,7 +90,7 @@ export default function MyCertificatesPage() {
           {data.judgeRecords.length > 0 && (
             <p className="mt-1 text-xs leading-normal text-muted">
               This is the cryptographic backing for each &ldquo;Judge participation&rdquo; certificate
-              above, not a separate award — the PDF links to the same record verified here, so anyone
+              above, not a separate award. The PDF links to the same record verified here, so anyone
               can confirm it&rsquo;s genuine without asking the organizer.
             </p>
           )}

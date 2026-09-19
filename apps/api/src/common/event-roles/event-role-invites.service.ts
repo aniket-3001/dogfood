@@ -37,7 +37,7 @@ export class EventRoleInvitesService {
       throw new NotFoundException({
         error: {
           code: "NOT_FOUND",
-          message: "No account with that email yet — they need to register before being invited",
+          message: "No account with that email yet. They need to register before being invited",
         },
       });
     }

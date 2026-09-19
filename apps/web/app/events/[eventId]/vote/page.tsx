@@ -87,7 +87,7 @@ export default function VotePage() {
             className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
           <p className="mt-1 text-xs leading-normal text-muted">
-            This event limits one vote per email address. We don&rsquo;t verify you own it — it&rsquo;s
+            This event limits one vote per email address. We don&rsquo;t verify you own it, since it&rsquo;s
             only used to prevent one person voting many times from the same browser.
           </p>
         </div>

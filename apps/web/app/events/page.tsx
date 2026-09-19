@@ -65,10 +65,6 @@ function EventsPageInner() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-h1 font-semibold text-ink">Events</h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Browse hackathons running on this instance. Submissions, judging, and results are all
-            driven through the same API this page calls.
-          </p>
         </div>
         {user && (
           <Link

@@ -535,7 +535,7 @@ export default function OrganizerPage() {
             <label className="block text-xs font-medium tracking-wide text-muted">Banner image URL</label>
             <p className="mt-0.5 text-[11px] text-muted">
               Shown at the top of the event page and on its card in the events list and homepage.
-              Leave blank for a plain card — same posture as a submission&rsquo;s thumbnail image:
+              Leave blank for a plain card. Same posture as a submission&rsquo;s thumbnail image:
               a URL you supply, not a file upload.
             </p>
             <input
@@ -559,8 +559,8 @@ export default function OrganizerPage() {
       <section>
         <h2 className="text-h2 font-semibold text-ink">Judging progress</h2>
         <p className="mt-1 text-xs leading-relaxed text-muted">
-          Refreshes automatically every 30s while this page is open — no reload needed to see a judge&rsquo;s
-          latest activity.
+          Refreshes automatically every 30s while this page is open, so you don&rsquo;t need to reload
+          to see a judge&rsquo;s latest activity.
         </p>
         {!progress ? (
           <LoadingState className="mt-2" />
@@ -773,7 +773,7 @@ export default function OrganizerPage() {
                     o.status === "pending" ? "bg-accent-soft text-accent-dark" : "bg-surface-alt text-muted"
                   }`}
                 >
-                  {o.status === "pending" ? "Invited — awaiting response" : "Declined"}
+                  {o.status === "pending" ? "Invited, awaiting response" : "Declined"}
                 </span>
               )}
             </li>
@@ -788,7 +788,7 @@ export default function OrganizerPage() {
           <div className="mb-6 rounded-lg border border-line bg-surface-alt p-3">
             <p className="text-sm font-medium text-ink">Judge this event yourself</p>
             <p className="mt-1 text-xs leading-relaxed text-muted">
-              Sending yourself an email invite would be strange — pick tracks and start judging directly.
+              No need to send yourself an email invite: pick tracks and start judging directly.
             </p>
             <div className="mt-2 flex flex-wrap gap-3">
               {tracks.map((t) => (
@@ -896,14 +896,14 @@ export default function OrganizerPage() {
               <li key={j.id} className="flex items-center justify-between gap-2">
                 <span>
                   {j.name} ({j.email})
-                  {j.tracks.length > 0 ? ` — ${j.tracks.map((t) => t.name).join(", ")}` : ""}
+                  {j.tracks.length > 0 ? ` on ${j.tracks.map((t) => t.name).join(", ")}` : ""}
                   {j.status !== "accepted" && (
                     <span
                       className={`ml-2 rounded-full px-2 py-0.5 text-xs font-medium ${
                         j.status === "pending" ? "bg-accent-soft text-accent-dark" : "bg-surface-alt text-muted"
                       }`}
                     >
-                      {j.status === "pending" ? "Invited — awaiting response" : "Declined"}
+                      {j.status === "pending" ? "Invited, awaiting response" : "Declined"}
                     </span>
                   )}
                 </span>
@@ -928,7 +928,7 @@ export default function OrganizerPage() {
                                   })
                                   .then(() => {
                                     setStatus(
-                                      `${j.name} re-invited — they'll need to accept again. (Any deleted scores are not restored.)`,
+                                      `${j.name} re-invited. They'll need to accept again. (Any deleted scores are not restored.)`,
                                     );
                                     loadJudges();
                                   })
@@ -1226,7 +1226,7 @@ export default function OrganizerPage() {
                 {r.criteria.map((c) => (
                   <li key={c.id} className="flex items-center justify-between gap-2">
                     <span>
-                      {c.name} — weight {Number(c.weight).toFixed(2)}
+                      {c.name} (weight {Number(c.weight).toFixed(2)})
                     </span>
                     <button
                       type="button"
@@ -1260,7 +1260,7 @@ export default function OrganizerPage() {
             className="mt-1 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-ink"
           >
             {progress.unassignedCount} submitted {progress.unassignedCount === 1 ? "entry isn't" : "entries aren't"}{" "}
-            assigned to a judge yet — run Assign to include{" "}
+            assigned to a judge yet. Run Assign to include{" "}
             {progress.unassignedCount === 1 ? "it" : "them"}.
           </p>
         )}
@@ -1492,7 +1492,7 @@ export default function OrganizerPage() {
         <h2 className="text-h2 font-semibold text-ink">Outlier judges</h2>
         <p className="mt-1 text-xs leading-relaxed text-muted">
           Normalization already corrects for a judge who scores consistently high or low or with no
-          variance &mdash; this is for cases that deserve a human look: a judge whose scores show
+          variance. This is for cases that deserve a human look: a judge whose scores show
           essentially no spread, or whose relative ranking of submissions runs opposite to their peers&rsquo;.
           Flagging isn&rsquo;t a penalty; their scores are still counted.
         </p>
@@ -1543,7 +1543,7 @@ export default function OrganizerPage() {
       <section>
         <h2 className="text-h2 font-semibold text-ink">CSV export</h2>
         <p className="mt-1 text-xs leading-normal text-muted">
-          Every export respects your organizer access — nothing here contains data you couldn&rsquo;t
+          Every export respects your organizer access, so nothing here contains data you couldn&rsquo;t
           otherwise see through the API.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -1568,7 +1568,7 @@ export default function OrganizerPage() {
             className={`mt-1 text-xs ${auditVerify.valid ? "text-success" : "text-danger"}`}
           >
             {auditVerify.valid
-              ? "Chain verified — no tampering detected."
+              ? "Chain verified. No tampering detected."
               : `Chain broken at entry ${auditVerify.brokenAt} (${auditVerify.reason}).`}
           </p>
         )}
@@ -1603,8 +1603,8 @@ export default function OrganizerPage() {
       <section>
         <h2 className="text-h2 font-semibold text-ink">Certificates</h2>
         <p className="mt-1 text-xs leading-normal text-muted">
-          PDF generation is queued and may take a few seconds — if a download link 404s, it&rsquo;s
-          still rendering, try again shortly.
+          PDF generation is queued and may take a few seconds. If a download link 404s, it&rsquo;s
+          still rendering, so try again shortly.
         </p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div>
@@ -1695,7 +1695,7 @@ export default function OrganizerPage() {
             {generatedCertificates.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-2">
                 <span>
-                  {c.type} — {c.recipientLabel}
+                  {c.type} for {c.recipientLabel}
                 </span>
                 <a
                   href={`/api/v1/events/${eventId}/certificates/${c.id}`}
@@ -1774,7 +1774,7 @@ export default function OrganizerPage() {
         <h3 className="text-sm font-semibold text-ink">CSV import</h3>
         <p className="mt-1 text-xs leading-normal text-muted">
           Bulk-add teams, registrations, or submissions to <em>this</em> event via CSV. Each row is
-          validated independently — a bad row is reported, not a reason to reject the whole file.
+          validated independently, so a bad row is reported instead of rejecting the whole file.
         </p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div>

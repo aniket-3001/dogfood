@@ -276,7 +276,7 @@ export class SubmissionsService {
 
     if (!this.rateLimiter.consume("submission-edit", currentUser.id, 60_000, 20)) {
       throw new HttpException(
-        { error: { code: "RATE_LIMITED", message: "Too many edits — slow down" } },
+        { error: { code: "RATE_LIMITED", message: "Too many edits, please slow down" } },
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }

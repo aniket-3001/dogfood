@@ -180,7 +180,7 @@ export class RubricsService {
       throw new ConflictException({
         error: {
           code: "CONFLICT",
-          message: "Can't delete a rubric's last criterion — delete the whole rubric instead",
+          message: "Can't delete a rubric's last criterion. Delete the whole rubric instead",
         },
       });
     }

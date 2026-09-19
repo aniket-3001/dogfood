@@ -136,7 +136,7 @@ export class VotingService {
 
     if (!this.rateLimiter.consume("vote", voter.voterId, 60_000, 20)) {
       throw new HttpException(
-        { error: { code: "RATE_LIMITED", message: "Too many votes cast — slow down" } },
+        { error: { code: "RATE_LIMITED", message: "Too many votes cast, please slow down" } },
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }

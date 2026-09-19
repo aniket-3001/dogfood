@@ -41,7 +41,7 @@ export class CommentsService {
       // correctly checking for 429 to drive retry/backoff would instead
       // read as a permissions error.
       throw new HttpException(
-        { error: { code: "RATE_LIMITED", message: "Too many comments — slow down" } },
+        { error: { code: "RATE_LIMITED", message: "Too many comments, please slow down" } },
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }

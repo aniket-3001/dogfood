@@ -68,7 +68,7 @@ function SearchPageInner() {
     <div>
       <h1 className="text-h1 font-semibold text-ink">Search</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        Across every event, project, and person on this instance — not just events.
+        Covers every event, project, and person on this instance, not just events.
       </p>
 
       <input
@@ -82,7 +82,7 @@ function SearchPageInner() {
       />
 
       {trimmed.length > 0 && trimmed.length < 2 && (
-        <p className="mt-4 text-sm text-muted">Keep typing — at least 2 characters.</p>
+        <p className="mt-4 text-sm text-muted">Keep typing until you have at least 2 characters.</p>
       )}
 
       {error && <p className="mt-6 text-sm text-danger">{error}</p>}
@@ -91,7 +91,7 @@ function SearchPageInner() {
 
       {trimmed.length >= 2 && results !== null && !hasResults && (
         <p className="mt-6 text-sm leading-relaxed text-muted" data-testid="search-page-empty">
-          Nothing found for &ldquo;{trimmed}&rdquo; — no events, projects, or people matched.
+          No events, projects, or people matched &ldquo;{trimmed}&rdquo;.
         </p>
       )}
 
@@ -100,7 +100,7 @@ function SearchPageInner() {
           {results.events.length > 0 && (
             <section>
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-                Events{results.eventsHasMore ? ` (showing first ${results.events.length} — refine to narrow)` : ""}
+                Events{results.eventsHasMore ? ` (showing first ${results.events.length}, refine your search for the rest)` : ""}
               </h2>
               <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
                 {results.events.map((e) => (
@@ -119,7 +119,7 @@ function SearchPageInner() {
             <section>
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
                 Projects
-                {results.submissionsHasMore ? ` (showing first ${results.submissions.length} — refine to narrow)` : ""}
+                {results.submissionsHasMore ? ` (showing first ${results.submissions.length}, refine your search for the rest)` : ""}
               </h2>
               <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
                 {results.submissions.map((s) => (
@@ -139,7 +139,7 @@ function SearchPageInner() {
           {results.users.length > 0 && (
             <section>
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-                People{results.usersHasMore ? ` (showing first ${results.users.length} — refine to narrow)` : ""}
+                People{results.usersHasMore ? ` (showing first ${results.users.length}, refine your search for the rest)` : ""}
               </h2>
               <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
                 {results.users.map((u) => (
