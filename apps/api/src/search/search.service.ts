@@ -7,6 +7,21 @@ import { events, submissions, teams, user } from "../db/schema";
 
 const DEFAULT_RESULTS_PER_KIND = 5;
 const MAX_RESULTS_PER_KIND = 50;
+// How many candidates to pull per category before sorting/capping in JS —
+// well above MAX_RESULTS_PER_KIND so natural-sort order is correct for any
+// realistic match count, while still bounding a pathological query (e.g.
+// a single common letter) on a large instance.
+const SAFETY_FETCH_CAP = 300;
+
+// Plain SQL ORDER BY is lexicographic: "Participant 10" sorts before
+// "Participant 2" because '1' < '2' as characters. Intl.Collator's
+// `numeric` option treats embedded digit runs as numbers instead, so
+// "Participant 2" correctly sorts before "Participant 10" — found live,
+// searching "participant" listed 1, 10, 2, 3, 4.
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+function naturalSortBy<T>(rows: T[], key: (row: T) => string): T[] {
+  return [...rows].sort((a, b) => collator.compare(key(a), key(b)));
+}
 
 @Injectable()
 export class SearchService {
@@ -39,18 +54,18 @@ export class SearchService {
           : ne(events.status, "draft"),
       );
     }
-    // Ordered and over-fetched by one so "more exist than fit in the
-    // dropdown" is a known fact (hasMore), not silent data loss — without
-    // an ORDER BY, which 5 of e.g. 10 matches came back was whatever
-    // Postgres felt like today, not a stable or meaningful subset.
-    const eventRows = await this.db
+    // Over-fetched and naturally sorted in JS (not just ORDER BY) so
+    // "more exist than fit in the dropdown" is a known fact (hasMore), not
+    // silent data loss, and so which subset shows is meaningful — see
+    // naturalSortBy above.
+    const eventCandidates = await this.db
       .select({ id: events.id, name: events.name, status: events.status })
       .from(events)
       .where(and(...eventConditions))
-      .orderBy(events.name)
-      .limit(limit + 1);
-    const eventResults = eventRows.slice(0, limit);
-    const eventsHasMore = eventRows.length > limit;
+      .limit(SAFETY_FETCH_CAP);
+    const sortedEvents = naturalSortBy(eventCandidates, (e) => e.name);
+    const eventResults = sortedEvents.slice(0, limit);
+    const eventsHasMore = sortedEvents.length > limit;
 
     // Submissions — must be submitted, and visible per the same
     // gallery-visibility rule GalleryService.list enforces (hidden: only
@@ -76,22 +91,23 @@ export class SearchService {
           or(ilike(submissions.name, term), ilike(submissions.tagline, term), ilike(submissions.description, term))!,
         ),
       )
-      .orderBy(submissions.name)
-      .limit(limit * 4);
+      .limit(SAFETY_FETCH_CAP);
 
-    const visibleSubmissions = submissionCandidates.filter((s) => {
-      const isPrivileged = ownedEventIds.has(s.eventId);
-      if (s.galleryVisibility === "hidden") return isPrivileged;
-      if (s.galleryVisibility === "participants_only") return !!currentUser || isPrivileged;
-      return true;
-    });
+    const visibleSubmissions = naturalSortBy(
+      submissionCandidates.filter((s) => {
+        const isPrivileged = ownedEventIds.has(s.eventId);
+        if (s.galleryVisibility === "hidden") return isPrivileged;
+        if (s.galleryVisibility === "participants_only") return !!currentUser || isPrivileged;
+        return true;
+      }),
+      (s) => s.name,
+    );
     const submissionResults = visibleSubmissions
       .slice(0, limit)
       .map(({ galleryVisibility: _galleryVisibility, ...rest }) => rest);
-    // Best-effort: true whenever the overfetched, filtered set already
-    // exceeds the cap. Can under-report if visible matches exist past the
-    // limit * 4 candidates fetched — same boundary the
-    // overfetch itself already accepts.
+    // Best-effort: true whenever the filtered set already exceeds the cap.
+    // Can under-report if visible matches exist past SAFETY_FETCH_CAP
+    // candidates fetched — same boundary the overfetch itself accepts.
     const submissionsHasMore = visibleSubmissions.length > limit;
 
     // People — name or email. Matching email too (not just name) is what
@@ -107,14 +123,14 @@ export class SearchService {
     let userResults: { id: string; name: string }[] = [];
     let usersHasMore = false;
     if (currentUser) {
-      const userRows = await this.db
+      const userCandidates = await this.db
         .select({ id: user.id, name: user.name })
         .from(user)
         .where(or(ilike(user.name, term), ilike(user.email, term)))
-        .orderBy(user.name)
-        .limit(limit + 1);
-      userResults = userRows.slice(0, limit);
-      usersHasMore = userRows.length > limit;
+        .limit(SAFETY_FETCH_CAP);
+      const sortedUsers = naturalSortBy(userCandidates, (u) => u.name);
+      userResults = sortedUsers.slice(0, limit);
+      usersHasMore = sortedUsers.length > limit;
     }
 
     return {

@@ -175,7 +175,7 @@ export class ArchiveService {
     const resolveUser = (oldId: string): string | null => {
       const resolved = emailToId.get(oldId);
       if (!resolved) {
-        warnings.push(`No account on this instance matches the imported user ${oldId} — substituted the importer`);
+        warnings.push(`No account on this instance matches the imported user ${oldId}. Substituted the importer`);
         return null;
       }
       return resolved;
@@ -315,7 +315,7 @@ export class ArchiveService {
         const newTeamId = teamIdMap.get(s.teamId);
         const newTrackId = trackIdMap.get(s.trackId);
         if (!newTeamId || !newTrackId) {
-          warnings.push(`Skipped submission "${s.name}" — its team or track wasn't imported`);
+          warnings.push(`Skipped submission "${s.name}": its team or track wasn't imported`);
           continue;
         }
         const [ns] = await tx

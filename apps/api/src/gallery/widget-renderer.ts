@@ -61,11 +61,11 @@ export function renderGalleryWidget(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(eventName)} — Gallery</title>
+<title>${escapeHtml(eventName)}: Gallery</title>
 </head>
 <body style="margin:0;padding:16px;background:${bg};color:${fg};font-family:system-ui,-apple-system,sans-serif;">
   <div style="font-size:13px;color:${muted};margin-bottom:12px;">
-    <strong style="color:${fg};">${escapeHtml(eventName)}</strong> — powered by HackPulse
+    <strong style="color:${fg};">${escapeHtml(eventName)}</strong> powered by HackPulse
   </div>
   ${
     submissions.length === 0

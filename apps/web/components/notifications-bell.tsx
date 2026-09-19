@@ -258,7 +258,7 @@ export function NotificationsBell() {
                     onClick={() => setOpen(false)}
                     className="block rounded-md p-2.5 text-sm leading-relaxed hover:bg-surface-alt"
                   >
-                    Your team placed <strong>#1</strong> in <strong>{item.wonIn.join(", ")}</strong> —{" "}
+                    Your team placed <strong>#1</strong> in <strong>{item.wonIn.join(", ")}</strong> at{" "}
                     <strong>{item.eventName}</strong>
                   </Link>
                 );

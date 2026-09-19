@@ -24,7 +24,7 @@ interface EventListItem extends Event {
 const FEATURES = [
   {
     title: "Weighted, organizer-configurable rubrics",
-    body: "Define per-criterion weights for each track or the whole event — not a single fixed rubric everyone shares. The math is enforced server-side, not just in the form.",
+    body: "Define per-criterion weights for each track or the whole event instead of a single fixed rubric everyone shares. The math is enforced server-side, not just in the form.",
   },
   {
     title: "Cross-judge normalization",
@@ -36,7 +36,7 @@ const FEATURES = [
   },
   {
     title: "Signed, verifiable certificates",
-    body: "Judge-participation records are Ed25519-signed and publicly verifiable — anyone can confirm one is genuine without an account or asking the organizer.",
+    body: "Judge-participation records are Ed25519-signed and publicly verifiable. Anyone can confirm one is genuine without an account or asking the organizer.",
   },
 ];
 
@@ -159,15 +159,14 @@ export default function HomePage() {
         <h1
           className="relative mx-auto max-w-2xl text-display font-semibold text-ink motion-safe:animate-[hero-in_600ms_ease-out_both]"
         >
-          Run a hackathon end to end, with judging you can actually trust.
+          Run a hackathon end to end, with judging you can trust.
         </h1>
         <p
           style={{ animationDelay: "100ms" }}
           className="relative mx-auto mt-4 max-w-xl text-sm leading-relaxed text-muted motion-safe:animate-[hero-in_600ms_ease-out_both] sm:text-base"
         >
           Registration, teams, submissions, weighted judging, cross-judge normalization, and
-          signed certificates — one self-hosted product, not a gallery bolted onto a scoring
-          spreadsheet.
+          signed certificates all on one self-hosted product.
         </p>
         <div
           style={{ animationDelay: "200ms" }}

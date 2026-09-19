@@ -60,7 +60,7 @@ export default function SubmitPage() {
         setExisting(updated);
         setMessage(
           wasSubmitted
-            ? "Draft saved — this reverted to draft, so you'll need to submit again for judging."
+            ? "Draft saved. This reverted to draft, so you'll need to submit again for judging."
             : "Draft saved.",
         );
       } else {
@@ -106,7 +106,7 @@ export default function SubmitPage() {
       </h1>
       {submitted && (
         <p className="mt-2 rounded-md bg-success-soft px-3 py-2 text-sm leading-relaxed text-success">
-          Submitted — you can still edit until the deadline, but editing will revert it to a draft
+          Submitted. You can still edit until the deadline, but editing will revert it to a draft
           and you&rsquo;ll need to submit again for judging.
         </p>
       )}

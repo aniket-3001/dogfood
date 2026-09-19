@@ -127,7 +127,7 @@ export class AssignmentsService {
           skipped.push({
             submissionId: sub.id,
             judgeUserId,
-            reason: "conflict of interest — judge shares a declared workplace with a team member",
+            reason: "conflict of interest: judge shares a declared workplace with a team member",
           });
           continue;
         }

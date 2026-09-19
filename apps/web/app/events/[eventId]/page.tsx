@@ -160,7 +160,7 @@ export default function EventPage() {
           data-testid="win-banner"
           className="mb-6 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm leading-relaxed text-ink"
         >
-          Your team placed <strong>#1</strong> in <strong>{wonIn.join(", ")}</strong> — congratulations!
+          Congratulations! Your team placed <strong>#1</strong> in <strong>{wonIn.join(", ")}</strong>.
         </div>
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">

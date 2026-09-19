@@ -63,7 +63,7 @@ export function annotateRequiredAccess(app: INestApplication, document: OpenAPIO
         const isPublic = reflector.get<boolean>(IS_PUBLIC_KEY, handler) === true;
         const roles = reflector.get<string[]>(ROLES_KEY, handler);
         const access = isPublic
-          ? "**Access:** public — no authentication required."
+          ? "**Access:** public. No authentication required."
           : roles?.length
             ? `**Access:** requires event role \`${roles.join("` or `")}\`.`
             : "**Access:** requires an authenticated session.";
