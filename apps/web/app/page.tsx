@@ -4,7 +4,7 @@ import type { Event } from "@hackpulse/shared";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { CountdownChip, StatusBadge } from "../components/ui";
+import { CountdownChip, EventBannerOrDefault, StatusBadge } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { useTheme } from "../lib/theme-context";
@@ -286,14 +286,11 @@ export default function HomePage() {
                 style={{ transitionDelay: `${i * 90}ms` }}
                 className={`overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md ${revealClass(happening.revealed)}`}
               >
-                {event.bannerImageUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={event.bannerImageUrl}
-                    alt=""
-                    className="h-28 w-full border-b border-line object-cover"
-                  />
-                )}
+                <EventBannerOrDefault
+                  bannerImageUrl={event.bannerImageUrl}
+                  name={event.name}
+                  className="h-28 border-b border-line"
+                />
                 <div className="p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={event.status} />

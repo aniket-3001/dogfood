@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   CountdownChip,
+  EventBannerOrDefault,
   LoadingState,
   StatusBadge,
   ThumbnailOrInitials,
@@ -170,14 +171,11 @@ export default function EventPage() {
 
   return (
     <div>
-      {event.bannerImageUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={event.bannerImageUrl}
-          alt=""
-          className="mb-6 h-48 w-full rounded-xl border border-line object-cover sm:h-64"
-        />
-      )}
+      <EventBannerOrDefault
+        bannerImageUrl={event.bannerImageUrl}
+        name={event.name}
+        className="mb-6 h-48 rounded-xl border border-line sm:h-64"
+      />
       {wonIn.length > 0 && (
         <div
           data-testid="win-banner"

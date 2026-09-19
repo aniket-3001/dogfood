@@ -609,8 +609,8 @@ export default function OrganizerPage() {
                   </label>
                   <p className="mt-0.5 text-[11px] text-muted">
                     Shown at the top of the event page and on its card in the events list and
-                    homepage. Leave blank for a plain card. Same posture as a submission&rsquo;s
-                    thumbnail image: a URL you supply, not a file upload.
+                    homepage. Leave blank for an auto-generated default banner. Same posture as a
+                    submission&rsquo;s thumbnail image: a URL you supply, not a file upload.
                   </p>
                   <input
                     type="url"

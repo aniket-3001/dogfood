@@ -32,28 +32,15 @@ import {
 // "no external service required to function" promise (ARCHITECTURE.md
 // §1/NFR-OPS-01). A judge on a firewalled or offline network, or just an
 // unlucky moment with a flaky third-party CDN, would see a banner that
-// silently fails to load. A deterministic inline SVG needs no network call
-// at all, and hashing the seed string means the same fixture data always
-// renders the same placeholder across reseeds. The `bannerImageUrl`/
-// `thumbnailUrl` fields themselves are still plain "any URL" columns —
-// this only changes what the seed script itself points them at.
-function placeholderImage(seed: string, width: number, height: number): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
-  }
-  const hue1 = Math.abs(hash) % 360;
-  const hue2 = (hue1 + 40) % 360;
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
-    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0%" stop-color="hsl(${hue1},65%,55%)"/>` +
-    `<stop offset="100%" stop-color="hsl(${hue2},65%,45%)"/>` +
-    `</linearGradient></defs>` +
-    `<rect width="100%" height="100%" fill="url(#g)"/>` +
-    `</svg>`;
-  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
-}
+// silently fails to load. Fixed by downloading the same images once and
+// committing them as static files under apps/web/public/ — real, varied
+// photos (not a generated placeholder), served by `web` itself, so
+// rendering them needs no network call beyond the page load itself.
+// Origin-relative paths (`/banners/...`, `/thumbnails/...`) resolve
+// against whatever origin `web` is actually served from, so this works
+// unmodified in dev, Docker, or any other deployment.
+const BANNER = (slug: string) => `/banners/${slug}.jpg`;
+const THUMBNAIL = (slug: string) => `/thumbnails/${slug}.jpg`;
 
 // Deliberately simple, not the min-length default — satisfies Better
 // Auth's own minPasswordLength (10) while staying easy to type by hand.
@@ -202,7 +189,7 @@ async function createTeamWithSubmission(
       name: content.name,
       tagline: content.tagline,
       description: content.description,
-      thumbnailUrl: placeholderImage(content.imageSeed, 800, 500),
+      thumbnailUrl: THUMBNAIL(content.imageSeed),
       techTags: content.techTags,
       repoUrl: `https://github.com/example/${content.repoSeed}`,
       liveUrl: `https://${content.repoSeed}.example.com`,
@@ -383,7 +370,7 @@ async function main() {
         name: "Cascade Hacks 2026",
         description:
           "A weekend-long hackathon for builders working on climate tech, applied AI, and developer tooling. Open to students and professionals alike, with mentorship from working engineers throughout the weekend.",
-        bannerImageUrl: placeholderImage("cascade-hacks-banner", 1600, 500),
+        bannerImageUrl: BANNER("cascade-hacks-banner"),
         ownerUserId: org1.id,
         timezone: "America/Los_Angeles",
         registrationOpenAt: daysAgo(21),
@@ -551,7 +538,7 @@ async function main() {
         name: "Winter AI Sprint 2025",
         description:
           "A focused, single-track weekend for agent frameworks and computer vision projects, run in partnership with three regional universities.",
-        bannerImageUrl: placeholderImage("winter-sprint-banner", 1600, 500),
+        bannerImageUrl: BANNER("winter-sprint-banner"),
         ownerUserId: org2.id,
         timezone: "America/New_York",
         registrationOpenAt: daysAgo(240),
@@ -693,7 +680,7 @@ async function main() {
         name: "Open Source Weekend",
         description:
           "A weekend for improving the developer tools and docs everyone complains about but nobody fixes. Every submission had to be a real, usable OSS project by Sunday night.",
-        bannerImageUrl: placeholderImage("oss-weekend-banner", 1600, 500),
+        bannerImageUrl: BANNER("oss-weekend-banner"),
         ownerUserId: org2.id,
         timezone: "UTC",
         registrationOpenAt: daysAgo(75),
@@ -819,7 +806,7 @@ async function main() {
         name: "Spring Builders 2026",
         description:
           "A fintech- and health-tech-focused hackathon for teams ready to build something they'd actually want to keep running after the weekend ends. Registration is open now.",
-        bannerImageUrl: placeholderImage("spring-builders-banner", 1600, 500),
+        bannerImageUrl: BANNER("spring-builders-banner"),
         ownerUserId: org1.id,
         timezone: "America/Chicago",
         registrationOpenAt: daysAgo(3),

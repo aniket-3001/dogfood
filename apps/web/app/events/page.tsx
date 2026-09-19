@@ -5,7 +5,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
-import { CountdownChip, LoadingState, PrizeChip, StatusBadge } from "../../components/ui";
+import {
+  CountdownChip,
+  EventBannerOrDefault,
+  LoadingState,
+  PrizeChip,
+  StatusBadge,
+} from "../../components/ui";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
 
@@ -136,14 +142,11 @@ function EventsPageInner() {
               href={`/events/${event.id}`}
               className="group relative overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
             >
-              {event.bannerImageUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={event.bannerImageUrl}
-                  alt=""
-                  className="h-28 w-full border-b border-line object-cover"
-                />
-              )}
+              <EventBannerOrDefault
+                bannerImageUrl={event.bannerImageUrl}
+                name={event.name}
+                className="h-28 border-b border-line"
+              />
               <div className="p-4">
                 <span className="absolute inset-y-0 left-0 w-1 bg-pulse opacity-0 transition group-hover:opacity-100" />
                 <div className="flex flex-wrap items-center justify-between gap-2">
