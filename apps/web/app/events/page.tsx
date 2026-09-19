@@ -19,8 +19,9 @@ const NEW_WINDOW_MS = 48 * 60 * 60 * 1000;
 // useSearchParams() opts the whole subtree into client-side rendering and
 // needs a Suspense boundary around it per Next's own requirement — kept
 // as a thin wrapper so the rest of the page doesn't have to think about
-// it. This is what lets a "see all N results" link from the nav's global
-// search deep-link here via /events?search=... with the box pre-filled.
+// it. Also what lets /events?search=... deep-link with the box
+// pre-filled — the nav's own global search (events, projects, people)
+// lives at /search instead; this page's box only ever searches events.
 export default function EventsPage() {
   return (
     <Suspense fallback={<LoadingState />}>

@@ -87,7 +87,7 @@ function NavSearch() {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && value.trim()) go(`/events?search=${encodeURIComponent(value.trim())}`);
+            if (e.key === "Enter" && value.trim()) go(`/search?q=${encodeURIComponent(value.trim())}`);
             if (e.key === "Escape") setOpen(false);
           }}
           className="w-64 rounded-md border border-line px-2.5 py-1 text-sm"

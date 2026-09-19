@@ -10,13 +10,17 @@ export class SearchController {
 
   @Get()
   @Public()
-  search(@Query("q") q: string | undefined, @CurrentUser() user: CurrentUserType | null) {
+  search(
+    @Query("q") q: string | undefined,
+    @Query("limit") limit: string | undefined,
+    @CurrentUser() user: CurrentUserType | null,
+  ) {
     const query = (q ?? "").trim();
     if (query.length < 2) {
       throw new BadRequestException({
         error: { code: "VALIDATION_ERROR", message: "q must be at least 2 characters" },
       });
     }
-    return this.searchService.search(query, user);
+    return this.searchService.search(query, user, limit ? Number(limit) : undefined);
   }
 }

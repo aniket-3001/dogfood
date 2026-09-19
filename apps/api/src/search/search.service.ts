@@ -5,7 +5,8 @@ import { DB } from "../db/tokens";
 import type { Database } from "../db/client";
 import { events, submissions, teams, user } from "../db/schema";
 
-const RESULTS_PER_KIND = 5;
+const DEFAULT_RESULTS_PER_KIND = 5;
+const MAX_RESULTS_PER_KIND = 50;
 
 @Injectable()
 export class SearchService {
@@ -19,7 +20,8 @@ export class SearchService {
   // Reuses each domain's own existing visibility rule rather than
   // inventing a new one here, so a result never appears in search that
   // the same caller couldn't already reach directly.
-  async search(query: string, currentUser: CurrentUser | null) {
+  async search(query: string, currentUser: CurrentUser | null, requestedLimit?: number) {
+    const limit = Math.min(Math.max(requestedLimit ?? DEFAULT_RESULTS_PER_KIND, 1), MAX_RESULTS_PER_KIND);
     const term = `%${query}%`;
     const ownedEventIds = new Set(
       currentUser?.eventRoles.filter((r) => r.role === "organizer").map((r) => r.eventId) ?? [],
@@ -46,9 +48,9 @@ export class SearchService {
       .from(events)
       .where(and(...eventConditions))
       .orderBy(events.name)
-      .limit(RESULTS_PER_KIND + 1);
-    const eventResults = eventRows.slice(0, RESULTS_PER_KIND);
-    const eventsHasMore = eventRows.length > RESULTS_PER_KIND;
+      .limit(limit + 1);
+    const eventResults = eventRows.slice(0, limit);
+    const eventsHasMore = eventRows.length > limit;
 
     // Submissions — must be submitted, and visible per the same
     // gallery-visibility rule GalleryService.list enforces (hidden: only
@@ -75,7 +77,7 @@ export class SearchService {
         ),
       )
       .orderBy(submissions.name)
-      .limit(RESULTS_PER_KIND * 4);
+      .limit(limit * 4);
 
     const visibleSubmissions = submissionCandidates.filter((s) => {
       const isPrivileged = ownedEventIds.has(s.eventId);
@@ -84,13 +86,13 @@ export class SearchService {
       return true;
     });
     const submissionResults = visibleSubmissions
-      .slice(0, RESULTS_PER_KIND)
+      .slice(0, limit)
       .map(({ galleryVisibility: _galleryVisibility, ...rest }) => rest);
     // Best-effort: true whenever the overfetched, filtered set already
     // exceeds the cap. Can under-report if visible matches exist past the
-    // RESULTS_PER_KIND * 4 candidates fetched — same boundary the
+    // limit * 4 candidates fetched — same boundary the
     // overfetch itself already accepts.
-    const submissionsHasMore = visibleSubmissions.length > RESULTS_PER_KIND;
+    const submissionsHasMore = visibleSubmissions.length > limit;
 
     // People — name or email. Matching email too (not just name) is what
     // makes finding someone by the identifier you actually have for them
@@ -110,9 +112,9 @@ export class SearchService {
         .from(user)
         .where(or(ilike(user.name, term), ilike(user.email, term)))
         .orderBy(user.name)
-        .limit(RESULTS_PER_KIND + 1);
-      userResults = userRows.slice(0, RESULTS_PER_KIND);
-      usersHasMore = userRows.length > RESULTS_PER_KIND;
+        .limit(limit + 1);
+      userResults = userRows.slice(0, limit);
+      usersHasMore = userRows.length > limit;
     }
 
     return {
