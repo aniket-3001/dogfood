@@ -15,32 +15,27 @@ flowchart TB
 
     subgraph HackPulse Instance - single docker compose stack
         Web[Web\nNext.js]
-        Api[API\nNestJS]
+        Api[API\nNestJS + BullMQ processors]
         Db[(PostgreSQL)]
         Cache[(Redis)]
-        Worker[Worker\nBullMQ processors]
         Web -->|HTTPS, same-origin cookies| Api
         Api --> Db
         Api --> Cache
-        Worker --> Db
-        Worker --> Cache
-        Api -->|enqueue jobs| Cache
     end
 ```
 
-Everything the diagram touches runs in one `docker compose up`. There is nothing outside the box: no managed database, no auth-as-a-service, no external queue or email provider required for the system to function.
+Everything the diagram touches runs in one `docker compose up`. There is nothing outside the box: no managed database, no auth-as-a-service, no external queue or email provider required for the system to function. Found live: this previously drew the BullMQ processors as a separate `Worker` box with its own arrows to `Db`/`Cache` — there is no separate worker process or container (see ADR-007's as-built amendment, and §7); the processors run inside `api`, so they're folded into that one box here rather than implying a deployment split that was never built.
 
 ## 2. Containers
 
 | Service | Technology | Responsibility |
 |---|---|---|
 | `web` | Next.js (App Router) | Renders every UI surface. Calls `api` exclusively over HTTP — never touches the database directly. No authorization logic lives here beyond hiding controls a user isn't allowed to use; the enforcement is in `api`. |
-| `api` | NestJS on Fastify | Owns all business logic, authorization, and the REST contract. Every UI action and every third-party integration goes through this one surface (FR-API-01). |
-| `worker` | NestJS (same codebase, different entrypoint) + BullMQ | Consumes queued jobs: certificate rendering, webhook delivery with retry, normalization/ranking recomputation. Runs the same authorization-free "trusted internal" code paths as `api`'s services, invoked by job data rather than HTTP requests. |
+| `api` | NestJS on Fastify | Owns all business logic, authorization, and the REST contract. Every UI action and every third-party integration goes through this one surface (FR-API-01). Also runs the BullMQ `@Processor` consumers (certificate rendering, webhook delivery with retry) in-process — see ADR-007's as-built amendment. |
 | `postgres` | PostgreSQL 16 | System of record. |
 | `redis` | Redis 7 | BullMQ job queue backing store; also available for rate-limit counters. |
 
-`api` and `worker` are two entrypoints into one NestJS application (`apps/api`), sharing all feature modules — a job handler and an HTTP controller both call the same service methods, so business rules never diverge between the two paths.
+Found live: this previously listed `worker` as a fifth container with "a different entrypoint" and claimed normalization/ranking recomputation was one of its queued jobs. Neither is true — there is no `worker.ts` entrypoint or `worker` service (§7), and normalization/pairwise recomputation is synchronous inside the request that triggers it (§5.2, §5.3), never queued at all. The only two things actually queued through BullMQ are certificate rendering and webhook delivery, and both run as `@Processor` classes inside the one `api` process.
 
 ## 3. Why this split (and not one Next.js app)
 
@@ -97,9 +92,9 @@ sequenceDiagram
     participant A as api
     participant D as postgres
     U->>W: submit login form
-    W->>A: POST /api/v1/auth/login
+    W->>A: POST /api/v1/auth/sign-in/email
     A->>D: lookup user by email
-    A->>A: argon2id verify
+    A->>A: scrypt verify
     A->>D: insert sessions row (hashed token)
     A-->>W: Set-Cookie (httpOnly, secure, sameSite)
     W-->>U: redirect to dashboard
@@ -111,7 +106,6 @@ sequenceDiagram
     participant T as Team
     participant J as Judge
     participant A as api
-    participant Wk as worker
     participant D as postgres
     T->>A: PATCH submission (draft edits, pre-deadline)
     T->>A: POST submission/submit
@@ -121,27 +115,28 @@ sequenceDiagram
     J->>A: GET /judging/queue (scoped to assigned + track)
     J->>A: POST /scores (draft), POST /scores/:id/submit
     A->>D: insert score_revisions, upsert scores
-    A->>Wk: enqueue normalization.recompute(rubric_id)
-    Wk->>D: read all submitted scores for rubric
-    Wk->>Wk: per-judge z-score, aggregate, rank
-    Wk->>D: insert normalized_results
+    A->>D: read all submitted scores for rubric
+    A->>A: per-judge z-score, aggregate, rank
+    A->>D: insert normalized_results
 ```
 
-Normalization recomputes incrementally on every new submitted score, not just once at judging close — the organizer dashboard (FR-DASH-03) always reflects current standings from submitted scores.
+Normalization recomputes incrementally on every new submitted score, not just once at judging close — the organizer dashboard (FR-DASH-03) always reflects current standings from submitted scores. It happens synchronously inside the same request that submits the score (`ScoringService.submit`/`save` call `NormalizationService.recompute` directly, `apps/api/src/judging/scoring.service.ts`), not on a worker — there is no queue in this path. BullMQ/Redis exist in this deployment, but only for certificate rendering and webhook delivery (ADR-007); normalization and pairwise recomputation are both cheap enough per event (hackathon-scale submission counts) that the extra moving part — a queue, a worker process, a job-failure/retry story — would cost more in operational surface than the synchronous version costs in request latency.
 
 ### 5.3 Pairwise Comparison
 ```mermaid
 sequenceDiagram
     participant J as Judge
     participant A as api
-    participant Wk as worker
+    participant D as postgres
     J->>A: GET /pairwise/next (track-scoped)
     A->>A: select pair minimizing comparison-count variance
     J->>A: POST /pairwise/compare {a, b, winner}
-    A->>Wk: enqueue pairwise.recompute(track_id)
-    Wk->>Wk: Bradley-Terry MM solver + bootstrap CI
-    Wk->>D: insert pairwise_rankings
+    A->>D: insert pairwise_comparisons
+    A->>A: Bradley-Terry MM solver + bootstrap CI
+    A->>D: insert pairwise_rankings
 ```
+
+Same reasoning as 5.2: `PairwiseService.compare` calls `recompute` directly (`apps/api/src/judging/pairwise/pairwise.service.ts`) in the same request — synchronous, not enqueued.
 
 ## 6. Authorization Model
 
@@ -153,7 +148,7 @@ Enforcement sits in three composable guards, applied in order:
 
 A denied request returns `403` with no information about whether the resource exists at all beyond what the caller is already authorized to know — this is what makes "if I can curl another judge's scores it is not isolation" fail closed rather than fail informative.
 
-Every guard decision on a sensitive resource emits an audit event via an interceptor, not by each service remembering to call it (FR-ROLE-06) — this keeps the audit trail complete by construction rather than by discipline.
+Found live: this previously claimed a guard-level interceptor emitted audit events automatically ("complete by construction, not by discipline") — no such interceptor exists anywhere in the codebase (`grep -rln "Interceptor" apps/api/src` returns nothing). What's actually there is each service calling `AuditService.log()` explicitly at the point an action succeeds — by discipline, the exact thing the old text said this design avoided. That discipline is now applied consistently: `auth.sign_in`/`sign_up`/`sign_out` (`main.ts`, the only place these are observable — Better Auth owns `/api/v1/auth/*` directly on Fastify, outside the Nest controller/guard layer entirely), `event_role.granted`/`revoked` and `user.organizer_status_changed`, `score.submit`/`score.edit`, `export.csv`/`export.archive`, `vote.cast`, `results.publish`, `import.csv`, and `submission.deadline_rejected` (FR-ABUSE-04) all write an entry today (`apps/api/src/**/*.service.ts`, `apps/api/src/main.ts`). Auth and the org-status change carry no `eventId` and land in `AuditService`'s "GLOBAL" partition, readable and independently hash-verifiable via the admin-only `GET /audit-log/global` and `GET /audit-log/global/verify` routes (`apps/api/src/audit/audit.controller.ts`) — the same `verifyChain()` logic every per-event chain uses.
 
 ## 7. Deployment Topology
 
@@ -162,9 +157,10 @@ docker-compose.yml
 ├── postgres      (volume: pgdata, healthcheck: pg_isready)
 ├── redis         (volume: redisdata)
 ├── api           (depends_on: postgres healthy, redis healthy; runs migrations + seed on boot)
-├── worker        (depends_on: postgres healthy, redis healthy)
 └── web           (depends_on: api healthy)
 ```
+
+Found live: this previously listed a separate `worker` service; `docker-compose.yml` has no such service (`grep -n "^  [a-z]" docker-compose.yml` → `postgres`, `redis`, `api`, `web` only). The BullMQ `@Processor` workers (certificate rendering, webhook delivery) run inside the `api` container itself — see ADR-007's as-built amendment below, which already documents this as a deliberate, tracked gap rather than something silently different from plan. This diagram was the one place left still describing the never-built topology as if it existed.
 
 Boot sequence inside the `api` container entrypoint: run pending Drizzle migrations → run the idempotent seed script (fixture dataset) → start the HTTP server. This is what makes `docker compose up` alone satisfy NFR-OPS-01 — no separate "now run the seed script" step for the operator.
 
@@ -215,9 +211,9 @@ Decision: Better Auth, self-hosted against the same Postgres instance, with its 
 Why: session lifecycle, password hashing, and CSRF are a well-solved, security-sensitive surface; using a widely-adopted, actively maintained, self-hosted library reduces the chance of a subtle auth bug more than reimplementing it would demonstrate. It remains fully compliant with "no auth-as-a-service" because it never leaves the instance.
 Implementation note: `/api/v1/auth/*` is mounted directly on the underlying Fastify instance (`main.ts`), not as Nest controllers, because Fastify always drains the request body stream before a route handler runs — Better Auth's Node adapter (`toNodeHandler`, which reads the raw stream itself) never sees any bytes if mounted normally. The route instead builds a standard Web `Request` from an already-buffered body and calls `auth.handler()` directly, the same fetch-based entrypoint Better Auth exposes for edge/non-Node runtimes. `GET /users/me` is the one real Nest controller in this area — it returns our own `CurrentUser` shape (session user + this account's `event_roles`), which is what `RolesGuard` actually authorizes against.
 
-**ADR-006 — Server-Sent Events for the live dashboard, not WebSockets**
-Decision: SSE for `FR-DASH-01` progress updates.
-Why: the requirement is one-directional (server → organizer), HTTP-native, and simpler to operate through a reverse proxy than persistent WebSocket connections. Revisit only if a genuinely bidirectional realtime feature is added later.
+**ADR-006 — Client-side polling for the live dashboard, not SSE or WebSockets**
+Decision: the organizer dashboard's judging-progress table calls `GET /events/:eventId/judging/progress` on a plain 30-second `setInterval` (`apps/web/app/events/[eventId]/organizer/page.tsx`), not a push channel.
+Why: found live, and this ADR previously claimed the opposite (SSE) — that was the plan going in, not what got built, and the doc was never corrected to match. `FR-DASH-01` only needs "near-real-time" (an organizer glancing at a dashboard, not a live leaderboard on a projector), and a judge submitting a score is a low-frequency event relative to a 30-second window. A plain polled `GET` is the same authenticated, role-checked, cacheable endpoint every other read in this app already is, with no separate connection lifecycle, reconnect logic, or reverse-proxy buffering concern to get right. Revisit only if a feature genuinely needs sub-second latency; nothing in this build does.
 
 **ADR-007 — BullMQ + Redis for background work**
 Decision: certificate rendering and webhook delivery are queued jobs (BullMQ `@Processor`), not inline request work; normalization recomputation stays synchronous (it's fast, and the caller — a judge who just submitted a score — benefits from seeing the result immediately).

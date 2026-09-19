@@ -256,8 +256,10 @@ One Ed25519 keypair per instance, generated lazily on first certificate issuance
 
 ## 4. Indexing Notes
 
+Found live: this section described five indexes as if they existed; only the tables' primary keys and unique constraints actually did. Fixed: the four below are now real indexes in the schema (`apps/api/src/db/schema/`), not just intent, applied via `drizzle/0009_noisy_baron_zemo.sql`.
+
 - `submissions(track_id, status)` — gallery listing and judging pool queries.
 - `judge_assignments(judge_user_id, status)` — "my queue" and dashboard progress queries.
 - `scores(rubric_id, status)` partial index `where status = 'submitted'` — normalization computation reads only submitted scores.
-- `audit_log_entries(event_id, created_at)` — chronological audit reads.
-- `votes(event_id, submission_id)` — tally computation.
+- `audit_log_entries(event_id, created_at)` — chronological audit reads (`AuditService.list`/`verifyChain`).
+- `votes(event_id, submission_id)` — tally computation. No separate index needed for this one: the existing `unique(event_id, submission_id, voter_id)` constraint's underlying index already serves it, since a leftmost prefix of a multi-column B-tree index (`event_id` alone, or `event_id, submission_id` together) is usable on its own — adding a second, narrower index on the same leading columns would just be redundant write overhead.
