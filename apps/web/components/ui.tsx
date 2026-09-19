@@ -255,6 +255,38 @@ export function ThumbnailOrInitials({
   );
 }
 
+// Same idea as ThumbnailOrInitials, for an event with no bannerImageUrl —
+// deterministic color from the same hash/palette Avatar uses (so an
+// event's banner and its organizers' avatars read as the same "identity"),
+// with a dot-grid texture (same idea as GraphPaperOverlay, scoped to this
+// box) so it reads as a deliberate placeholder rather than a flat swatch
+// or blank space.
+export function EventBannerOrDefault({
+  bannerImageUrl,
+  name,
+  className = "",
+}: {
+  bannerImageUrl?: string | null;
+  name: string;
+  className?: string;
+}) {
+  if (bannerImageUrl) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={bannerImageUrl} alt="" className={`w-full object-cover ${className}`} />;
+  }
+  const bg = AVATAR_HUES[hashString(name) % AVATAR_HUES.length];
+  return (
+    <div
+      className={`w-full ${className}`}
+      style={{
+        backgroundColor: bg,
+        backgroundImage: "radial-gradient(rgb(255 255 255 / 0.18) 1.5px, transparent 1.5px)",
+        backgroundSize: "18px 18px",
+      }}
+    />
+  );
+}
+
 // Manual, explicit toggle only — deliberately never follows
 // prefers-color-scheme. Theme state lives in ThemeProvider (app/layout.tsx),
 // not locally here, so other components — the homepage's theme-matched

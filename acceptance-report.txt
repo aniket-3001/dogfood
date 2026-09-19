@@ -1,5 +1,5 @@
 HackPulse acceptance report
-Generated: 2026-09-19T21:53:19.093Z, by scripts/acceptance-check.mjs
+Generated: 2026-09-19T22:34:48.388Z, by scripts/acceptance-check.mjs
 Run against a real docker compose stack (Postgres, Redis, API, web), not mocked.
 
 No suite was separately provided to check against, so this repository's own
