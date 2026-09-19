@@ -158,12 +158,19 @@ export class ExportService {
           .where(eq(pairwiseRankings.eventId, eventId));
 
       case "votes":
+        // ipHash included deliberately — THREAT-MODEL.md's vote-abuse
+        // section promises an organizer can "spot a cluster of votes from
+        // one address" from this data. Found live: that claim was false
+        // until this column was actually here to look at; the hash was
+        // being stored per vote but never surfaced anywhere a human could
+        // read it. Still just a hash, never the raw IP.
         return this.db
           .select({
             submissionName: submissions.name,
             voterId: votes.voterId,
             votesCast: votes.votesCast,
             costPaid: votes.costPaid,
+            ipHash: votes.ipHash,
             createdAt: votes.createdAt,
           })
           .from(votes)

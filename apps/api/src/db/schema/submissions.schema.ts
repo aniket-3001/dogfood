@@ -1,4 +1,4 @@
-import { jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth.schema";
 import { submissionStatusEnum } from "./enums";
 import { customQuestions, tracks } from "./events.schema";
@@ -29,8 +29,15 @@ export const submissions = pgTable(
     submittedAt: timestamp("submitted_at", { withTimezone: true }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  // FR-TEAM-03: one submission per team per track.
-  (table) => [unique().on(table.teamId, table.trackId)],
+  (table) => [
+    // FR-TEAM-03: one submission per team per track.
+    unique().on(table.teamId, table.trackId),
+    // Found live: documented in DATA-MODEL.md's "Indexing Notes" for the
+    // gallery listing and judging-pool queries (both filter by track and
+    // status together) but never actually added to the schema — the doc
+    // was describing an index that didn't exist.
+    index("submissions_track_status_idx").on(table.trackId, table.status),
+  ],
 );
 
 // FR-SUB-04 — audit trail of draft edits, independent of the judged version.

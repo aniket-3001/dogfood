@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  index,
   integer,
   jsonb,
   numeric,
@@ -76,7 +78,13 @@ export const judgeAssignments = pgTable(
       .references(() => user.id),
     assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique().on(table.judgeUserId, table.submissionId)],
+  (table) => [
+    unique().on(table.judgeUserId, table.submissionId),
+    // "My queue" (AssignmentsService.getQueue) and the dashboard progress
+    // table both filter by judge and status — documented in DATA-MODEL.md,
+    // not actually present in the schema until now.
+    index("judge_assignments_judge_status_idx").on(table.judgeUserId, table.status),
+  ],
 );
 
 // FR-SCORE-01
@@ -108,21 +116,33 @@ export const rubricCriteria = pgTable("rubric_criteria", {
 });
 
 // FR-SCORE-02..05
-export const scores = pgTable("scores", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  judgeAssignmentId: uuid("judge_assignment_id")
-    .notNull()
-    .unique()
-    .references(() => judgeAssignments.id, { onDelete: "cascade" }),
-  rubricId: uuid("rubric_id")
-    .notNull()
-    .references(() => rubrics.id),
-  status: draftSubmittedStatusEnum("status").notNull().default("draft"),
-  rawWeightedScore: numeric("raw_weighted_score", { precision: 6, scale: 3 }),
-  overallFeedback: text("overall_feedback"),
-  submittedAt: timestamp("submitted_at", { withTimezone: true }),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const scores = pgTable(
+  "scores",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    judgeAssignmentId: uuid("judge_assignment_id")
+      .notNull()
+      .unique()
+      .references(() => judgeAssignments.id, { onDelete: "cascade" }),
+    rubricId: uuid("rubric_id")
+      .notNull()
+      .references(() => rubrics.id),
+    status: draftSubmittedStatusEnum("status").notNull().default("draft"),
+    rawWeightedScore: numeric("raw_weighted_score", { precision: 6, scale: 3 }),
+    overallFeedback: text("overall_feedback"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // NormalizationService.recompute reads only submitted scores per
+    // rubric — a partial index (DATA-MODEL.md's documented intent) so the
+    // much larger set of draft/in-progress scores never has to be scanned
+    // or indexed for this query.
+    index("scores_rubric_submitted_idx")
+      .on(table.rubricId, table.status)
+      .where(sql`${table.status} = 'submitted'`),
+  ],
+);
 
 export const criterionScores = pgTable(
   "criterion_scores",
