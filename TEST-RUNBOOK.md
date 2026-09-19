@@ -13,7 +13,7 @@ docker compose up
 |---|---|
 | Web app | `http://localhost:3000` |
 | API direct | `http://localhost:3001/api/v1` (health check: `/health`) |
-| Seeded data | none — the instance starts empty; only the accounts below exist |
+| Seeded data | 4 events (active, upcoming, and 2 archived); see SEED-DATA.md for exactly who's who |
 
 **Seeded accounts** — password `helloworld` for all, 10 per role:
 

@@ -17,7 +17,7 @@ Brings up Postgres, Redis, the API, and the web frontend. The API container runs
 - Web: **http://localhost:3000**
 - API directly: **http://localhost:3001/api/v1** (health check: `/api/v1/health`)
 
-Seeded accounts (all password `helloworld`), from `apps/api/src/db/seed.ts` — 10 of each role, no events or other data:
+Seeded accounts (all password `helloworld`), from `apps/api/src/db/seed.ts` — 10 of each role, no more:
 
 | Role | Emails |
 |---|---|
@@ -26,7 +26,7 @@ Seeded accounts (all password `helloworld`), from `apps/api/src/db/seed.ts` — 
 | Judge | `judge1@hackpulse.local` .. `judge10@hackpulse.local` |
 | Participant | `participant1@hackpulse.local` .. `participant10@hackpulse.local` |
 
-Judge and participant are per-event roles with nothing to scope them to yet — those accounts are plain users an organizer account grants judge/team roles to once they create an event. The instance otherwise starts completely empty; nothing is pre-built to explore.
+The seed also creates 4 events reusing those same accounts (one active and mid-judging, one just opened for registration, and two archived with published results), all dated relative to whenever the seed actually runs, so there's something to explore immediately rather than an empty instance. See **SEED-DATA.md** for exactly which account plays which role on which event (organizer, judge, team member) and what they judged or submitted.
 
 No external services, no cloud account, no API keys — the whole stack runs offline once the images are built.
 
