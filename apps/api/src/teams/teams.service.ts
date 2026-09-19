@@ -54,6 +54,25 @@ export class TeamsService {
     }
   }
 
+  // Found live: neither create() nor join() checked whether the caller
+  // was already on a *different* team for this event — TeamsService.findMine
+  // (below) has always assumed at most one row back, silently showing
+  // whichever team happened to sort first and hiding the other membership
+  // entirely. CSV registration import (bulk/csv-import.service.ts) had the
+  // same gap, so it's fixed there too rather than just here.
+  private async assertNotAlreadyOnATeam(eventId: string, userId: string): Promise<void> {
+    const [existing] = await this.db
+      .select({ teamName: teams.name })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(and(eq(teams.eventId, eventId), eq(teamMembers.userId, userId)));
+    if (existing) {
+      throw new ConflictException({
+        error: { code: "CONFLICT", message: `Already on team "${existing.teamName}" for this event` },
+      });
+    }
+  }
+
   // FR-TEAM-01 — creator becomes the team's first member and owner.
   async create(eventId: string, input: CreateTeamInput, currentUser: CurrentUser) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
@@ -62,6 +81,7 @@ export class TeamsService {
     }
     this.assertRegistrationOpen(event);
     this.assertNotOrganizerOrJudge(currentUser, eventId);
+    await this.assertNotAlreadyOnATeam(eventId, currentUser.id);
 
     return this.db.transaction(async (tx) => {
       const [team] = await tx
@@ -181,6 +201,22 @@ export class TeamsService {
         .where(and(eq(teamMembers.teamId, team.id), eq(teamMembers.userId, currentUser.id)));
       if (existing) {
         return team;
+      }
+
+      // Not a rejoin — check for membership on a *different* team for this
+      // event before allowing a new one. tx-scoped, unlike
+      // assertNotAlreadyOnATeam (used by create(), which runs before any
+      // transaction starts) — this check and the insert below need to be
+      // atomic with each other, the same as the rejoin check just above.
+      const [otherTeam] = await tx
+        .select({ teamName: teams.name })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+        .where(and(eq(teams.eventId, team.eventId), eq(teamMembers.userId, currentUser.id)));
+      if (otherTeam) {
+        throw new ConflictException({
+          error: { code: "CONFLICT", message: `Already on team "${otherTeam.teamName}" for this event` },
+        });
       }
 
       // Rejoining an existing membership is always allowed above (it's a
