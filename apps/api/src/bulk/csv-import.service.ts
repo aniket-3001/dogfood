@@ -97,6 +97,20 @@ export class CsvImportService {
     return row.id;
   }
 
+  // Found live: TeamsService.findMine (apps/api/src/teams/teams.service.ts)
+  // reads only the first team_members row for a given (event, user) and
+  // has always assumed there's at most one — never enforced anywhere at
+  // insert time until now. Both rows below check for that before inserting
+  // a new membership, the same guard TeamsService.create/join now apply.
+  private async assertNotAlreadyOnATeam(eventId: string, userId: string, email: string) {
+    const [existing] = await this.db
+      .select({ teamName: teams.name })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(and(eq(teams.eventId, eventId), eq(teamMembers.userId, userId)));
+    if (existing) throw new Error(`${email} is already on team "${existing.teamName}" for this event`);
+  }
+
   private async importTeamRow(eventId: string, row: Record<string, string>) {
     const [existing] = await this.db
       .select({ id: teams.id })
@@ -105,12 +119,17 @@ export class CsvImportService {
     if (existing) throw new Error(`A team named "${row.name}" already exists for this event`);
 
     const ownerUserId = await this.resolveUserByEmail(row.ownerEmail);
-    await this.db.insert(teams).values({
-      eventId,
-      name: row.name,
-      ownerUserId,
-      inviteCode: generateInviteCode(),
-    });
+    await this.assertNotAlreadyOnATeam(eventId, ownerUserId, row.ownerEmail);
+
+    const [team] = await this.db
+      .insert(teams)
+      .values({ eventId, name: row.name, ownerUserId, inviteCode: generateInviteCode() })
+      .returning();
+    // The API's own team-creation endpoint (TeamsService.create) makes the
+    // owner a team_members row too, not just teams.owner_user_id — without
+    // this, an imported team's owner wouldn't show up on their own team's
+    // member list or "my team" page.
+    await this.db.insert(teamMembers).values({ teamId: team.id, userId: ownerUserId });
   }
 
   private async importRegistrationRow(eventId: string, row: Record<string, string>) {
@@ -121,11 +140,7 @@ export class CsvImportService {
     if (!team) throw new Error(`No team named "${row.teamName}" exists for this event`);
 
     const userId = await this.resolveUserByEmail(row.userEmail);
-    const [existingMember] = await this.db
-      .select({ id: teamMembers.id })
-      .from(teamMembers)
-      .where(and(eq(teamMembers.teamId, team.id), eq(teamMembers.userId, userId)));
-    if (existingMember) throw new Error(`${row.userEmail} is already on team "${row.teamName}"`);
+    await this.assertNotAlreadyOnATeam(eventId, userId, row.userEmail);
 
     await this.db.insert(teamMembers).values({ teamId: team.id, userId });
   }
