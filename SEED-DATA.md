@@ -1,14 +1,22 @@
 # Seed data reference
 
 What `apps/api/src/db/seed.ts` creates on a fresh instance: **40 accounts, no
-more** (10 participant, 10 judge, 10 organizer, 10 admin — see README.md for
+more** (10 participant, 10 judge, 10 organizer, 10 admin, see README.md for
 the full account table), and **4 events** that reuse those same accounts in
 different combinations. No account here is created more than once; every
 relationship below is an existing account taking on a role (organizer,
 judge, team member) on a specific event, not a new user.
 
+Every date below (registration/submission/judging windows, "ran roughly N
+months ago") is computed relative to `Date.now()` at the moment the seed
+script actually runs, not hardcoded to a fixed calendar date. Clone this
+repo and run `docker compose up` for the first time next year, and Cascade
+Hacks 2026 still closed submissions "a few hours ago" and is still
+mid-judging; only the event *names* ("2025"/"2026") are fixed text, which
+is cosmetic, not something any code checks against.
+
 Regenerated automatically whenever the seed script runs on an empty
-database — restarting a stack that's already seeded leaves it untouched (see
+database. Restarting a stack that's already seeded leaves it untouched (see
 `seed.ts`'s idempotency check). If you re-run the seed after wiping the
 database, the same accounts get reused but random invite codes and IDs
 differ; the relationships described below stay the same.
@@ -22,7 +30,7 @@ differ; the relationships described below stay the same.
 | Open Source Weekend | `open-source-weekend` | organizer2 | archived (past) | 3 |
 | Spring Builders 2026 | `spring-builders-2026` | organizer1 | registration_open (active) | 0 (too early) |
 
-organizer1 and organizer2 are each used twice, deliberately — showing that
+organizer1 and organizer2 are each used twice, deliberately, showing that
 one organizer account can run more than one event, and that a second
 organizer account is a full peer, not a special case.
 
@@ -31,8 +39,8 @@ organizer account is a full peer, not a special case.
 ## Cascade Hacks 2026 (`cascade-hacks-2026`)
 
 **Organizer:** organizer1@hackpulse.local
-**Status:** judging — submissions closed a few hours ago, judging is in
-progress, judging closes in 2 days.
+**Status:** judging. Submissions closed a few hours ago, judging is in
+progress, and judging closes in 2 days.
 **Tracks:** AI & Machine Learning · Climate Tech · Developer Tools
 **Prizes:** Grand Prize (overall) · Best in AI & Machine Learning · Best in
 Climate Tech
@@ -56,9 +64,9 @@ Climate Tech
 |---|---|---|
 | judge1 | TriageIQ, GridSense, DriftCatch, Lecture Loom | all completed |
 | judge2 | TriageIQ, GridSense, DriftCatch | completed |
-| judge2 | Lecture Loom | **assigned, not yet scored** (deliberate — this is what a judge's queue with real pending work looks like) |
+| judge2 | Lecture Loom | **assigned, not yet scored** (deliberate: this is what a judge's queue with real pending work looks like) |
 
-**Current ranking** (normalized, z-score method — judge2's still-pending
+**Current ranking** (normalized, z-score method; judge2's still-pending
 Lecture Loom score means its normalized mean reflects judge1's score alone):
 
 1. GridSense (raw 4.38, normalized +0.46)
@@ -71,7 +79,7 @@ Lecture Loom score means its normalized mean reflects judge1's score alone):
 ## Winter AI Sprint 2025 (`winter-ai-sprint-2025`)
 
 **Organizer:** organizer2@hackpulse.local
-**Status:** archived — ran roughly 7 months ago, results long published.
+**Status:** archived. Ran roughly 7 months ago, results long published.
 **Tracks:** NLP & Agents · Computer Vision
 **Prizes:** Grand Prize (overall) · Best in NLP & Agents · Best in Computer
 Vision
@@ -89,7 +97,7 @@ Vision
 | Quantum Leap | participant2, participant4 | MeetingDigest | NLP & Agents |
 
 **Who's judging what:** judge3 and judge4 each judged all 3 submissions
-(PromptPilot, LeafScan, MeetingDigest) — fully scored, nothing pending.
+(PromptPilot, LeafScan, MeetingDigest), fully scored with nothing pending.
 
 **Final ranking:**
 
@@ -102,9 +110,9 @@ Vision
 ## Open Source Weekend (`open-source-weekend`)
 
 **Organizer:** organizer2@hackpulse.local
-**Status:** archived — ran roughly 2 months ago, results published.
+**Status:** archived. Ran roughly 2 months ago, results published.
 **Tracks:** Tooling · Documentation & DX
-**Prizes:** Grand Prize (overall only — this event didn't run per-track
+**Prizes:** Grand Prize (overall only; this event didn't run per-track
 prizes)
 
 **Judges** (both scoped to both tracks):
@@ -120,7 +128,7 @@ prizes)
 | Nullable | participant9, participant1 | SchemaGuard | Tooling |
 
 **Who's judging what:** judge5 and judge6 each judged all 3 submissions
-(LintFlow, OnboardKit, SchemaGuard) — fully scored, nothing pending.
+(LintFlow, OnboardKit, SchemaGuard), fully scored with nothing pending.
 
 **Final ranking:**
 
@@ -133,13 +141,13 @@ prizes)
 ## Spring Builders 2026 (`spring-builders-2026`)
 
 **Organizer:** organizer1@hackpulse.local
-**Status:** registration_open — registration opened a few days ago and
+**Status:** registration_open. Registration opened a few days ago and
 stays open for another ~10 days; submissions haven't opened yet, so there
 are deliberately no submissions (or drafts) at all yet. This is the "too
 early to judge anything" end of the phase spectrum, matching Cascade Hacks
 (active judging) and the two archived events (fully resolved) at the other
 ends.
-**Tracks:** Fintech · Health Tech (rubric exists, no judges invited yet —
+**Tracks:** Fintech · Health Tech (rubric exists, no judges invited yet:
 there's nothing to judge)
 
 **Teams and participants** (registered, no submissions yet):
@@ -154,7 +162,7 @@ there's nothing to judge)
 ## Participant reuse across events
 
 Every participant account appears on a different team in more than one
-event, same as a real person entering multiple hackathons over time — no
+event, same as a real person entering multiple hackathons over time. No
 participant is tied to only one event:
 
 | Participant | Events (as a team member) |
@@ -174,6 +182,6 @@ Judges 1–6 are each scoped to exactly one event apiece (judge1/judge2 →
 Cascade Hacks, judge3/judge4 → Winter AI Sprint, judge5/judge6 → Open
 Source Weekend). organizer1 and organizer2 own all four events between
 them. judge7–judge10, organizer3–organizer10, and admin1–admin10 aren't
-attached to any event at all — they exist purely as plain accounts for you
+attached to any event at all. They exist purely as plain accounts for you
 to use in your own testing (inviting a judge, granting a co-organizer,
 promoting a new organizer, and so on).
