@@ -1,9 +1,10 @@
-import { Controller, Get, Param, Post } from "@nestjs/common";
 import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { ResultsService } from "./results.service";
+import { Controller, Get, Param, Post } from "@nestjs/common";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
+import { ResultsService } from "./results.service";
 
 @Controller("events/:eventId/results")
 export class ResultsController {

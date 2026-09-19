@@ -52,8 +52,14 @@ const config: Config = {
       // existing sizes, so most pages barely shift — they mainly gain
       // proper leading/tracking and a consistent weight).
       fontSize: {
-        display: ["clamp(1.75rem, 1.35rem + 2vw, 2.5rem)", { lineHeight: "1.1", letterSpacing: "-0.02em" }],
-        h1: ["clamp(1.375rem, 1.2rem + 0.85vw, 1.625rem)", { lineHeight: "1.2", letterSpacing: "-0.015em" }],
+        display: [
+          "clamp(1.75rem, 1.35rem + 2vw, 2.5rem)",
+          { lineHeight: "1.1", letterSpacing: "-0.02em" },
+        ],
+        h1: [
+          "clamp(1.375rem, 1.2rem + 0.85vw, 1.625rem)",
+          { lineHeight: "1.2", letterSpacing: "-0.015em" },
+        ],
         h2: ["1.125rem", { lineHeight: "1.3", letterSpacing: "-0.01em" }],
         h3: ["1rem", { lineHeight: "1.35", letterSpacing: "-0.005em" }],
       },

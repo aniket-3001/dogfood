@@ -1,10 +1,16 @@
+import {
+  type Profile,
+  PROFILE_FIELDS,
+  type PublicProfile,
+  type UpdateProfileInput,
+} from "@hackpulse/shared";
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { eq } from "drizzle-orm";
-import { PROFILE_FIELDS, type Profile, type PublicProfile, type UpdateProfileInput } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
+import { AuditService } from "../audit/audit.service";
 import type { Database } from "../db/client";
 import { profiles, user } from "../db/schema";
-import { AuditService } from "../audit/audit.service";
+import { DB } from "../db/tokens";
 
 function emptyProfile(userId: string): Profile {
   return {
@@ -92,19 +98,38 @@ export class ProfilesService {
 
     const visible = new Set(row.visibleFields);
     const result: PublicProfile = { userId: targetUserId, name: u.name, ...adminFields };
-    if (visible.has("bio")) result.bio = row.bio;
-    if (visible.has("workplace")) result.workplace = row.workplace;
-    if (visible.has("skills")) result.skills = row.skills;
-    if (visible.has("githubUrl")) result.githubUrl = row.githubUrl;
-    if (visible.has("linkedinUrl")) result.linkedinUrl = row.linkedinUrl;
-    if (visible.has("websiteUrl")) result.websiteUrl = row.websiteUrl;
+    if (visible.has("bio")) {
+      result.bio = row.bio;
+    }
+    if (visible.has("workplace")) {
+      result.workplace = row.workplace;
+    }
+    if (visible.has("skills")) {
+      result.skills = row.skills;
+    }
+    if (visible.has("githubUrl")) {
+      result.githubUrl = row.githubUrl;
+    }
+    if (visible.has("linkedinUrl")) {
+      result.linkedinUrl = row.linkedinUrl;
+    }
+    if (visible.has("websiteUrl")) {
+      result.websiteUrl = row.websiteUrl;
+    }
     return result;
   }
 
   // Admin-only (enforced in the controller) — grants or revokes the
   // site-wide "may create/organize events" capability on a non-admin user.
-  async setOrganizerStatus(targetUserId: string, canOrganizeEvents: boolean, actorUserId: string): Promise<void> {
-    const [target] = await this.db.select({ id: user.id }).from(user).where(eq(user.id, targetUserId));
+  async setOrganizerStatus(
+    targetUserId: string,
+    canOrganizeEvents: boolean,
+    actorUserId: string,
+  ): Promise<void> {
+    const [target] = await this.db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.id, targetUserId));
     if (!target) {
       throw new NotFoundException();
     }

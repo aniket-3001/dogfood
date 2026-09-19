@@ -19,12 +19,12 @@ Brings up Postgres, Redis, the API, and the web frontend. The API container runs
 
 Seeded accounts (all password `helloworld`), from `apps/api/src/db/seed.ts` — 10 of each role, no more:
 
-| Role | Emails |
-|---|---|
-| Admin (`isAdmin`) | `admin1@hackpulse.local` .. `admin10@hackpulse.local` |
-| Organizer (`canOrganizeEvents`) | `organizer1@hackpulse.local` .. `organizer10@hackpulse.local` |
-| Judge | `judge1@hackpulse.local` .. `judge10@hackpulse.local` |
-| Participant | `participant1@hackpulse.local` .. `participant10@hackpulse.local` |
+| Role                            | Emails                                                            |
+| ------------------------------- | ----------------------------------------------------------------- |
+| Admin (`isAdmin`)               | `admin1@hackpulse.local` .. `admin10@hackpulse.local`             |
+| Organizer (`canOrganizeEvents`) | `organizer1@hackpulse.local` .. `organizer10@hackpulse.local`     |
+| Judge                           | `judge1@hackpulse.local` .. `judge10@hackpulse.local`             |
+| Participant                     | `participant1@hackpulse.local` .. `participant10@hackpulse.local` |
 
 The seed also creates 4 events reusing those same accounts (one active and mid-judging, one just opened for registration, and two archived with published results), all dated relative to whenever the seed actually runs, so there's something to explore immediately rather than an empty instance. See **SEED-DATA.md** for exactly which account plays which role on which event (organizer, judge, team member) and what they judged or submitted.
 
@@ -51,16 +51,16 @@ No external services, no cloud account, no API keys — the whole stack runs off
 
 ## Documentation
 
-| Doc | What's in it |
-|---|---|
-| [`HACKATHON-BRIEF.md`](HACKATHON-BRIEF.md) | The source brief this project is built against |
-| [`REQUIREMENTS.md`](REQUIREMENTS.md) | Functional and non-functional requirements, with stable IDs |
-| [`DATA-MODEL.md`](DATA-MODEL.md) | Schema, ERD, import/export paths |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | System design, module boundaries, request flows, build roadmap, ADRs |
-| [`API-DESIGN.md`](API-DESIGN.md) | API conventions and route map |
-| [`docs/openapi.yaml`](docs/openapi.yaml) | The original design-time OpenAPI 3.1 draft |
-| [`JUDGING.md`](JUDGING.md) | Assignment strategy, scoring maths, normalization — defended with a real worked example |
-| [`THREAT-MODEL.md`](THREAT-MODEL.md) | Named attacks, what stops each one (with code references), and what honestly doesn't |
+| Doc                                        | What's in it                                                                            |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| [`HACKATHON-BRIEF.md`](HACKATHON-BRIEF.md) | The source brief this project is built against                                          |
+| [`REQUIREMENTS.md`](REQUIREMENTS.md)       | Functional and non-functional requirements, with stable IDs                             |
+| [`DATA-MODEL.md`](DATA-MODEL.md)           | Schema, ERD, import/export paths                                                        |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md)       | System design, module boundaries, request flows, build roadmap, ADRs                    |
+| [`API-DESIGN.md`](API-DESIGN.md)           | API conventions and route map                                                           |
+| [`docs/openapi.yaml`](docs/openapi.yaml)   | The original design-time OpenAPI 3.1 draft                                              |
+| [`JUDGING.md`](JUDGING.md)                 | Assignment strategy, scoring maths, normalization — defended with a real worked example |
+| [`THREAT-MODEL.md`](THREAT-MODEL.md)       | Named attacks, what stops each one (with code references), and what honestly doesn't    |
 
 ## Stack
 
@@ -97,6 +97,20 @@ node scripts/acceptance-check.mjs            # tier-by-tier check against a live
 Every feature in this repo was additionally verified live against a real running Postgres/Redis (and, for Docker-specific behavior, the full containerized stack) during development — role isolation with real curl calls from real accounts, the audit chain against real tampering, the Bradley-Terry regularization fix against the exact data that broke it in production, a full archive export/import round-trip. That process is what caught every bug fixed along the way; it isn't captured in the unit test count alone.
 
 `scripts/acceptance-check.mjs` automates the same tier-by-tier checklist TEST-RUNBOOK.md lays out manually, run against a real running stack rather than mocked. Its last saved output is `acceptance-report.txt`, this repository's own acceptance suite since no separate one was provided to check against; re-run it yourself rather than taking the saved copy's word for it.
+
+## Code quality
+
+```bash
+pnpm run format        # Prettier — writes
+pnpm run format:check  # Prettier — fails if anything isn't formatted (what CI runs)
+pnpm run lint          # ESLint — unused imports, lexicographic import order, and more, per package
+pnpm run lint:fix      # same, with --fix
+pnpm run dup-check      # jscpd — flags copy-pasted code above a small threshold
+```
+
+Prettier (`.prettierrc.json`, 100-column width) owns formatting; ESLint owns everything `eslint-config-prettier` leaves alone — unused imports are deleted automatically (`eslint-plugin-unused-imports`), imports are sorted lexicographically within import/export groups (`eslint-plugin-simple-import-sort`), plus `eqeqeq`, `no-var`, `prefer-const`, `curly`, `no-duplicate-imports`. A pre-commit hook (Husky + lint-staged) runs Prettier on staged files for fast local feedback; it doesn't also run ESLint there, since `eslint` isn't a hoisted root dependency in this workspace (each package installs and configures its own, matching how `pnpm run lint` already works — a bare root-level `eslint --fix` has no binary to find). `.github/workflows/ci.yml` runs format/typecheck/lint/test/build on every push and PR as the actual gate, since a hook alone can be bypassed with `--no-verify` anyway.
+
+`pnpm run dup-check` is how the handful of real cross-service duplication in this codebase got found and fixed (see `apps/api/src/common/judge-track-scope.service.ts`, `apps/api/src/db/submission-lookups.ts`, `apps/api/src/judging/latest-by-key.util.ts`) — a couple of structural clones it still flags (repeated `id`/`eventId`/timestamp column shapes across Drizzle table definitions) are a deliberate keep: extracting a shared-columns mixin there would trade Drizzle's explicit, type-inferred table definitions (ADR-004) for indirection that saves a handful of lines and buys nothing, since those columns don't need to change in lockstep the way a duplicated security check does.
 
 ## License
 

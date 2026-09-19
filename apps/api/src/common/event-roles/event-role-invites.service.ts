@@ -1,10 +1,27 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, eq, ilike, inArray } from "drizzle-orm";
 import type { EventRole, EventRoleListEntry, MyEventInvite } from "@hackpulse/shared";
-import { DB } from "../../db/tokens";
-import type { Database } from "../../db/client";
-import { events, eventInvites, eventRoles, judgeTrackScopes, teamMembers, teams, tracks, user } from "../../db/schema";
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { and, eq, ilike, inArray } from "drizzle-orm";
+
 import { AuditService } from "../../audit/audit.service";
+import type { Database } from "../../db/client";
+import {
+  eventInvites,
+  eventRoles,
+  events,
+  judgeTrackScopes,
+  teamMembers,
+  teams,
+  tracks,
+  user,
+} from "../../db/schema";
+import { DB } from "../../db/tokens";
+import { JudgeTrackScopeService } from "../judge-track-scope.service";
 
 // Shared by judge invites and co-organizer invites — same pending →
 // accept/decline state machine either way (built first for judges this
@@ -18,6 +35,7 @@ export class EventRoleInvitesService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly audit: AuditService,
+    private readonly judgeTrackScope: JudgeTrackScopeService,
   ) {}
 
   async invite(
@@ -49,7 +67,10 @@ export class EventRoleInvitesService {
         .where(and(eq(tracks.eventId, eventId), inArray(tracks.id, trackIds)));
       if (validTracks.length !== trackIds.length) {
         throw new NotFoundException({
-          error: { code: "VALIDATION_ERROR", message: "One or more trackIds don't belong to this event" },
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "One or more trackIds don't belong to this event",
+          },
         });
       }
     }
@@ -57,7 +78,13 @@ export class EventRoleInvitesService {
     const [existingRole] = await this.db
       .select()
       .from(eventRoles)
-      .where(and(eq(eventRoles.eventId, eventId), eq(eventRoles.userId, invitee.id), eq(eventRoles.role, role)));
+      .where(
+        and(
+          eq(eventRoles.eventId, eventId),
+          eq(eventRoles.userId, invitee.id),
+          eq(eventRoles.role, role),
+        ),
+      );
     if (existingRole) {
       // Already holds this role on this event — nothing left to consent
       // to. For a judge this adds the newly-requested tracks directly; for
@@ -65,14 +92,20 @@ export class EventRoleInvitesService {
       // this is also what makes an organizer "inviting" themselves (or a
       // fellow organizer re-"inviting" an existing co-organizer) a
       // harmless no-op instead of an error.
-      await this.addTrackScopes(existingRole.id, trackIds);
+      await this.judgeTrackScope.addTrackScopes(existingRole.id, trackIds);
       return { status: "accepted" as const, userId: invitee.id, eventRoleId: existingRole.id };
     }
 
     const [existingInvite] = await this.db
       .select()
       .from(eventInvites)
-      .where(and(eq(eventInvites.eventId, eventId), eq(eventInvites.inviteeUserId, invitee.id), eq(eventInvites.role, role)));
+      .where(
+        and(
+          eq(eventInvites.eventId, eventId),
+          eq(eventInvites.inviteeUserId, invitee.id),
+          eq(eventInvites.role, role),
+        ),
+      );
     if (existingInvite) {
       const [updated] = await this.db
         .update(eventInvites)
@@ -87,18 +120,6 @@ export class EventRoleInvitesService {
       .values({ eventId, inviteeUserId: invitee.id, invitedByUserId, role, trackIds })
       .returning();
     return { status: "pending" as const, inviteId: created.id, userId: invitee.id };
-  }
-
-  private async addTrackScopes(eventRoleId: string, trackIds: string[]): Promise<void> {
-    for (const trackId of trackIds) {
-      const [existing] = await this.db
-        .select()
-        .from(judgeTrackScopes)
-        .where(and(eq(judgeTrackScopes.eventRoleId, eventRoleId), eq(judgeTrackScopes.trackId, trackId)));
-      if (!existing) {
-        await this.db.insert(judgeTrackScopes).values({ eventRoleId, trackId });
-      }
-    }
   }
 
   private async loadInviteForResponse(eventId: string, inviteId: string, currentUserId: string) {
@@ -138,46 +159,63 @@ export class EventRoleInvitesService {
       throw new ConflictException({
         error: {
           code: "CONFLICT",
-          message: "You're already participating in this event, so you can't also organize or judge it",
+          message:
+            "You're already participating in this event, so you can't also organize or judge it",
         },
       });
     }
 
-    return this.db.transaction(async (tx) => {
-      let [role] = await tx
-        .select()
-        .from(eventRoles)
-        .where(and(eq(eventRoles.eventId, eventId), eq(eventRoles.userId, currentUserId), eq(eventRoles.role, invite.role)));
-      if (!role) {
-        [role] = await tx.insert(eventRoles).values({ eventId, userId: currentUserId, role: invite.role }).returning();
-      }
-      for (const trackId of invite.trackIds) {
-        const [existing] = await tx
+    return this.db
+      .transaction(async (tx) => {
+        let [role] = await tx
           .select()
-          .from(judgeTrackScopes)
-          .where(and(eq(judgeTrackScopes.eventRoleId, role.id), eq(judgeTrackScopes.trackId, trackId)));
-        if (!existing) {
-          await tx.insert(judgeTrackScopes).values({ eventRoleId: role.id, trackId });
+          .from(eventRoles)
+          .where(
+            and(
+              eq(eventRoles.eventId, eventId),
+              eq(eventRoles.userId, currentUserId),
+              eq(eventRoles.role, invite.role),
+            ),
+          );
+        if (!role) {
+          [role] = await tx
+            .insert(eventRoles)
+            .values({ eventId, userId: currentUserId, role: invite.role })
+            .returning();
         }
-      }
-      await tx.update(eventInvites).set({ status: "accepted", respondedAt: new Date() }).where(eq(eventInvites.id, inviteId));
+        for (const trackId of invite.trackIds) {
+          const [existing] = await tx
+            .select()
+            .from(judgeTrackScopes)
+            .where(
+              and(eq(judgeTrackScopes.eventRoleId, role.id), eq(judgeTrackScopes.trackId, trackId)),
+            );
+          if (!existing) {
+            await tx.insert(judgeTrackScopes).values({ eventRoleId: role.id, trackId });
+          }
+        }
+        await tx
+          .update(eventInvites)
+          .set({ status: "accepted", respondedAt: new Date() })
+          .where(eq(eventInvites.id, inviteId));
 
-      return { eventRoleId: role.id };
-    }).then(async (result) => {
-      // FR-ABUSE-05 "role change" — logged after the transaction commits,
-      // never before; a logged action must have actually happened. Shared
-      // action name across both roles this service grants (judge,
-      // co-organizer) since it's the same consent-then-grant machinery.
-      await this.audit.log({
-        eventId,
-        actorUserId: currentUserId,
-        action: "event_role.granted",
-        resourceType: "event_role",
-        resourceId: result.eventRoleId,
-        metadata: { role: invite.role },
+        return { eventRoleId: role.id };
+      })
+      .then(async (result) => {
+        // FR-ABUSE-05 "role change" — logged after the transaction commits,
+        // never before; a logged action must have actually happened. Shared
+        // action name across both roles this service grants (judge,
+        // co-organizer) since it's the same consent-then-grant machinery.
+        await this.audit.log({
+          eventId,
+          actorUserId: currentUserId,
+          action: "event_role.granted",
+          resourceType: "event_role",
+          resourceId: result.eventRoleId,
+          metadata: { role: invite.role },
+        });
+        return result;
       });
-      return result;
-    });
   }
 
   async decline(eventId: string, inviteId: string, currentUserId: string): Promise<void> {
@@ -206,10 +244,16 @@ export class EventRoleInvitesService {
 
     return Promise.all(
       invites.map(async (inv) => {
-        const [inviter] = await this.db.select({ name: user.name }).from(user).where(eq(user.id, inv.invitedByUserId));
+        const [inviter] = await this.db
+          .select({ name: user.name })
+          .from(user)
+          .where(eq(user.id, inv.invitedByUserId));
         const trackRows =
           inv.trackIds.length > 0
-            ? await this.db.select({ name: tracks.name }).from(tracks).where(inArray(tracks.id, inv.trackIds))
+            ? await this.db
+                .select({ name: tracks.name })
+                .from(tracks)
+                .where(inArray(tracks.id, inv.trackIds))
             : [];
         return {
           id: inv.id,
@@ -268,13 +312,22 @@ export class EventRoleInvitesService {
       })
       .from(eventInvites)
       .innerJoin(user, eq(user.id, eventInvites.inviteeUserId))
-      .where(and(eq(eventInvites.eventId, eventId), eq(eventInvites.role, role), inArray(eventInvites.status, ["pending", "declined"])));
+      .where(
+        and(
+          eq(eventInvites.eventId, eventId),
+          eq(eventInvites.role, role),
+          inArray(eventInvites.status, ["pending", "declined"]),
+        ),
+      );
 
     const pendingOrDeclined: EventRoleListEntry[] = await Promise.all(
       invites.map(async (inv) => {
         const trackRows =
           inv.trackIds.length > 0
-            ? await this.db.select({ id: tracks.id, name: tracks.name }).from(tracks).where(inArray(tracks.id, inv.trackIds))
+            ? await this.db
+                .select({ id: tracks.id, name: tracks.name })
+                .from(tracks)
+                .where(inArray(tracks.id, inv.trackIds))
             : [];
         return {
           id: inv.id,

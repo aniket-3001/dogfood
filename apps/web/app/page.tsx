@@ -1,13 +1,14 @@
 "use client";
 
+import type { Event } from "@hackpulse/shared";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { Event } from "@hackpulse/shared";
+
+import { CountdownChip, StatusBadge } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { useTheme } from "../lib/theme-context";
 import { useInView } from "../lib/use-in-view";
-import { CountdownChip, StatusBadge } from "../components/ui";
 
 interface InstanceStats {
   eventCount: number;
@@ -79,14 +80,18 @@ export default function HomePage() {
   const heroParallaxRefs = useRef<Array<HTMLSpanElement | null>>([null, null, null, null]);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
     let raf = 0;
     function onScroll() {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const y = window.scrollY;
         heroParallaxRefs.current.forEach((el, i) => {
-          if (!el) return;
+          if (!el) {
+            return;
+          }
           const offset = Math.min(y * HERO_PARALLAX_RATES[i], 60);
           el.style.transform = `translateY(${offset}px)`;
         });
@@ -156,17 +161,15 @@ export default function HomePage() {
         >
           <span className="block h-14 w-14 rounded-full border-2 border-accent/35 motion-safe:animate-[decorative-drift_6s_ease-in-out_0.7s_infinite]" />
         </span>
-        <h1
-          className="relative mx-auto max-w-2xl text-display font-semibold text-ink motion-safe:animate-[hero-in_600ms_ease-out_both]"
-        >
+        <h1 className="relative mx-auto max-w-2xl text-display font-semibold text-ink motion-safe:animate-[hero-in_600ms_ease-out_both]">
           Run a hackathon end to end, with judging you can trust.
         </h1>
         <p
           style={{ animationDelay: "100ms" }}
           className="relative mx-auto mt-4 max-w-xl text-sm leading-relaxed text-muted motion-safe:animate-[hero-in_600ms_ease-out_both] sm:text-base"
         >
-          Registration, teams, submissions, weighted judging, cross-judge normalization, and
-          signed certificates all on one self-hosted product.
+          Registration, teams, submissions, weighted judging, cross-judge normalization, and signed
+          certificates all on one self-hosted product.
         </p>
         <div
           style={{ animationDelay: "200ms" }}
@@ -195,17 +198,25 @@ export default function HomePage() {
           className={`grid grid-cols-3 gap-4 border-y border-line py-8 text-center ${revealClass(stats_.revealed)}`}
         >
           <div>
-            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">{stats.eventCount}</div>
+            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">
+              {stats.eventCount}
+            </div>
             <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">
               Event{stats.eventCount === 1 ? "" : "s"} hosted
             </div>
           </div>
           <div>
-            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">{stats.submissionCount}</div>
-            <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">Submissions</div>
+            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">
+              {stats.submissionCount}
+            </div>
+            <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">
+              Submissions
+            </div>
           </div>
           <div>
-            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">{stats.judgeCount}</div>
+            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">
+              {stats.judgeCount}
+            </div>
             <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">
               Judge{stats.judgeCount === 1 ? "" : "s"}
             </div>
@@ -277,15 +288,23 @@ export default function HomePage() {
               >
                 {event.bannerImageUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={event.bannerImageUrl} alt="" className="h-28 w-full border-b border-line object-cover" />
+                  <img
+                    src={event.bannerImageUrl}
+                    alt=""
+                    className="h-28 w-full border-b border-line object-cover"
+                  />
                 )}
                 <div className="p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={event.status} />
-                  {event.status === "submissions_open" && <CountdownChip deadline={event.submissionCloseAt} />}
-                </div>
-                <h3 className="mt-3 text-h3 font-semibold text-ink">{event.name}</h3>
-                <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">{event.description}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={event.status} />
+                    {event.status === "submissions_open" && (
+                      <CountdownChip deadline={event.submissionCloseAt} />
+                    )}
+                  </div>
+                  <h3 className="mt-3 text-h3 font-semibold text-ink">{event.name}</h3>
+                  <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">
+                    {event.description}
+                  </p>
                 </div>
               </Link>
             ))}

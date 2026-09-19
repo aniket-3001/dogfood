@@ -1,6 +1,7 @@
+import type { CurrentUser, EventRole } from "@hackpulse/shared";
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import type { CurrentUser, EventRole } from "@hackpulse/shared";
+
 import { ROLES_KEY } from "../decorators/roles.decorator";
 
 interface AuthenticatedRequest {
@@ -49,9 +50,7 @@ export class RolesGuard implements CanActivate {
     }
 
     const eventId = request.params.eventId;
-    const hasRole = user.eventRoles.some(
-      (r) => r.eventId === eventId && required.includes(r.role),
-    );
+    const hasRole = user.eventRoles.some((r) => r.eventId === eventId && required.includes(r.role));
 
     if (!hasRole) {
       throw new ForbiddenException();

@@ -1,13 +1,18 @@
+import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
 import { BadRequestException, Body, Controller, Get, Param, Post, Res } from "@nestjs/common";
 import type { FastifyReply } from "fastify";
-import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { ExportService, EXPORTABLE_RESOURCES, type ExportableResource } from "./export.service";
-import { ArchiveService } from "./archive.service";
-import { CsvImportService, CSV_IMPORTABLE_RESOURCES, type CsvImportableResource } from "./csv-import.service";
-import { toCsv } from "./csv";
+
+import { AuditService } from "../audit/audit.service";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
-import { AuditService } from "../audit/audit.service";
+import { ArchiveService } from "./archive.service";
+import { toCsv } from "./csv";
+import {
+  CSV_IMPORTABLE_RESOURCES,
+  type CsvImportableResource,
+  CsvImportService,
+} from "./csv-import.service";
+import { EXPORTABLE_RESOURCES, type ExportableResource, ExportService } from "./export.service";
 
 @Controller("events/:eventId")
 export class BulkExportController {
@@ -96,11 +101,15 @@ export class BulkExportController {
     }
     if (!body?.csv) {
       throw new BadRequestException({
-        error: { code: "VALIDATION_ERROR", message: "Request body must include a \"csv\" field" },
+        error: { code: "VALIDATION_ERROR", message: 'Request body must include a "csv" field' },
       });
     }
 
-    const report = await this.csvImport.import(eventId, resource as CsvImportableResource, body.csv);
+    const report = await this.csvImport.import(
+      eventId,
+      resource as CsvImportableResource,
+      body.csv,
+    );
     // FR-ABUSE-05 "import" — logged once per upload, not per row; the
     // per-row outcome is in the response, not the audit trail.
     await this.audit.log({

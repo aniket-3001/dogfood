@@ -1,5 +1,11 @@
-import { ExecutionContext, ForbiddenException, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import type { CurrentUser } from "@hackpulse/shared";
+import {
+  ExecutionContext,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from "@nestjs/common";
+
 import type { Database } from "../../db/client";
 import { AssignmentOwnershipGuard } from "./assignment-ownership.guard";
 

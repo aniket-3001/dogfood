@@ -12,6 +12,8 @@ import type { CurrentUser } from "@hackpulse/shared";
 // One shared helper means the "admin no longer bypasses this" fix only had to
 // be made correctly once, not independently at every call site.
 export function isEventOrganizer(user: CurrentUser | null, eventId: string): boolean {
-  if (!user) return false;
+  if (!user) {
+    return false;
+  }
   return user.eventRoles.some((r) => r.eventId === eventId && r.role === "organizer");
 }

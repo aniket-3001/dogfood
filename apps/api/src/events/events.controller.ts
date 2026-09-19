@@ -1,15 +1,16 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import {
   CreateEventInput,
   CreateTrackInput,
-  UpdateEventInput,
   type CurrentUser as CurrentUserType,
+  UpdateEventInput,
 } from "@hackpulse/shared";
-import { EventsService } from "./events.service";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { EventsService } from "./events.service";
 
 @Controller("events")
 export class EventsController {
@@ -35,7 +36,14 @@ export class EventsController {
     return this.events.list(user, {
       cursor,
       limit: limit ? Number(limit) : undefined,
-      phase: phase === "past" ? "past" : phase === "active" ? "active" : phase === "mine" ? "mine" : undefined,
+      phase:
+        phase === "past"
+          ? "past"
+          : phase === "active"
+            ? "active"
+            : phase === "mine"
+              ? "mine"
+              : undefined,
       search,
     });
   }

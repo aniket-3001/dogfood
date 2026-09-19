@@ -1,0 +1,14 @@
+# Build output
+dist
+.next
+build
+coverage
+
+# Generated / vendored — reformatting these would create noise unrelated to
+# hand-written code, or fight tooling that generates them in its own style.
+pnpm-lock.yaml
+apps/api/drizzle/meta
+*.sql
+
+# Dependencies
+node_modules

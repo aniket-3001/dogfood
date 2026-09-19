@@ -1,9 +1,10 @@
+import type { CreatePrizeInput } from "@hackpulse/shared";
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
-import type { CreatePrizeInput } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import { events, prizes } from "../db/schema";
+import { DB } from "../db/tokens";
 
 @Injectable()
 export class PrizesService {

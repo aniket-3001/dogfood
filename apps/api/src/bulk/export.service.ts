@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { eq } from "drizzle-orm";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import {
   auditLogEntries,
@@ -17,6 +17,7 @@ import {
   user,
   votes,
 } from "../db/schema";
+import { DB } from "../db/tokens";
 
 export const EXPORTABLE_RESOURCES = [
   "registrations",

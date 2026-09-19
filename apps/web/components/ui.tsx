@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import type { EventStatus } from "@hackpulse/shared";
+import { useEffect, useState } from "react";
+
 import { useTheme } from "../lib/theme-context";
 
 const STATUS_STYLE: Record<EventStatus, { label: string; className: string }> = {
@@ -37,9 +38,13 @@ export function CountdownChip({ deadline, label = "left" }: { deadline: string; 
     return () => clearInterval(id);
   }, []);
 
-  if (now === null) return null;
+  if (now === null) {
+    return null;
+  }
   const diffMs = new Date(deadline).getTime() - now;
-  if (diffMs <= 0) return null;
+  if (diffMs <= 0) {
+    return null;
+  }
 
   const days = Math.floor(diffMs / 86_400_000);
   const hours = Math.floor((diffMs % 86_400_000) / 3_600_000);
@@ -66,7 +71,9 @@ const AVATAR_HUES = ["#5B4FE0", "#EF5A2A", "#1C8A5C", "#A9760B", "#4438B8", "#C4
 
 function hashString(s: string): number {
   let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  for (let i = 0; i < s.length; i++) {
+    h = (h * 31 + s.charCodeAt(i)) | 0;
+  }
   return Math.abs(h);
 }
 
@@ -150,7 +157,9 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  if (!open) return null;
+  if (!open) {
+    return null;
+  }
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 motion-safe:animate-[backdrop-in_150ms_ease-out]"
@@ -265,7 +274,15 @@ export function ThemeToggle() {
       className="rounded-md p-1.5 text-muted hover:bg-surface-alt hover:text-ink"
     >
       {isDark ? (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          aria-hidden="true"
+        >
           <circle cx="12" cy="12" r="4.5" />
           <path
             strokeLinecap="round"
@@ -273,8 +290,20 @@ export function ThemeToggle() {
           />
         </svg>
       ) : (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" />
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          aria-hidden="true"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"
+          />
         </svg>
       )}
     </button>

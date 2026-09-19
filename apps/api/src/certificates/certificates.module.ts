@@ -1,10 +1,11 @@
-import { Module } from "@nestjs/common";
 import { BullModule } from "@nestjs/bullmq";
+import { Module } from "@nestjs/common";
+
+import { WebhooksModule } from "../webhooks/webhooks.module";
+import { CertificateProcessor } from "./certificate.processor";
 import { CertificatesController } from "./certificates.controller";
 import { CertificatesService } from "./certificates.service";
-import { CertificateProcessor } from "./certificate.processor";
 import { SigningKeyService } from "./signing-key.service";
-import { WebhooksModule } from "../webhooks/webhooks.module";
 
 @Module({
   imports: [BullModule.registerQueue({ name: "certificates" }), WebhooksModule],

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import type { Team, TeamMember } from "@hackpulse/shared";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { Avatar, LoadingState, useConfirm } from "../../../../components/ui";
 import { api, ApiError } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
-import Link from "next/link";
-import { Avatar, LoadingState, useConfirm } from "../../../../components/ui";
 
 type TeamWithMembers = Team & { members: TeamMember[] };
 
@@ -57,7 +58,9 @@ export default function TeamPage() {
     }
   }
 
-  if (team === undefined) return <LoadingState />;
+  if (team === undefined) {
+    return <LoadingState />;
+  }
 
   if (team) {
     const isOwner = user?.id === team.ownerUserId;
@@ -67,7 +70,9 @@ export default function TeamPage() {
         api
           .delete(`/teams/${team!.id}/members/${userId}`)
           .then(() => load())
-          .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to remove member"));
+          .catch((err) =>
+            setError(err instanceof ApiError ? err.message : "Failed to remove member"),
+          );
       });
     }
 
@@ -81,7 +86,11 @@ export default function TeamPage() {
             {team.inviteCode}
           </span>
         </p>
-        {error && <p data-testid="team-error" className="mt-2 text-sm text-danger">{error}</p>}
+        {error && (
+          <p data-testid="team-error" className="mt-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
         <h2 className="mt-6 text-h2 font-semibold text-ink">Members</h2>
         <ul data-testid="team-members" className="mt-2 space-y-2">
           {team.members.map((m) => (
@@ -115,7 +124,9 @@ export default function TeamPage() {
                 api
                   .delete(`/teams/${team.id}/members/${user.id}`)
                   .then(() => load())
-                  .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to leave team"));
+                  .catch((err) =>
+                    setError(err instanceof ApiError ? err.message : "Failed to leave team"),
+                  );
               })
             }
             className="mt-6 rounded-md border border-line bg-paper px-3 py-1.5 text-sm font-medium text-muted hover:bg-surface-alt"
@@ -167,7 +178,11 @@ export default function TeamPage() {
           Join
         </button>
       </form>
-      {error && <p data-testid="team-error" className="text-sm text-danger sm:col-span-2">{error}</p>}
+      {error && (
+        <p data-testid="team-error" className="text-sm text-danger sm:col-span-2">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,32 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { api, ApiError } from "../../lib/api";
-import { useAuth } from "../../lib/auth-context";
+
+import { useAuthSubmit } from "../../lib/use-auth-submit";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const router = useRouter();
-  const { refresh } = useAuth();
+  const { submit, error, submitting } = useAuthSubmit("/auth/sign-in/email");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      await api.post("/auth/sign-in/email", { email, password });
-      await refresh();
-      router.push("/");
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong");
-    } finally {
-      setSubmitting(false);
-    }
+    await submit({ email, password });
   }
 
   return (
@@ -55,7 +40,11 @@ export default function LoginPage() {
             className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
-        {error && <p data-testid="login-error" className="text-sm text-danger">{error}</p>}
+        {error && (
+          <p data-testid="login-error" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
         <button
           type="submit"
           disabled={submitting}

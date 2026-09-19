@@ -1,9 +1,10 @@
+import type { CreateCustomQuestionInput } from "@hackpulse/shared";
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
-import type { CreateCustomQuestionInput } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import { customQuestions, events } from "../db/schema";
+import { DB } from "../db/tokens";
 
 @Injectable()
 export class CustomQuestionsService {
@@ -47,7 +48,9 @@ export class CustomQuestionsService {
       .where(
         and(
           eq(customQuestions.eventId, eventId),
-          trackId ? or(isNull(customQuestions.trackId), eq(customQuestions.trackId, trackId)) : undefined,
+          trackId
+            ? or(isNull(customQuestions.trackId), eq(customQuestions.trackId, trackId))
+            : undefined,
         ),
       )
       .orderBy(customQuestions.sortOrder);

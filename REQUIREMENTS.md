@@ -2,7 +2,7 @@
 
 HackPulse is a self-hosted submission-and-judging portal for hackathons: registration through certificates, in one product. This document is the authoritative requirement set the design (`ARCHITECTURE.md`), data model (`DATA-MODEL.md`), and API contract (`API-DESIGN.md` / `docs/openapi.yaml`) are all derived from. Every requirement has a stable ID so later documents, code, and tests can reference it directly instead of re-describing it.
 
-Source of truth for *why* these requirements exist: `HACKATHON-BRIEF.md`.
+Source of truth for _why_ these requirements exist: `HACKATHON-BRIEF.md`.
 
 ## 1. Purpose & Scope
 
@@ -14,13 +14,13 @@ The system must run entirely on a single machine with no external cloud dependen
 
 ## 2. Actors
 
-| Actor | Definition |
-|---|---|
-| **Visitor** | Unauthenticated user. Can view public event pages and the public gallery (if the organizer allows it). |
-| **Participant** | Authenticated user who has joined a team and/or made a submission. |
-| **Judge** | Authenticated user assigned to score submissions, scoped to one or more tracks. |
-| **Organizer** | Authenticated user who administers one or more events: configuration, judge assignment, rubric design, publishing results. |
-| **Admin** | Superuser across all events on the instance: user management, instance configuration, full audit access. |
+| Actor           | Definition                                                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Visitor**     | Unauthenticated user. Can view public event pages and the public gallery (if the organizer allows it).                     |
+| **Participant** | Authenticated user who has joined a team and/or made a submission.                                                         |
+| **Judge**       | Authenticated user assigned to score submissions, scoped to one or more tracks.                                            |
+| **Organizer**   | Authenticated user who administers one or more events: configuration, judge assignment, rubric design, publishing results. |
+| **Admin**       | Superuser across all events on the instance: user management, instance configuration, full audit access.                   |
 
 A single user account may hold different roles on different events (e.g., organizer of Event A, judge on Event B) — role is **scoped to an event**, not global, except `admin`.
 
@@ -117,7 +117,7 @@ A single user account may hold different roles on different events (e.g., organi
 ### 3.13 Community Voting (FR-VOTE)
 
 - **FR-VOTE-01**: An organizer can enable community voting per event with a configurable access mode: open link, email-gated, or authenticated-participant-only.
-- **FR-VOTE-02**: Default voting is one-vote-per-voter-per-submission; quadratic voting (cost of *n* votes on one project = √n of a fixed voice budget) is available as a configurable alternative.
+- **FR-VOTE-02**: Default voting is one-vote-per-voter-per-submission; quadratic voting (cost of _n_ votes on one project = √n of a fixed voice budget) is available as a configurable alternative.
 - **FR-VOTE-03**: Ballots present submissions in randomized order per voter session to prevent position bias.
 - **FR-VOTE-04**: Voting is rate-limited and duplicate-vote detection applies (see FR-ABUSE).
 
@@ -163,31 +163,37 @@ A single user account may hold different roles on different events (e.g., organi
 ## 4. Non-Functional Requirements
 
 ### 4.1 Deployment & Operability (NFR-OPS)
+
 - **NFR-OPS-01**: `docker compose up` produces a fully working, seeded instance with no external network dependency at runtime (no cloud DB, no hosted auth, no third-party API).
 - **NFR-OPS-02**: The instance runs fully offline (network disabled) after images are pulled/built once.
 - **NFR-OPS-03**: Structured logs are written to stdout/stderr in a container-friendly format.
 - **NFR-OPS-04**: Database schema changes are managed through versioned, forward-only migrations runnable via one command.
 
 ### 4.2 Security (NFR-SEC)
+
 - **NFR-SEC-01**: All authorization decisions are enforced server-side; no security-relevant logic exists only in frontend code.
 - **NFR-SEC-02**: Secrets (session signing keys, Ed25519 signing keys) are supplied via environment variables / mounted files, never hardcoded, never logged.
 - **NFR-SEC-03**: All state-changing endpoints are protected against CSRF; all endpoints validate and reject malformed input (schema validation at the API boundary).
 - **NFR-SEC-04**: Dependency and container images are pinned to specific versions for reproducibility.
 
 ### 4.3 Performance (NFR-PERF)
+
 - **NFR-PERF-01**: Gallery search/filter and dashboard queries return in well under 1s against the seeded fixture dataset on commodity laptop hardware.
 - **NFR-PERF-02**: Concurrent judge scoring (multiple judges submitting scores for the same submission simultaneously) does not corrupt aggregate computation — verified under concurrent load.
 
 ### 4.4 Data Integrity & Auditability (NFR-AUDIT)
+
 - **NFR-AUDIT-01**: Raw judge scores are immutable once submitted; corrections are new revisions, not overwrites.
 - **NFR-AUDIT-02**: The audit log cannot be edited or deleted through any API surface, including by admins (append-only at the schema level).
 
 ### 4.5 Usability & Internationalization (NFR-UX)
+
 - **NFR-UX-01**: All deadline/time displays are timezone-aware and rendered in the viewer's local time, stored and computed in UTC.
 - **NFR-UX-02**: The UI supports localization (externalized strings) even if only one locale ships initially.
 - **NFR-UX-03**: Documentation (README, ARCHITECTURE, DATA-MODEL, JUDGING) is sufficient for an operator unfamiliar with the codebase to run and administer an event without asking the authors.
 
 ### 4.6 Portability (NFR-PORT)
+
 - **NFR-PORT-01**: An organizer can export all event data (FR-BULK-02) and self-host elsewhere without vendor lock-in.
 - **NFR-PORT-02**: The system has no proprietary or paid-service dependency at any tier.
 
@@ -198,6 +204,7 @@ Detailed schema, entity relationships, and import/export column mappings are spe
 ## 6. Out of Scope
 
 Explicitly excluded, per `HACKATHON-BRIEF.md` §8:
+
 - Any cloud-hosted database, auth provider, or third-party API as a runtime dependency.
 - Frontend-only role/permission checks as the sole enforcement mechanism.
 - A gallery without judging, or judging without a gallery.
@@ -206,12 +213,12 @@ Explicitly excluded, per `HACKATHON-BRIEF.md` §8:
 
 ## 7. Requirement-to-Capability Traceability
 
-| Capability group | Requirements |
-|---|---|
-| Core (auth, roles, events, teams, submissions, gallery) | FR-AUTH, FR-ROLE, FR-EVT, FR-TEAM, FR-SUB, FR-GAL |
-| Judging | FR-JASSIGN, FR-SCORE, FR-NORM, FR-PAIR, FR-DASH, FR-EXP |
-| Public | FR-VOTE, FR-COMMENT, FR-RESULT, FR-ABUSE |
-| API / records / operability | FR-API, FR-CERT, FR-WIDGET, FR-BULK, all NFRs |
+| Capability group                                        | Requirements                                            |
+| ------------------------------------------------------- | ------------------------------------------------------- |
+| Core (auth, roles, events, teams, submissions, gallery) | FR-AUTH, FR-ROLE, FR-EVT, FR-TEAM, FR-SUB, FR-GAL       |
+| Judging                                                 | FR-JASSIGN, FR-SCORE, FR-NORM, FR-PAIR, FR-DASH, FR-EXP |
+| Public                                                  | FR-VOTE, FR-COMMENT, FR-RESULT, FR-ABUSE                |
+| API / records / operability                             | FR-API, FR-CERT, FR-WIDGET, FR-BULK, all NFRs           |
 
 ## 8. Acceptance
 

@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
 import { CreatePrizeInput } from "@hackpulse/shared";
-import { PrizesService } from "./prizes.service";
+import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
+
 import { Public } from "../common/decorators/public.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { PrizesService } from "./prizes.service";
 
 @Controller("events/:eventId/prizes")
 export class PrizesController {

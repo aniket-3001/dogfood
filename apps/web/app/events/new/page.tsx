@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import type { Event } from "@hackpulse/shared";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
 
@@ -45,8 +46,8 @@ export default function NewEventPage() {
   if (!loading && user && !user.isAdmin && !user.canOrganizeEvents) {
     return (
       <p className="text-sm leading-relaxed text-muted">
-        You don&rsquo;t have permission to create events. Ask an admin to grant you organizer
-        access from your profile page.
+        You don&rsquo;t have permission to create events. Ask an admin to grant you organizer access
+        from your profile page.
       </p>
     );
   }
@@ -58,7 +59,12 @@ export default function NewEventPage() {
     try {
       const event = await api.post<Event>("/events", {
         name,
-        slug: slug || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""),
+        slug:
+          slug ||
+          name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/(^-|-$)/g, ""),
         description,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         registrationOpenAt: new Date(registrationOpenAt).toISOString(),
@@ -105,8 +111,8 @@ export default function NewEventPage() {
     <div className="mx-auto max-w-lg">
       <h1 className="text-h1 font-semibold text-ink">Create an event</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        Dates default to a sensible schedule starting today, in your local timezone. Edit
-        anything below, or change it later from the organizer dashboard.
+        Dates default to a sensible schedule starting today, in your local timezone. Edit anything
+        below, or change it later from the organizer dashboard.
       </p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <div>
@@ -143,7 +149,9 @@ export default function NewEventPage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">Registration opens</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">
+              Registration opens
+            </label>
             <input
               required
               type="datetime-local"
@@ -154,7 +162,9 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">Registration closes</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">
+              Registration closes
+            </label>
             <input
               required
               type="datetime-local"
@@ -165,7 +175,9 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">Submissions open</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">
+              Submissions open
+            </label>
             <input
               required
               type="datetime-local"
@@ -176,7 +188,9 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">Submission deadline</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">
+              Submission deadline
+            </label>
             <input
               required
               type="datetime-local"
@@ -187,7 +201,9 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">Judging opens</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">
+              Judging opens
+            </label>
             <input
               required
               type="datetime-local"
@@ -198,7 +214,9 @@ export default function NewEventPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">Judging closes</label>
+            <label className="block text-xs font-medium tracking-wide text-ink">
+              Judging closes
+            </label>
             <input
               required
               type="datetime-local"
@@ -215,9 +233,9 @@ export default function NewEventPage() {
             Co-organizers <span className="font-normal text-muted">(optional)</span>
           </label>
           <p className="mt-1 text-xs leading-relaxed text-muted">
-            They&rsquo;ll have the same full control over this event as you do, once they accept the invite
-            from their notifications. One email per line, or comma-separated. More can be added later
-            from the event&rsquo;s dashboard.
+            They&rsquo;ll have the same full control over this event as you do, once they accept the
+            invite from their notifications. One email per line, or comma-separated. More can be
+            added later from the event&rsquo;s dashboard.
           </p>
           <textarea
             data-testid="event-co-organizer-emails"

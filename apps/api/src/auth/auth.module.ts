@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
-import { AuthService } from "./auth.service";
+
 import { AuthGuard } from "./auth.guard";
+import { AuthService } from "./auth.service";
 
 @Module({
   providers: [AuthService, AuthGuard],

@@ -1,11 +1,13 @@
 import "reflect-metadata";
 import "dotenv/config";
+
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, NestFastifyApplication } from "@nestjs/platform-fastify";
 import { fromNodeHeaders } from "better-auth/node";
+
 import { AppModule } from "./app.module";
-import { auth } from "./auth/auth.config";
 import { AuditService } from "./audit/audit.service";
+import { auth } from "./auth/auth.config";
 import { setupOpenApi } from "./openapi/setup";
 
 /**
@@ -35,7 +37,9 @@ function toWebRequest(request: MinimalRequest): Request {
   const url = `${request.protocol}://${request.hostname}${request.url}`;
   const headers = new Headers();
   for (const [key, value] of Object.entries(request.headers)) {
-    if (value === undefined) continue;
+    if (value === undefined) {
+      continue;
+    }
     headers.append(key, Array.isArray(value) ? value.join(", ") : value);
   }
   const hasBody = !["GET", "HEAD"].includes(request.method);
@@ -54,10 +58,16 @@ function toWebRequest(request: MinimalRequest): Request {
 // it, which doesn't fit this response-body-driven shape.) Best-effort by
 // design: a logging failure here must never turn a successful auth
 // response into a failed one for the user, so every step is swallowed.
-async function logSignInOrSignUp(auditService: AuditService, path: string, bodyBuffer: Buffer): Promise<void> {
+async function logSignInOrSignUp(
+  auditService: AuditService,
+  path: string,
+  bodyBuffer: Buffer,
+): Promise<void> {
   const isSignIn = path.endsWith("/sign-in/email");
   const isSignUp = path.endsWith("/sign-up/email");
-  if (!isSignIn && !isSignUp) return;
+  if (!isSignIn && !isSignUp) {
+    return;
+  }
 
   try {
     const body = JSON.parse(bodyBuffer.toString("utf-8")) as { user?: { id?: string } };
@@ -117,7 +127,12 @@ async function bootstrap() {
           const actorUserId = preSignOutSession?.user?.id;
           if (actorUserId) {
             await auditService
-              .log({ actorUserId, action: "auth.sign_out", resourceType: "user", resourceId: actorUserId })
+              .log({
+                actorUserId,
+                action: "auth.sign_out",
+                resourceType: "user",
+                resourceId: actorUserId,
+              })
               .catch(() => {});
           }
         } else {

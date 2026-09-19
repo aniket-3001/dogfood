@@ -52,7 +52,16 @@ components:
           properties:
             code:
               type: string
-              enum: [UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, VALIDATION_ERROR, DEADLINE_PASSED, CONFLICT, RATE_LIMITED]
+              enum:
+                [
+                  UNAUTHENTICATED,
+                  FORBIDDEN,
+                  NOT_FOUND,
+                  VALIDATION_ERROR,
+                  DEADLINE_PASSED,
+                  CONFLICT,
+                  RATE_LIMITED,
+                ]
             message: { type: string }
             requestId: { type: string, format: uuid }
 
@@ -368,7 +377,11 @@ paths:
     get:
       summary: Get event detail
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Event" } } } }
+        "200":
+          {
+            description: OK,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Event" } } },
+          }
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
       summary: Update event configuration (organizer/admin only)
@@ -412,7 +425,11 @@ paths:
     post:
       summary: Create a team
       responses:
-        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Team" } } } }
+        "201":
+          {
+            description: Created,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Team" } } },
+          }
 
   /teams/join:
     post:
@@ -435,7 +452,11 @@ paths:
     post:
       summary: Create a draft submission (team owner/member)
       responses:
-        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Submission" } } } }
+        "201":
+          {
+            description: Created,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Submission" } } },
+          }
 
   /submissions/{submissionId}:
     parameters:
@@ -556,7 +577,11 @@ paths:
     get:
       summary: Read a score — only the assigning judge, or organizer/admin
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Score" } } } }
+        "200":
+          {
+            description: OK,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Score" } } },
+          }
         "403": { $ref: "#/components/responses/Forbidden" }
 
   /judging/scores/{assignmentId}/submit:
@@ -680,7 +705,11 @@ paths:
               required: [body]
               properties: { body: { type: string, maxLength: 2000 } }
       responses:
-        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Comment" } } } }
+        "201":
+          {
+            description: Created,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Comment" } } },
+          }
 
   /events/{eventId}/export/{resource}.csv:
     parameters:
@@ -690,7 +719,17 @@ paths:
         required: true
         schema:
           type: string
-          enum: [registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log]
+          enum:
+            [
+              registrations,
+              teams,
+              submissions,
+              assignments,
+              scores,
+              normalized-results,
+              votes,
+              audit-log,
+            ]
     get:
       summary: CSV export, scoped to what the caller can see
       responses:
@@ -792,7 +831,13 @@ paths:
                   type: array
                   items:
                     type: string
-                    enum: [submission.received, judging.completed, results.published, certificate.issued]
+                    enum:
+                      [
+                        submission.received,
+                        judging.completed,
+                        results.published,
+                        certificate.issued,
+                      ]
       responses:
         "201":
           description: Created

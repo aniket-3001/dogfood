@@ -22,12 +22,16 @@ pnpm-debug.log*
 # Test / coverage
 coverage/
 .nyc_output/
+.jscpd-report/
 
 # Editor / OS
 .vscode/*
 !.vscode/extensions.json
 .idea/
 .DS_Store
+
+# Husky's generated internal shim, not the hooks themselves
+.husky/_
 Thumbs.db
 
 # Local tool state (not part of the project)

@@ -1,10 +1,11 @@
 "use client";
 
+import type { EventStatus } from "@hackpulse/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { EventStatus } from "@hackpulse/shared";
-import { api, ApiError } from "../../../lib/api";
+
 import { LoadingState, StatusBadge } from "../../../components/ui";
+import { api, ApiError } from "../../../lib/api";
 
 interface MyTeamRow {
   teamId: string;
@@ -28,11 +29,17 @@ export default function MyTeamsPage() {
   return (
     <div className="max-w-xl">
       <h1 className="text-h1 font-semibold text-ink">My teams</h1>
-      <p className="mt-2 text-sm leading-relaxed text-muted">Every team you&rsquo;re a member of, across every event.</p>
+      <p className="mt-2 text-sm leading-relaxed text-muted">
+        Every team you&rsquo;re a member of, across every event.
+      </p>
 
       {error && <p className="mt-4 text-sm text-danger">{error}</p>}
       {rows === null && !error && <LoadingState className="mt-4" />}
-      {rows?.length === 0 && <p className="mt-4 text-sm leading-relaxed text-muted">You haven&rsquo;t joined a team yet.</p>}
+      {rows?.length === 0 && (
+        <p className="mt-4 text-sm leading-relaxed text-muted">
+          You haven&rsquo;t joined a team yet.
+        </p>
+      )}
 
       <div className="mt-4 space-y-2">
         {rows?.map((r) => (

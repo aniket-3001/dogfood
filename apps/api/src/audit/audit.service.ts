@@ -1,9 +1,11 @@
-import { Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
+
+import { Inject, Injectable } from "@nestjs/common";
 import { and, asc, desc, eq, isNull, lt, sql } from "drizzle-orm";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import { auditLogEntries } from "../db/schema";
+import { DB } from "../db/tokens";
 
 const GENESIS_HASH = "0".repeat(64);
 
@@ -122,7 +124,9 @@ export class AuditService {
     opts: { since?: Date; action?: string; cursor?: string; limit?: number },
   ) {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
-    const conditions = [eventId ? eq(auditLogEntries.eventId, eventId) : isNull(auditLogEntries.eventId)];
+    const conditions = [
+      eventId ? eq(auditLogEntries.eventId, eventId) : isNull(auditLogEntries.eventId),
+    ];
     if (opts.action) {
       conditions.push(eq(auditLogEntries.action, opts.action));
     }

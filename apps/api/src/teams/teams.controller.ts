@@ -1,9 +1,14 @@
+import {
+  CreateTeamInput,
+  type CurrentUser as CurrentUserType,
+  JoinTeamInput,
+} from "@hackpulse/shared";
 import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
-import { CreateTeamInput, JoinTeamInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { TeamsService } from "./teams.service";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { TeamsService } from "./teams.service";
 
 @Controller()
 export class TeamsController {

@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common";
 import { RegisterWebhookInput } from "@hackpulse/shared";
-import { WebhooksService } from "./webhooks.service";
+import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+
 import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { WebhooksService } from "./webhooks.service";
 
 @Controller()
 export class WebhooksController {
@@ -30,10 +31,7 @@ export class WebhooksController {
 
   @Post("events/:eventId/webhooks/:webhookId/redeliver/:deliveryId")
   @Roles("organizer")
-  redeliver(
-    @Param("webhookId") webhookId: string,
-    @Param("deliveryId") deliveryId: string,
-  ) {
+  redeliver(@Param("webhookId") webhookId: string, @Param("deliveryId") deliveryId: string) {
     return this.webhooks.redeliver(webhookId, deliveryId);
   }
 }

@@ -1,7 +1,7 @@
+import type { CurrentUser } from "@hackpulse/shared";
 import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { eq, ilike, inArray } from "drizzle-orm";
-import type { CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import {
   comments,
@@ -23,6 +23,7 @@ import {
   user,
   votes,
 } from "../db/schema";
+import { DB } from "../db/tokens";
 import { generateInviteCode } from "../teams/invite-code";
 
 const ARCHIVE_VERSION = 1;
@@ -63,7 +64,10 @@ export class ArchiveService {
     const eventRubrics = await this.db.select().from(rubrics).where(eq(rubrics.eventId, eventId));
     const rubricIds = eventRubrics.map((r) => r.id);
     const eventRubricCriteria = rubricIds.length
-      ? await this.db.select().from(rubricCriteria).where(inArray(rubricCriteria.rubricId, rubricIds))
+      ? await this.db
+          .select()
+          .from(rubricCriteria)
+          .where(inArray(rubricCriteria.rubricId, rubricIds))
       : [];
 
     const eventTeams = await this.db.select().from(teams).where(eq(teams.eventId, eventId));
@@ -76,10 +80,16 @@ export class ArchiveService {
       : [];
     const subIds = subs.map((s) => s.id);
     const answers = subIds.length
-      ? await this.db.select().from(customAnswers).where(inArray(customAnswers.submissionId, subIds))
+      ? await this.db
+          .select()
+          .from(customAnswers)
+          .where(inArray(customAnswers.submissionId, subIds))
       : [];
 
-    const eventRolesRows = await this.db.select().from(eventRoles).where(eq(eventRoles.eventId, eventId));
+    const eventRolesRows = await this.db
+      .select()
+      .from(eventRoles)
+      .where(eq(eventRoles.eventId, eventId));
     const eventRoleIds = eventRolesRows.map((r) => r.id);
     const judgeScopes = eventRoleIds.length
       ? await this.db
@@ -98,7 +108,10 @@ export class ArchiveService {
       : [];
     const scoreIds = scoreRows.map((s) => s.id);
     const critScores = scoreIds.length
-      ? await this.db.select().from(criterionScores).where(inArray(criterionScores.scoreId, scoreIds))
+      ? await this.db
+          .select()
+          .from(criterionScores)
+          .where(inArray(criterionScores.scoreId, scoreIds))
       : [];
 
     const voteRows = await this.db.select().from(votes).where(eq(votes.eventId, eventId));
@@ -107,14 +120,24 @@ export class ArchiveService {
       : [];
 
     const referencedUserIds = new Set<string>([event.ownerUserId]);
-    for (const r of eventRolesRows) referencedUserIds.add(r.userId);
-    for (const t of eventTeams) referencedUserIds.add(t.ownerUserId);
-    for (const m of members) referencedUserIds.add(m.userId);
+    for (const r of eventRolesRows) {
+      referencedUserIds.add(r.userId);
+    }
+    for (const t of eventTeams) {
+      referencedUserIds.add(t.ownerUserId);
+    }
+    for (const m of members) {
+      referencedUserIds.add(m.userId);
+    }
     for (const a of assignments) {
       referencedUserIds.add(a.judgeUserId);
       referencedUserIds.add(a.assignedByUserId);
     }
-    for (const c of commentRows) if (c.authorUserId) referencedUserIds.add(c.authorUserId);
+    for (const c of commentRows) {
+      if (c.authorUserId) {
+        referencedUserIds.add(c.authorUserId);
+      }
+    }
 
     const userRows = referencedUserIds.size
       ? await this.db
@@ -156,7 +179,8 @@ export class ArchiveService {
       throw new ForbiddenException({
         error: {
           code: "NOT_AUTHORIZED_TO_ORGANIZE",
-          message: "You don't have permission to create events. Ask an admin to grant you organizer access.",
+          message:
+            "You don't have permission to create events. Ask an admin to grant you organizer access.",
         },
       });
     }
@@ -169,13 +193,20 @@ export class ArchiveService {
     const warnings: string[] = [];
     const emailToId = new Map<string, string>();
     for (const u of archive.users ?? []) {
-      const [existing] = await this.db.select({ id: user.id }).from(user).where(ilike(user.email, u.email));
-      if (existing) emailToId.set(u.id, existing.id);
+      const [existing] = await this.db
+        .select({ id: user.id })
+        .from(user)
+        .where(ilike(user.email, u.email));
+      if (existing) {
+        emailToId.set(u.id, existing.id);
+      }
     }
     const resolveUser = (oldId: string): string | null => {
       const resolved = emailToId.get(oldId);
       if (!resolved) {
-        warnings.push(`No account on this instance matches the imported user ${oldId}. Substituted the importer`);
+        warnings.push(
+          `No account on this instance matches the imported user ${oldId}. Substituted the importer`,
+        );
         return null;
       }
       return resolved;
@@ -183,8 +214,13 @@ export class ArchiveService {
 
     return this.db.transaction(async (tx) => {
       let slug = archive.event.slug as string;
-      const [slugTaken] = await tx.select({ id: events.id }).from(events).where(eq(events.slug, slug));
-      if (slugTaken) slug = `${slug}-import-${Date.now()}`;
+      const [slugTaken] = await tx
+        .select({ id: events.id })
+        .from(events)
+        .where(eq(events.slug, slug));
+      if (slugTaken) {
+        slug = `${slug}-import-${Date.now()}`;
+      }
 
       const [newEvent] = await tx
         .insert(events)
@@ -208,13 +244,20 @@ export class ArchiveService {
         })
         .returning();
 
-      await tx.insert(eventRoles).values({ eventId: newEvent.id, userId: importingUser.id, role: "organizer" });
+      await tx
+        .insert(eventRoles)
+        .values({ eventId: newEvent.id, userId: importingUser.id, role: "organizer" });
 
       const trackIdMap = new Map<string, string>();
       for (const t of archive.tracks ?? []) {
         const [nt] = await tx
           .insert(tracks)
-          .values({ eventId: newEvent.id, name: t.name, description: t.description, sortOrder: t.sortOrder })
+          .values({
+            eventId: newEvent.id,
+            name: t.name,
+            description: t.description,
+            sortOrder: t.sortOrder,
+          })
           .returning();
         trackIdMap.set(t.id, nt.id);
       }
@@ -263,34 +306,52 @@ export class ArchiveService {
       const criterionIdMap = new Map<string, string>();
       for (const c of archive.rubricCriteria ?? []) {
         const newRubricId = rubricIdMap.get(c.rubricId);
-        if (!newRubricId) continue;
+        if (!newRubricId) {
+          continue;
+        }
         const [nc] = await tx
           .insert(rubricCriteria)
-          .values({ rubricId: newRubricId, name: c.name, description: c.description, weight: c.weight, sortOrder: c.sortOrder })
+          .values({
+            rubricId: newRubricId,
+            name: c.name,
+            description: c.description,
+            weight: c.weight,
+            sortOrder: c.sortOrder,
+          })
           .returning();
         criterionIdMap.set(c.id, nc.id);
       }
 
       const eventRoleIdMap = new Map<string, string>();
       for (const er of archive.eventRoles ?? []) {
-        if (er.role !== "judge" && er.role !== "organizer") continue;
+        if (er.role !== "judge" && er.role !== "organizer") {
+          continue;
+        }
         const newUserId = resolveUser(er.userId);
-        if (!newUserId) continue;
+        if (!newUserId) {
+          continue;
+        }
         // The importer was already granted organizer above; skip re-inserting
         // their own original row so co-organizers (everyone else) are what's
         // actually new here.
-        if (er.role === "organizer" && newUserId === importingUser.id) continue;
+        if (er.role === "organizer" && newUserId === importingUser.id) {
+          continue;
+        }
         const [ner] = await tx
           .insert(eventRoles)
           .values({ eventId: newEvent.id, userId: newUserId, role: er.role })
           .onConflictDoNothing()
           .returning();
-        if (ner) eventRoleIdMap.set(er.id, ner.id);
+        if (ner) {
+          eventRoleIdMap.set(er.id, ner.id);
+        }
       }
       for (const scope of archive.judgeTrackScopes ?? []) {
         const newErId = eventRoleIdMap.get(scope.eventRoleId);
         const newTrackId = trackIdMap.get(scope.trackId);
-        if (!newErId || !newTrackId) continue;
+        if (!newErId || !newTrackId) {
+          continue;
+        }
         await tx.insert(judgeTrackScopes).values({ eventRoleId: newErId, trackId: newTrackId });
       }
 
@@ -299,15 +360,25 @@ export class ArchiveService {
         const ownerNewId = resolveUser(t.ownerUserId) ?? importingUser.id;
         const [nt] = await tx
           .insert(teams)
-          .values({ eventId: newEvent.id, name: t.name, ownerUserId: ownerNewId, inviteCode: generateInviteCode() })
+          .values({
+            eventId: newEvent.id,
+            name: t.name,
+            ownerUserId: ownerNewId,
+            inviteCode: generateInviteCode(),
+          })
           .returning();
         teamIdMap.set(t.id, nt.id);
       }
       for (const m of archive.teamMembers ?? []) {
         const newTeamId = teamIdMap.get(m.teamId);
         const newUserId = resolveUser(m.userId) ?? importingUser.id;
-        if (!newTeamId) continue;
-        await tx.insert(teamMembers).values({ teamId: newTeamId, userId: newUserId }).onConflictDoNothing();
+        if (!newTeamId) {
+          continue;
+        }
+        await tx
+          .insert(teamMembers)
+          .values({ teamId: newTeamId, userId: newUserId })
+          .onConflictDoNothing();
       }
 
       const subIdMap = new Map<string, string>();
@@ -341,15 +412,21 @@ export class ArchiveService {
       for (const a of archive.customAnswers ?? []) {
         const newSubId = subIdMap.get(a.submissionId);
         const newCqId = cqIdMap.get(a.customQuestionId);
-        if (!newSubId || !newCqId) continue;
-        await tx.insert(customAnswers).values({ submissionId: newSubId, customQuestionId: newCqId, value: a.value });
+        if (!newSubId || !newCqId) {
+          continue;
+        }
+        await tx
+          .insert(customAnswers)
+          .values({ submissionId: newSubId, customQuestionId: newCqId, value: a.value });
       }
 
       const assignmentIdMap = new Map<string, string>();
       for (const a of archive.judgeAssignments ?? []) {
         const newSubId = subIdMap.get(a.submissionId);
         const newJudgeId = resolveUser(a.judgeUserId);
-        if (!newSubId || !newJudgeId) continue;
+        if (!newSubId || !newJudgeId) {
+          continue;
+        }
         const [na] = await tx
           .insert(judgeAssignments)
           .values({
@@ -361,14 +438,18 @@ export class ArchiveService {
           })
           .onConflictDoNothing()
           .returning();
-        if (na) assignmentIdMap.set(a.id, na.id);
+        if (na) {
+          assignmentIdMap.set(a.id, na.id);
+        }
       }
 
       const scoreIdMap = new Map<string, string>();
       for (const s of archive.scores ?? []) {
         const newAssignmentId = assignmentIdMap.get(s.judgeAssignmentId);
         const newRubricId = rubricIdMap.get(s.rubricId);
-        if (!newAssignmentId || !newRubricId) continue;
+        if (!newAssignmentId || !newRubricId) {
+          continue;
+        }
         const [ns] = await tx
           .insert(scores)
           .values({
@@ -385,15 +466,22 @@ export class ArchiveService {
       for (const cs of archive.criterionScores ?? []) {
         const newScoreId = scoreIdMap.get(cs.scoreId);
         const newCriterionId = criterionIdMap.get(cs.rubricCriterionId);
-        if (!newScoreId || !newCriterionId) continue;
-        await tx
-          .insert(criterionScores)
-          .values({ scoreId: newScoreId, rubricCriterionId: newCriterionId, value: cs.value, feedback: cs.feedback });
+        if (!newScoreId || !newCriterionId) {
+          continue;
+        }
+        await tx.insert(criterionScores).values({
+          scoreId: newScoreId,
+          rubricCriterionId: newCriterionId,
+          value: cs.value,
+          feedback: cs.feedback,
+        });
       }
 
       for (const v of archive.votes ?? []) {
         const newSubId = subIdMap.get(v.submissionId);
-        if (!newSubId) continue;
+        if (!newSubId) {
+          continue;
+        }
         await tx
           .insert(votes)
           .values({
@@ -408,7 +496,9 @@ export class ArchiveService {
       }
       for (const c of archive.comments ?? []) {
         const newSubId = subIdMap.get(c.submissionId);
-        if (!newSubId) continue;
+        if (!newSubId) {
+          continue;
+        }
         await tx.insert(comments).values({
           submissionId: newSubId,
           authorLabel: c.authorLabel,

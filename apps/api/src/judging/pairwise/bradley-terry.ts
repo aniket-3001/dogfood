@@ -53,12 +53,16 @@ function buildModel(items: string[], comparisons: Comparison[]) {
   }
 
   for (const c of comparisons) {
-    if (!opponents.has(c.a) || !opponents.has(c.b) || c.a === c.b) continue;
+    if (!opponents.has(c.a) || !opponents.has(c.b) || c.a === c.b) {
+      continue;
+    }
     opponents.get(c.a)!.set(c.b, (opponents.get(c.a)!.get(c.b) ?? 0) + 1);
     opponents.get(c.b)!.set(c.a, (opponents.get(c.b)!.get(c.a) ?? 0) + 1);
-    if (c.winner === "a") wins.set(c.a, wins.get(c.a)! + 1);
-    else if (c.winner === "b") wins.set(c.b, wins.get(c.b)! + 1);
-    else {
+    if (c.winner === "a") {
+      wins.set(c.a, wins.get(c.a)! + 1);
+    } else if (c.winner === "b") {
+      wins.set(c.b, wins.get(c.b)! + 1);
+    } else {
       wins.set(c.a, wins.get(c.a)! + 0.5);
       wins.set(c.b, wins.get(c.b)! + 0.5);
     }
@@ -137,7 +141,9 @@ export function rank(items: string[], comparisons: Comparison[], iterations = 20
   const counts = new Map<string, number>();
   for (const item of items) {
     let n = 0;
-    for (const c of opponents.get(item)!.values()) n += c;
+    for (const c of opponents.get(item)!.values()) {
+      n += c;
+    }
     counts.set(item, n);
   }
 

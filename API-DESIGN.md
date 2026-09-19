@@ -25,114 +25,126 @@ Legend for **Role**: `-` = any (including visitor), `P` = participant (team memb
 
 `/auth/*` is owned entirely by Better Auth (ADR-005) — mounted directly on the underlying Fastify instance rather than as Nest controllers, since its route surface is generated from its own config rather than hand-declared DTOs (see `main.ts`). These are Better Auth's native paths, not a custom shape:
 
-| Method & Path | Role | Notes |
-|---|---|---|
-| POST `/auth/sign-up/email` | - | rate-limited; issues the session cookie on success |
-| POST `/auth/sign-in/email` | - | rate-limited per account+IP (FR-AUTH-05) |
-| POST `/auth/sign-out` | any authenticated | revokes current session |
-| GET `/auth/get-session` | - | returns `null` (200) if no valid session — not a 401 |
-| POST `/auth/forget-password` / `/auth/reset-password` | - | password reset flow (FR-AUTH-06) |
+| Method & Path                                         | Role              | Notes                                                |
+| ----------------------------------------------------- | ----------------- | ---------------------------------------------------- |
+| POST `/auth/sign-up/email`                            | -                 | rate-limited; issues the session cookie on success   |
+| POST `/auth/sign-in/email`                            | -                 | rate-limited per account+IP (FR-AUTH-05)             |
+| POST `/auth/sign-out`                                 | any authenticated | revokes current session                              |
+| GET `/auth/get-session`                               | -                 | returns `null` (200) if no valid session — not a 401 |
+| POST `/auth/forget-password` / `/auth/reset-password` | -                 | password reset flow (FR-AUTH-06)                     |
 
 `GET /users/me` (a real Nest controller, not Better Auth's) is the one that returns our own `CurrentUser` shape — session user plus this account's event-scoped roles resolved from `event_roles` (FR-ROLE). Every other route in the API is authenticated through the session cookie Better Auth issues here; `AuthGuard` (global) calls `auth.api.getSession()` on every request and populates `request.user` before `RolesGuard` runs.
 
 ### Events (`/events`) — FR-EVT
-| Method & Path | Role | Notes |
-|---|---|---|
-| POST `/events` | any authenticated | creator becomes `organizer` |
-| GET `/events` | - | public events only for non-members |
-| GET `/events/:eventId` | - | visibility per `gallery_visibility` |
-| PATCH `/events/:eventId` | O,A | structural-change constraints (FR-EVT-03) |
-| POST `/events/:eventId/tracks` | O,A | |
-| PATCH/DELETE `/events/:eventId/tracks/:trackId` | O,A | |
-| POST `/events/:eventId/prizes` | O,A | |
-| POST `/events/:eventId/custom-questions` | O,A | |
-| POST `/events/:eventId/organizers` | O,A | grant organizer role |
-| POST `/events/:eventId/judges` | O,A | invite + scope to tracks, FR-JASSIGN-01 |
+
+| Method & Path                                   | Role              | Notes                                     |
+| ----------------------------------------------- | ----------------- | ----------------------------------------- |
+| POST `/events`                                  | any authenticated | creator becomes `organizer`               |
+| GET `/events`                                   | -                 | public events only for non-members        |
+| GET `/events/:eventId`                          | -                 | visibility per `gallery_visibility`       |
+| PATCH `/events/:eventId`                        | O,A               | structural-change constraints (FR-EVT-03) |
+| POST `/events/:eventId/tracks`                  | O,A               |                                           |
+| PATCH/DELETE `/events/:eventId/tracks/:trackId` | O,A               |                                           |
+| POST `/events/:eventId/prizes`                  | O,A               |                                           |
+| POST `/events/:eventId/custom-questions`        | O,A               |                                           |
+| POST `/events/:eventId/organizers`              | O,A               | grant organizer role                      |
+| POST `/events/:eventId/judges`                  | O,A               | invite + scope to tracks, FR-JASSIGN-01   |
 
 ### Teams (`/events/:eventId/teams`) — FR-TEAM
-| Method & Path | Role | Notes |
-|---|---|---|
-| POST | P (any authenticated) | creates team, becomes owner |
-| GET `/teams/:teamId` | P (own), O,A | |
-| POST `/teams/:teamId/invite/regenerate` | owner | |
-| POST `/teams/join` `{ inviteCode }` | any authenticated | FR-TEAM-02 |
-| DELETE `/teams/:teamId/members/:userId` | owner, O,A | |
+
+| Method & Path                           | Role                  | Notes                       |
+| --------------------------------------- | --------------------- | --------------------------- |
+| POST                                    | P (any authenticated) | creates team, becomes owner |
+| GET `/teams/:teamId`                    | P (own), O,A          |                             |
+| POST `/teams/:teamId/invite/regenerate` | owner                 |                             |
+| POST `/teams/join` `{ inviteCode }`     | any authenticated     | FR-TEAM-02                  |
+| DELETE `/teams/:teamId/members/:userId` | owner, O,A            |                             |
 
 ### Submissions (`/events/:eventId/submissions`) — FR-SUB
-| Method & Path | Role | Notes |
-|---|---|---|
-| POST | P (team owner/member) | creates draft |
-| PATCH `/submissions/:id` | P (own team) | rejected after deadline, `DEADLINE_PASSED` |
-| POST `/submissions/:id/submit` | P (own team) | locks version for judging |
-| GET `/submissions/:id` | P (own), J (assigned), O,A | |
-| GET `/submissions/:id/revisions` | O,A | FR-SUB-04 |
+
+| Method & Path                    | Role                       | Notes                                      |
+| -------------------------------- | -------------------------- | ------------------------------------------ |
+| POST                             | P (team owner/member)      | creates draft                              |
+| PATCH `/submissions/:id`         | P (own team)               | rejected after deadline, `DEADLINE_PASSED` |
+| POST `/submissions/:id/submit`   | P (own team)               | locks version for judging                  |
+| GET `/submissions/:id`           | P (own), J (assigned), O,A |                                            |
+| GET `/submissions/:id/revisions` | O,A                        | FR-SUB-04                                  |
 
 ### Gallery (`/events/:eventId/gallery`) — FR-GAL
-| Method & Path | Role | Notes |
-|---|---|---|
-| GET `/gallery?search=&track=&tag=&cursor=` | - (per visibility) | |
-| GET `/gallery/widget` | - | embeddable, FR-WIDGET-01, CORS-open, cacheable |
+
+| Method & Path                              | Role               | Notes                                          |
+| ------------------------------------------ | ------------------ | ---------------------------------------------- |
+| GET `/gallery?search=&track=&tag=&cursor=` | - (per visibility) |                                                |
+| GET `/gallery/widget`                      | -                  | embeddable, FR-WIDGET-01, CORS-open, cacheable |
 
 ### Judging (`/events/:eventId/judging`) — FR-JASSIGN, FR-SCORE
-| Method & Path | Role | Notes |
-|---|---|---|
-| POST `/judging/assignments` | O,A | manual batch or `{ strategy: "algorithmic", minJudgesPerSubmission }` |
-| GET `/judging/queue` | J | only this judge's assignments |
-| POST `/judging/rubrics` | O,A | criteria weights must sum to 1.0 |
-| PUT `/judging/scores/:assignmentId` | J (own assignment only) | draft save |
-| POST `/judging/scores/:assignmentId/submit` | J (own assignment only) | locks raw score, triggers normalization job |
-| GET `/judging/scores/:assignmentId` | J (own only), O,A | **403, not filtered, for another judge's assignment** — FR-ROLE-02 |
-| GET `/judging/progress` | O,A | FR-DASH-01 |
+
+| Method & Path                               | Role                    | Notes                                                                 |
+| ------------------------------------------- | ----------------------- | --------------------------------------------------------------------- |
+| POST `/judging/assignments`                 | O,A                     | manual batch or `{ strategy: "algorithmic", minJudgesPerSubmission }` |
+| GET `/judging/queue`                        | J                       | only this judge's assignments                                         |
+| POST `/judging/rubrics`                     | O,A                     | criteria weights must sum to 1.0                                      |
+| PUT `/judging/scores/:assignmentId`         | J (own assignment only) | draft save                                                            |
+| POST `/judging/scores/:assignmentId/submit` | J (own assignment only) | locks raw score, triggers normalization job                           |
+| GET `/judging/scores/:assignmentId`         | J (own only), O,A       | **403, not filtered, for another judge's assignment** — FR-ROLE-02    |
+| GET `/judging/progress`                     | O,A                     | FR-DASH-01                                                            |
 
 ### Pairwise (`/events/:eventId/pairwise`) — FR-PAIR
-| Method & Path | Role | Notes |
-|---|---|---|
-| GET `/pairwise/next` | J | server selects the pair |
-| POST `/pairwise/compare` | J | `{ submissionA, submissionB, winner }` |
-| GET `/pairwise/rankings` | O,A (public post-publish) | includes confidence interval |
+
+| Method & Path            | Role                      | Notes                                  |
+| ------------------------ | ------------------------- | -------------------------------------- |
+| GET `/pairwise/next`     | J                         | server selects the pair                |
+| POST `/pairwise/compare` | J                         | `{ submissionA, submissionB, winner }` |
+| GET `/pairwise/rankings` | O,A (public post-publish) | includes confidence interval           |
 
 ### Results (`/events/:eventId/results`) — FR-RESULT, FR-NORM
-| Method & Path | Role | Notes |
-|---|---|---|
-| GET `/results/preview` | O,A | pre-publish view |
-| POST `/results/publish` | O,A | flips visibility gate |
-| GET `/results` | - (only after publish, per `NFR` visibility) | |
-| GET `/results/normalization-proof` | O,A | raw vs normalized vs rank-delta table, FR-NORM |
+
+| Method & Path                      | Role                                         | Notes                                          |
+| ---------------------------------- | -------------------------------------------- | ---------------------------------------------- |
+| GET `/results/preview`             | O,A                                          | pre-publish view                               |
+| POST `/results/publish`            | O,A                                          | flips visibility gate                          |
+| GET `/results`                     | - (only after publish, per `NFR` visibility) |                                                |
+| GET `/results/normalization-proof` | O,A                                          | raw vs normalized vs rank-delta table, FR-NORM |
 
 ### Voting & Comments — FR-VOTE, FR-COMMENT
-| Method & Path | Role | Notes |
-|---|---|---|
-| POST `/events/:eventId/votes` | per `voting_access` | `{ submissionId, votes }`; server enforces quadratic cost if enabled |
-| GET `/events/:eventId/votes/tally` | O,A only during window; public after | FR-RESULT-02 |
-| POST `/submissions/:id/comments` | per configured access | |
-| DELETE `/comments/:id` | author, O,A | soft delete |
+
+| Method & Path                      | Role                                 | Notes                                                                |
+| ---------------------------------- | ------------------------------------ | -------------------------------------------------------------------- |
+| POST `/events/:eventId/votes`      | per `voting_access`                  | `{ submissionId, votes }`; server enforces quadratic cost if enabled |
+| GET `/events/:eventId/votes/tally` | O,A only during window; public after | FR-RESULT-02                                                         |
+| POST `/submissions/:id/comments`   | per configured access                |                                                                      |
+| DELETE `/comments/:id`             | author, O,A                          | soft delete                                                          |
 
 ### Export / Import (`/events/:eventId/export`, `/import`) — FR-EXP, FR-BULK
-| Method & Path | Role | Notes |
-|---|---|---|
-| GET `/export/{resource}.csv` | O,A (scoped to what they can see) | resource ∈ registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log |
-| GET `/export/archive` | O,A | full-event JSON archive, FR-BULK-02 |
-| POST `/import/archive` | O,A | round-trips with the above |
-| POST `/import/{resource}.csv` | O,A | per-row validation report |
+
+| Method & Path                 | Role                              | Notes                                                                                                   |
+| ----------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| GET `/export/{resource}.csv`  | O,A (scoped to what they can see) | resource ∈ registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log |
+| GET `/export/archive`         | O,A                               | full-event JSON archive, FR-BULK-02                                                                     |
+| POST `/import/archive`        | O,A                               | round-trips with the above                                                                              |
+| POST `/import/{resource}.csv` | O,A                               | per-row validation report                                                                               |
 
 ### Certificates (`/events/:eventId/certificates`) — FR-CERT
-| Method & Path | Role | Notes |
-|---|---|---|
-| POST `/certificates/generate` | O,A | `{ type, recipientIds[] }`, queued job |
-| GET `/certificates/:id` | recipient, O,A | |
-| GET `/verify/judge-record/:id` | - | public, no auth — signature check only |
+
+| Method & Path                  | Role           | Notes                                  |
+| ------------------------------ | -------------- | -------------------------------------- |
+| POST `/certificates/generate`  | O,A            | `{ type, recipientIds[] }`, queued job |
+| GET `/certificates/:id`        | recipient, O,A |                                        |
+| GET `/verify/judge-record/:id` | -              | public, no auth — signature check only |
 
 ### Audit Log (`/events/:eventId/audit-log`) — FR-ABUSE-05
-| Method & Path | Role | Notes |
-|---|---|---|
-| GET `/audit-log?since=&action=` | O,A | append-only, no write endpoints exist |
+
+| Method & Path                   | Role | Notes                                 |
+| ------------------------------- | ---- | ------------------------------------- |
+| GET `/audit-log?since=&action=` | O,A  | append-only, no write endpoints exist |
 
 ### Webhooks (`/events/:eventId/webhooks`) — FR-API-03
-| Method & Path | Role | Notes |
-|---|---|---|
-| POST | O,A | `{ targetUrl, subscribedEvents[] }`, returns signing secret once |
-| GET `/webhooks/:id/deliveries` | O,A | delivery attempts + status |
-| POST `/webhooks/:id/redeliver/:deliveryId` | O,A | manual retry |
+
+| Method & Path                              | Role | Notes                                                            |
+| ------------------------------------------ | ---- | ---------------------------------------------------------------- |
+| POST                                       | O,A  | `{ targetUrl, subscribedEvents[] }`, returns signing secret once |
+| GET `/webhooks/:id/deliveries`             | O,A  | delivery attempts + status                                       |
+| POST `/webhooks/:id/redeliver/:deliveryId` | O,A  | manual retry                                                     |
 
 ## 3. Webhook Payloads
 

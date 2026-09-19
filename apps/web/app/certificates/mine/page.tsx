@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import type { CertificateType } from "@hackpulse/shared";
-import { api, ApiError } from "../../../lib/api";
+import { useEffect, useState } from "react";
+
 import { LoadingState } from "../../../components/ui";
+import { api, ApiError } from "../../../lib/api";
 
 interface MyCertificate {
   id: string;
@@ -55,7 +56,9 @@ export default function MyCertificatesPage() {
         <>
           <h2 className="mt-8 text-h2 font-semibold text-ink">Certificates</h2>
           {data.certificates.length === 0 ? (
-            <p className="mt-2 text-sm leading-relaxed text-muted">No certificates issued to you yet.</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              No certificates issued to you yet.
+            </p>
           ) : (
             <ul data-testid="my-certificates-list" className="mt-3 space-y-2">
               {data.certificates.map((c) => (
@@ -67,7 +70,9 @@ export default function MyCertificatesPage() {
                     <div className="font-medium text-ink">
                       {TYPE_LABEL[c.type]} for {c.eventName}
                     </div>
-                    <div className="text-xs leading-normal text-muted">{new Date(c.issuedAt).toLocaleDateString()}</div>
+                    <div className="text-xs leading-normal text-muted">
+                      {new Date(c.issuedAt).toLocaleDateString()}
+                    </div>
                   </div>
                   {c.ready ? (
                     <a
@@ -86,16 +91,20 @@ export default function MyCertificatesPage() {
             </ul>
           )}
 
-          <h2 className="mt-8 text-h2 font-semibold text-ink">Signed judge-participation records</h2>
+          <h2 className="mt-8 text-h2 font-semibold text-ink">
+            Signed judge-participation records
+          </h2>
           {data.judgeRecords.length > 0 && (
             <p className="mt-1 text-xs leading-normal text-muted">
-              This is the cryptographic backing for each &ldquo;Judge participation&rdquo; certificate
-              above, not a separate award. The PDF links to the same record verified here, so anyone
-              can confirm it&rsquo;s genuine without asking the organizer.
+              This is the cryptographic backing for each &ldquo;Judge participation&rdquo;
+              certificate above, not a separate award. The PDF links to the same record verified
+              here, so anyone can confirm it&rsquo;s genuine without asking the organizer.
             </p>
           )}
           {data.judgeRecords.length === 0 ? (
-            <p className="mt-2 text-sm leading-relaxed text-muted">No judge records issued to you yet.</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              No judge records issued to you yet.
+            </p>
           ) : (
             <ul data-testid="my-judge-records-list" className="mt-3 space-y-2">
               {data.judgeRecords.map((r) => (
@@ -105,7 +114,9 @@ export default function MyCertificatesPage() {
                 >
                   <div>
                     <div className="font-medium text-ink">{r.eventName}</div>
-                    <div className="text-xs leading-normal text-muted">{new Date(r.issuedAt).toLocaleDateString()}</div>
+                    <div className="text-xs leading-normal text-muted">
+                      {new Date(r.issuedAt).toLocaleDateString()}
+                    </div>
                   </div>
                   <a
                     href={`/api/v1/verify/judge-record/${r.id}`}

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+
 import type { Database } from "../db/client";
 import { AuditService, canonicalStringify } from "./audit.service";
 
@@ -110,7 +111,13 @@ describe("AuditService.verifyChain", () => {
     const reorderedMetadata = { voterId: "anon:abc", cost: 2, votesCast: 4 };
     expect(Object.keys(reorderedMetadata)).not.toEqual(Object.keys(base.metadata));
 
-    const row: Row = { id: "id-0", ...base, metadata: reorderedMetadata, entryHash, createdAt: new Date() };
+    const row: Row = {
+      id: "id-0",
+      ...base,
+      metadata: reorderedMetadata,
+      entryHash,
+      createdAt: new Date(),
+    };
     const service = new AuditService(makeDb([row]));
     await expect(service.verifyChain("event-1")).resolves.toEqual({
       valid: true,

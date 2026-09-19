@@ -1,13 +1,15 @@
-import { Body, Controller, Get, Param, Post, Res, StreamableFile } from "@nestjs/common";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
+
+import { type CurrentUser as CurrentUserType, GenerateCertificatesInput } from "@hackpulse/shared";
+import { Body, Controller, Get, Param, Post, Res, StreamableFile } from "@nestjs/common";
 import type { FastifyReply } from "fastify";
-import { GenerateCertificatesInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { CertificatesService, CERTIFICATES_DIR } from "./certificates.service";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { CERTIFICATES_DIR, CertificatesService } from "./certificates.service";
 
 @Controller()
 export class CertificatesController {

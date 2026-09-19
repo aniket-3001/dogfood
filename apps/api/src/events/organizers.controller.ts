@@ -1,8 +1,9 @@
+import { type CurrentUser as CurrentUserType, InviteCoOrganizerInput } from "@hackpulse/shared";
 import { Body, Controller, Get, Param, Post } from "@nestjs/common";
-import { InviteCoOrganizerInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { EventRoleInvitesService } from "../common/event-roles/event-role-invites.service";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
+import { EventRoleInvitesService } from "../common/event-roles/event-role-invites.service";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 
 // Empty @Controller() + full literal path per method, same pattern as

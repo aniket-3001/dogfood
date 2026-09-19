@@ -1,4 +1,5 @@
 import { integer, numeric, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+
 import { user } from "./auth.schema";
 import { events } from "./events.schema";
 import { submissions } from "./submissions.schema";

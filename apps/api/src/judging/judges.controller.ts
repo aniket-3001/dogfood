@@ -1,9 +1,14 @@
+import {
+  type CurrentUser as CurrentUserType,
+  InviteJudgeInput,
+  SelfJudgeInput,
+} from "@hackpulse/shared";
 import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
-import { InviteJudgeInput, SelfJudgeInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { JudgesService } from "./judges.service";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { JudgesService } from "./judges.service";
 
 // Empty @Controller() + full literal path per method, same pattern as
 // TeamsController/OrganizersController — this module needs multiple

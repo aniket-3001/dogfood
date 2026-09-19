@@ -1,12 +1,14 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { InjectQueue } from "@nestjs/bullmq";
-import { Queue } from "bullmq";
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+
 import type { RegisterWebhookInput, WebhookEventType } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+import { InjectQueue } from "@nestjs/bullmq";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { Queue } from "bullmq";
+import { and, eq } from "drizzle-orm";
+
 import type { Database } from "../db/client";
 import { webhookDeliveries, webhooks } from "../db/schema";
+import { DB } from "../db/tokens";
 
 const DELIVERY_JOB_OPTS = {
   attempts: 5,
@@ -46,7 +48,9 @@ export class WebhooksService {
       .where(and(eq(webhooks.eventId, eventId), eq(webhooks.isActive, true)));
 
     for (const webhook of subscribed) {
-      if (!webhook.subscribedEvents.includes(eventType)) continue;
+      if (!webhook.subscribedEvents.includes(eventType)) {
+        continue;
+      }
 
       const [delivery] = await this.db
         .insert(webhookDeliveries)

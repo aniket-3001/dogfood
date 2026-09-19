@@ -1,9 +1,14 @@
+import {
+  type CurrentUser as CurrentUserType,
+  SetOrganizerStatusInput,
+  UpdateProfileInput,
+} from "@hackpulse/shared";
 import { Body, Controller, ForbiddenException, Get, Param, Patch } from "@nestjs/common";
-import { SetOrganizerStatusInput, UpdateProfileInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { ProfilesService } from "./profiles.service";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { ProfilesService } from "./profiles.service";
 
 @Controller()
 export class ProfilesController {

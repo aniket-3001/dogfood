@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import QRCode from "qrcode";
 
 export interface CertificateContent {
@@ -19,7 +19,14 @@ export async function renderCertificatePdf(content: CertificateContent): Promise
   const regular = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
   const { width, height } = page.getSize();
-  page.drawRectangle({ x: 20, y: 20, width: width - 40, height: height - 40, borderColor: rgb(0.2, 0.2, 0.3), borderWidth: 2 });
+  page.drawRectangle({
+    x: 20,
+    y: 20,
+    width: width - 40,
+    height: height - 40,
+    borderColor: rgb(0.2, 0.2, 0.3),
+    borderWidth: 2,
+  });
 
   page.drawText(content.title, {
     x: 60,

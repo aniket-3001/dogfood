@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { api, ApiError } from "../../../../lib/api";
+import { useEffect, useState } from "react";
+
 import { LoadingState } from "../../../../components/ui";
+import { api, ApiError } from "../../../../lib/api";
 
 interface RubricRanking {
   submissionId: string;
@@ -58,8 +59,12 @@ export default function ResultsPage() {
       );
   }, [eventId]);
 
-  if (error) return <p className="text-sm text-muted">{error}</p>;
-  if (!results) return <LoadingState />;
+  if (error) {
+    return <p className="text-sm text-muted">{error}</p>;
+  }
+  if (!results) {
+    return <LoadingState />;
+  }
 
   const pairwiseWithRankings = results.pairwiseResults.filter((p) => p.rankings.length > 0);
   const sectionCount = results.rubricResults.length + pairwiseWithRankings.length + 1;

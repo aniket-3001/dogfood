@@ -1,3 +1,4 @@
+import type { CastVoteInput, CurrentUser } from "@hackpulse/shared";
 import {
   BadRequestException,
   ConflictException,
@@ -9,12 +10,12 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { and, eq, ne, sql } from "drizzle-orm";
-import type { CastVoteInput, CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
+import { AuditService } from "../audit/audit.service";
+import { RateLimiterService } from "../common/rate-limiter.service";
 import type { Database } from "../db/client";
 import { events, submissions, teams, votes } from "../db/schema";
-import { RateLimiterService } from "../common/rate-limiter.service";
-import { AuditService } from "../audit/audit.service";
+import { DB } from "../db/tokens";
 import { seededShuffle } from "./seeded-shuffle";
 
 // FR-VOTE-02 — "casting n votes costs the square root of n in influence."
@@ -155,7 +156,10 @@ export class VotingService {
     if (event.votingMode === "single_vote") {
       if (input.votes !== 1) {
         throw new BadRequestException({
-          error: { code: "VALIDATION_ERROR", message: "This event allows exactly one vote per submission" },
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "This event allows exactly one vote per submission",
+          },
         });
       }
     } else {

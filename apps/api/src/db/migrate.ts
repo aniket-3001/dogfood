@@ -1,7 +1,8 @@
 import "dotenv/config";
-import { Pool } from "pg";
+
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Pool } from "pg";
 
 // Deliberately its own connection (not ./client's, which is scoped to the
 // restricted runtime role) — migrations need the schema-owning role. See

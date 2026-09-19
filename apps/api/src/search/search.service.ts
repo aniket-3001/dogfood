@@ -1,9 +1,10 @@
+import type { CurrentUser } from "@hackpulse/shared";
 import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, ilike, inArray, ne, or } from "drizzle-orm";
-import type { CurrentUser } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import { events, submissions, teams, user } from "../db/schema";
+import { DB } from "../db/tokens";
 
 const DEFAULT_RESULTS_PER_KIND = 5;
 const MAX_RESULTS_PER_KIND = 50;
@@ -36,7 +37,10 @@ export class SearchService {
   // inventing a new one here, so a result never appears in search that
   // the same caller couldn't already reach directly.
   async search(query: string, currentUser: CurrentUser | null, requestedLimit?: number) {
-    const limit = Math.min(Math.max(requestedLimit ?? DEFAULT_RESULTS_PER_KIND, 1), MAX_RESULTS_PER_KIND);
+    const limit = Math.min(
+      Math.max(requestedLimit ?? DEFAULT_RESULTS_PER_KIND, 1),
+      MAX_RESULTS_PER_KIND,
+    );
     const term = `%${query}%`;
     const ownedEventIds = new Set(
       currentUser?.eventRoles.filter((r) => r.role === "organizer").map((r) => r.eventId) ?? [],
@@ -88,7 +92,11 @@ export class SearchService {
       .where(
         and(
           eq(submissions.status, "submitted"),
-          or(ilike(submissions.name, term), ilike(submissions.tagline, term), ilike(submissions.description, term))!,
+          or(
+            ilike(submissions.name, term),
+            ilike(submissions.tagline, term),
+            ilike(submissions.description, term),
+          )!,
         ),
       )
       .limit(SAFETY_FETCH_CAP);
@@ -96,8 +104,12 @@ export class SearchService {
     const visibleSubmissions = naturalSortBy(
       submissionCandidates.filter((s) => {
         const isPrivileged = ownedEventIds.has(s.eventId);
-        if (s.galleryVisibility === "hidden") return isPrivileged;
-        if (s.galleryVisibility === "participants_only") return !!currentUser || isPrivileged;
+        if (s.galleryVisibility === "hidden") {
+          return isPrivileged;
+        }
+        if (s.galleryVisibility === "participants_only") {
+          return !!currentUser || isPrivileged;
+        }
         return true;
       }),
       (s) => s.name,

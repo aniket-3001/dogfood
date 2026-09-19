@@ -1,3 +1,11 @@
+import { createHash } from "node:crypto";
+
+import type {
+  CreateSubmissionInput,
+  CurrentUser,
+  SetCustomAnswersInput,
+  UpdateSubmissionInput,
+} from "@hackpulse/shared";
 import {
   BadRequestException,
   ConflictException,
@@ -8,10 +16,11 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { createHash } from "node:crypto";
 import { and, desc, eq, isNull, or } from "drizzle-orm";
-import type { CreateSubmissionInput, CurrentUser, SetCustomAnswersInput, UpdateSubmissionInput } from "@hackpulse/shared";
-import { DB } from "../db/tokens";
+
+import { AuditService } from "../audit/audit.service";
+import { isEventOrganizer } from "../common/auth/is-event-organizer";
+import { RateLimiterService } from "../common/rate-limiter.service";
 import type { Database } from "../db/client";
 import {
   customAnswers,
@@ -22,10 +31,9 @@ import {
   teamMembers,
   teams,
 } from "../db/schema";
+import { loadSubmissionWithEvent } from "../db/submission-lookups";
+import { DB } from "../db/tokens";
 import { WebhooksService } from "../webhooks/webhooks.service";
-import { RateLimiterService } from "../common/rate-limiter.service";
-import { isEventOrganizer } from "../common/auth/is-event-organizer";
-import { AuditService } from "../audit/audit.service";
 
 // FR-ABUSE-02 — a normalized content fingerprint, not a verbatim hash: two
 // submissions that differ only in whitespace/casing (a copy-paste with
@@ -33,7 +41,11 @@ import { AuditService } from "../audit/audit.service";
 // still collide. Deliberately coarse (name+description+repoUrl only, not
 // every field) so organizer review focuses on "is this the same project,"
 // not "did they change their tagline."
-function computeContentHash(fields: { name: string; description: string; repoUrl: string | null }): string {
+function computeContentHash(fields: {
+  name: string;
+  description: string;
+  repoUrl: string | null;
+}): string {
   const normalized = [fields.name, fields.description, fields.repoUrl ?? ""]
     .map((s) => s.trim().toLowerCase().replace(/\s+/g, " "))
     .join(" ");
@@ -49,7 +61,9 @@ function computeContentHash(fields: { name: string; description: string; repoUrl
 // not "the same image re-uploaded somewhere else" — an honest, narrower
 // signal, not a perceptual image hash.
 function computeThumbnailHash(thumbnailUrl: string | null): string | null {
-  if (!thumbnailUrl) return null;
+  if (!thumbnailUrl) {
+    return null;
+  }
   return createHash("sha256").update(thumbnailUrl.trim().toLowerCase()).digest("hex");
 }
 
@@ -72,10 +86,14 @@ function wordSet(text: string): Set<string> {
 }
 
 function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
+  if (a.size === 0 || b.size === 0) {
+    return 0;
+  }
   let intersection = 0;
   for (const word of a) {
-    if (b.has(word)) intersection++;
+    if (b.has(word)) {
+      intersection++;
+    }
   }
   const union = a.size + b.size - intersection;
   return intersection / union;
@@ -90,7 +108,12 @@ const SIMILARITY_THRESHOLD = 0.5;
 export type DuplicateGroup =
   | { kind: "exact"; key: string; submissions: { id: string; name: string }[] }
   | { kind: "thumbnail"; key: string; submissions: { id: string; name: string }[] }
-  | { kind: "similar"; key: string; similarity: number; submissions: { id: string; name: string }[] };
+  | {
+      kind: "similar";
+      key: string;
+      similarity: number;
+      submissions: { id: string; name: string }[];
+    };
 
 @Injectable()
 export class SubmissionsService {
@@ -116,22 +139,8 @@ export class SubmissionsService {
     return row.team;
   }
 
-  private async loadWithEvent(submissionId: string) {
-    const [row] = await this.db
-      .select({ submission: submissions, team: teams, event: events })
-      .from(submissions)
-      .innerJoin(teams, eq(teams.id, submissions.teamId))
-      .innerJoin(events, eq(events.id, teams.eventId))
-      .where(eq(submissions.id, submissionId));
-
-    if (!row) {
-      throw new NotFoundException();
-    }
-    return row;
-  }
-
   private async assertCanEdit(submissionId: string, currentUser: CurrentUser) {
-    const { submission, team, event } = await this.loadWithEvent(submissionId);
+    const { submission, team, event } = await loadSubmissionWithEvent(this.db, submissionId);
 
     const [membership] = await this.db
       .select()
@@ -196,7 +205,9 @@ export class SubmissionsService {
       // wrapper itself. Found live: checking `err.code` directly never
       // matched, so this catch silently never fired and the raw 500 this
       // was written to prevent kept happening.
-      const pgCode = (err as { cause?: { code?: string }; code?: string }).cause?.code ?? (err as { code?: string }).code;
+      const pgCode =
+        (err as { cause?: { code?: string }; code?: string }).cause?.code ??
+        (err as { code?: string }).code;
       if (pgCode === "23505") {
         throw new ConflictException({
           error: { code: "CONFLICT", message: "Your team already has a submission for this track" },
@@ -207,7 +218,7 @@ export class SubmissionsService {
   }
 
   async findOne(submissionId: string, currentUser: CurrentUser | null) {
-    const { submission, team, event } = await this.loadWithEvent(submissionId);
+    const { submission, team, event } = await loadSubmissionWithEvent(this.db, submissionId);
 
     const isMember =
       !!currentUser &&
@@ -283,7 +294,8 @@ export class SubmissionsService {
 
     const wasSubmitted = submission.status === "submitted";
 
-    const needsRehash = input.name !== undefined || input.description !== undefined || input.repoUrl !== undefined;
+    const needsRehash =
+      input.name !== undefined || input.description !== undefined || input.repoUrl !== undefined;
     const contentHash = needsRehash
       ? computeContentHash({
           name: input.name ?? submission.name,
@@ -394,7 +406,9 @@ export class SubmissionsService {
       .innerJoin(teams, eq(teams.id, teamMembers.teamId))
       .where(and(eq(teams.eventId, eventId), eq(teamMembers.userId, userId)));
 
-    if (!teamRow) return [];
+    if (!teamRow) {
+      return [];
+    }
     return this.db.select().from(submissions).where(eq(submissions.teamId, teamRow.team.id));
   }
 
@@ -419,28 +433,40 @@ export class SubmissionsService {
 
     const byContentHash = new Map<string, typeof all>();
     for (const s of all) {
-      if (!s.contentHash) continue;
+      if (!s.contentHash) {
+        continue;
+      }
       const group = byContentHash.get(s.contentHash) ?? [];
       group.push(s);
       byContentHash.set(s.contentHash, group);
     }
     for (const [hash, group] of byContentHash) {
       if (group.length > 1) {
-        groups.push({ kind: "exact", key: hash, submissions: group.map((s) => ({ id: s.id, name: s.name })) });
+        groups.push({
+          kind: "exact",
+          key: hash,
+          submissions: group.map((s) => ({ id: s.id, name: s.name })),
+        });
       }
     }
 
     const byThumbnailHash = new Map<string, typeof all>();
     for (const s of all) {
       const hash = computeThumbnailHash(s.thumbnailUrl);
-      if (!hash) continue;
+      if (!hash) {
+        continue;
+      }
       const group = byThumbnailHash.get(hash) ?? [];
       group.push(s);
       byThumbnailHash.set(hash, group);
     }
     for (const [hash, group] of byThumbnailHash) {
       if (group.length > 1) {
-        groups.push({ kind: "thumbnail", key: hash, submissions: group.map((s) => ({ id: s.id, name: s.name })) });
+        groups.push({
+          kind: "thumbnail",
+          key: hash,
+          submissions: group.map((s) => ({ id: s.id, name: s.name })),
+        });
       }
     }
 
@@ -450,7 +476,9 @@ export class SubmissionsService {
     const wordSets = all.map((s) => wordSet(`${s.name} ${s.description}`));
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
-        if (all[i].contentHash && all[i].contentHash === all[j].contentHash) continue; // already caught as exact
+        if (all[i].contentHash && all[i].contentHash === all[j].contentHash) {
+          continue;
+        } // already caught as exact
         const similarity = jaccardSimilarity(wordSets[i], wordSets[j]);
         if (similarity >= SIMILARITY_THRESHOLD) {
           groups.push({
@@ -471,7 +499,7 @@ export class SubmissionsService {
 
   // FR-SUB-04 — organizer/admin only; the audit trail of draft edits.
   async revisions(submissionId: string, currentUser: CurrentUser) {
-    const { event } = await this.loadWithEvent(submissionId);
+    const { event } = await loadSubmissionWithEvent(this.db, submissionId);
     if (!isEventOrganizer(currentUser, event.id)) {
       throw new ForbiddenException();
     }
@@ -485,7 +513,11 @@ export class SubmissionsService {
 
   // FR-SUB-01 — same edit rules as the rest of the submission: any team
   // member, until locked.
-  async setCustomAnswers(submissionId: string, input: SetCustomAnswersInput, currentUser: CurrentUser) {
+  async setCustomAnswers(
+    submissionId: string,
+    input: SetCustomAnswersInput,
+    currentUser: CurrentUser,
+  ) {
     await this.assertCanEdit(submissionId, currentUser);
 
     return this.db.transaction(async (tx) => {

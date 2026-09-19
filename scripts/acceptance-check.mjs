@@ -87,14 +87,29 @@ async function main() {
 
   const organizer = makeClient();
   const organizerLogin = await organizer.login("organizer1@hackpulse.local");
-  record("setup", "organizer1 can sign in", organizerLogin.status === 200, `HTTP ${organizerLogin.status}`);
+  record(
+    "setup",
+    "organizer1 can sign in",
+    organizerLogin.status === 200,
+    `HTTP ${organizerLogin.status}`,
+  );
 
-  const wrongPw = await makeClient().login("organizer1@hackpulse.local").then(async (c) => {
-    // deliberately wrong password, fresh client
-    const bad = makeClient();
-    return bad.post("/auth/sign-in/email", { email: "organizer1@hackpulse.local", password: "wrong-password-123" });
-  });
-  record("T1", "Auth: wrong password fails cleanly (not 500)", wrongPw.status >= 400 && wrongPw.status < 500, `HTTP ${wrongPw.status}`);
+  const wrongPw = await makeClient()
+    .login("organizer1@hackpulse.local")
+    .then(async (c) => {
+      // deliberately wrong password, fresh client
+      const bad = makeClient();
+      return bad.post("/auth/sign-in/email", {
+        email: "organizer1@hackpulse.local",
+        password: "wrong-password-123",
+      });
+    });
+  record(
+    "T1",
+    "Auth: wrong password fails cleanly (not 500)",
+    wrongPw.status >= 400 && wrongPw.status < 500,
+    `HTTP ${wrongPw.status}`,
+  );
 
   // --- Event creation, tracks, prizes, custom questions -------------------
   const slug = `acceptance-check-${Date.now()}`;
@@ -114,18 +129,43 @@ async function main() {
     votingAccess: "authenticated",
     scoringMode: "rubric",
   });
-  record("T1", "Event creation", createEvent.status === 201 || createEvent.status === 200, `HTTP ${createEvent.status}`);
+  record(
+    "T1",
+    "Event creation",
+    createEvent.status === 201 || createEvent.status === 200,
+    `HTTP ${createEvent.status}`,
+  );
   const eventId = createEvent.body?.id;
 
-  const track = await organizer.post(`/events/${eventId}/tracks`, { name: "General", description: "" });
+  const track = await organizer.post(`/events/${eventId}/tracks`, {
+    name: "General",
+    description: "",
+  });
   record("T1", "Tracks", track.status === 201 || track.status === 200, `HTTP ${track.status}`);
   const trackId = track.body?.id;
 
-  const prizeEvent = await organizer.post(`/events/${eventId}/prizes`, { trackId: null, name: "Grand Prize", description: "" });
-  const prizeTrack = await organizer.post(`/events/${eventId}/prizes`, { trackId, name: "Track Prize", description: "" });
-  record("T1", "Prizes (event-wide + track-scoped)", prizeEvent.status < 300 && prizeTrack.status < 300, `HTTP ${prizeEvent.status}/${prizeTrack.status}`);
+  const prizeEvent = await organizer.post(`/events/${eventId}/prizes`, {
+    trackId: null,
+    name: "Grand Prize",
+    description: "",
+  });
+  const prizeTrack = await organizer.post(`/events/${eventId}/prizes`, {
+    trackId,
+    name: "Track Prize",
+    description: "",
+  });
+  record(
+    "T1",
+    "Prizes (event-wide + track-scoped)",
+    prizeEvent.status < 300 && prizeTrack.status < 300,
+    `HTTP ${prizeEvent.status}/${prizeTrack.status}`,
+  );
 
-  const customQuestion = await organizer.post(`/events/${eventId}/custom-questions`, { label: "Elevator pitch", type: "text", required: true });
+  const customQuestion = await organizer.post(`/events/${eventId}/custom-questions`, {
+    label: "Elevator pitch",
+    type: "text",
+    required: true,
+  });
   record("T1", "Custom questions", customQuestion.status < 300, `HTTP ${customQuestion.status}`);
 
   // --- Role-based UI action set (backend-enforced role model) ------------
@@ -135,7 +175,12 @@ async function main() {
   await participant2.login("participant2@hackpulse.local");
 
   const roleCheckAsParticipant = await participant1.get(`/events/${eventId}/judging/queue`);
-  record("T2", "Role isolation: participant hitting a judging route is 403", roleCheckAsParticipant.status === 403, `HTTP ${roleCheckAsParticipant.status}`);
+  record(
+    "T2",
+    "Role isolation: participant hitting a judging route is 403",
+    roleCheckAsParticipant.status === 403,
+    `HTTP ${roleCheckAsParticipant.status}`,
+  );
 
   // --- Teams ----------------------------------------------------------------
   const team = await participant1.post(`/events/${eventId}/teams`, { name: "Acceptance Team" });
@@ -189,22 +234,38 @@ async function main() {
     judgingCloseAt: isoDaysFromNow(6),
     status: "submissions_open",
   });
-  const deadlineTrack = await organizer.post(`/events/${deadlineEvent.body.id}/tracks`, { name: "General", description: "" });
-  const deadlineTeam = await participant1.post(`/events/${deadlineEvent.body.id}/teams`, { name: "Deadline Team" });
+  const deadlineTrack = await organizer.post(`/events/${deadlineEvent.body.id}/tracks`, {
+    name: "General",
+    description: "",
+  });
+  const deadlineTeam = await participant1.post(`/events/${deadlineEvent.body.id}/teams`, {
+    name: "Deadline Team",
+  });
   const deadlineSub = await participant1.post(`/events/${deadlineEvent.body.id}/submissions`, {
     trackId: deadlineTrack.body.id,
     name: "Late Project",
   });
   await new Promise((r) => setTimeout(r, 4000));
   const lateSubmit = await participant1.post(`/submissions/${deadlineSub.body.id}/submit`);
-  record("T1", "Deadline enforcement (409, not 500)", lateSubmit.status === 409, `HTTP ${lateSubmit.status}`);
+  record(
+    "T1",
+    "Deadline enforcement (409, not 500)",
+    lateSubmit.status === 409,
+    `HTTP ${lateSubmit.status}`,
+  );
 
   // --- Public gallery ---------------------------------------------------------
   const anonGallery = await fetch(`${BASE}/events/${eventId}/gallery`).then((r) => r.json());
   const galleryHasSubmission = anonGallery.items?.some((i) => i.id === submissionId);
-  record("T1", "Public gallery shows a submitted project to an anonymous visitor", galleryHasSubmission);
+  record(
+    "T1",
+    "Public gallery shows a submitted project to an anonymous visitor",
+    galleryHasSubmission,
+  );
 
-  const galleryTagFilter = await fetch(`${BASE}/events/${eventId}/gallery?search=Acceptance`).then((r) => r.json());
+  const galleryTagFilter = await fetch(`${BASE}/events/${eventId}/gallery?search=Acceptance`).then(
+    (r) => r.json(),
+  );
   record("T1", "Gallery search filter", (galleryTagFilter.items?.length ?? 0) >= 1);
 
   // --- T2: Rubric, judge invite, assignment, scoring, normalization -----------
@@ -218,7 +279,12 @@ async function main() {
       { name: "Presentation", description: "", weight: 0.4 },
     ],
   });
-  record("T2", "Weighted rubric created (weights sum to 1.0)", rubric.status < 300, `HTTP ${rubric.status}`);
+  record(
+    "T2",
+    "Weighted rubric created (weights sum to 1.0)",
+    rubric.status < 300,
+    `HTTP ${rubric.status}`,
+  );
 
   const badRubric = await organizer.post(`/events/${eventId}/judging/rubrics`, {
     name: "Bad",
@@ -227,18 +293,33 @@ async function main() {
     scaleMax: 5,
     criteria: [{ name: "Only", description: "", weight: 0.9 }],
   });
-  record("T2", "Rubric with weights != 1.0 is rejected", badRubric.status >= 400, `HTTP ${badRubric.status}`);
+  record(
+    "T2",
+    "Rubric with weights != 1.0 is rejected",
+    badRubric.status >= 400,
+    `HTTP ${badRubric.status}`,
+  );
 
   const judge1 = makeClient();
   await judge1.login("judge1@hackpulse.local");
   const judge2 = makeClient();
   await judge2.login("judge2@hackpulse.local");
 
-  const invite = await organizer.post(`/events/${eventId}/judges`, { email: "JUDGE1@HACKPULSE.LOCAL", trackIds: [trackId] });
-  record("T2", "Judge invitation (case-insensitive email match)", invite.status < 300, `HTTP ${invite.status}`);
+  const invite = await organizer.post(`/events/${eventId}/judges`, {
+    email: "JUDGE1@HACKPULSE.LOCAL",
+    trackIds: [trackId],
+  });
+  record(
+    "T2",
+    "Judge invitation (case-insensitive email match)",
+    invite.status < 300,
+    `HTTP ${invite.status}`,
+  );
   const myInvites = await judge1.get("/users/me/event-invites");
   const pendingInvite = myInvites.body?.find((i) => i.eventId === eventId);
-  const acceptInvite = pendingInvite ? await judge1.post(`/events/${eventId}/judge-invites/${pendingInvite.id}/accept`) : { status: 0 };
+  const acceptInvite = pendingInvite
+    ? await judge1.post(`/events/${eventId}/judge-invites/${pendingInvite.id}/accept`)
+    : { status: 0 };
   record("T2", "Judge invite accept", acceptInvite.status < 300, `HTTP ${acceptInvite.status}`);
 
   const assign = await organizer.post(`/events/${eventId}/judging/assignments`, {
@@ -250,7 +331,12 @@ async function main() {
 
   const queue = await judge1.get(`/events/${eventId}/judging/queue`);
   const myAssignment = queue.body?.[0];
-  record("T2", "Judge sees assigned submission in queue", !!myAssignment, myAssignment ? "" : "no assignment found");
+  record(
+    "T2",
+    "Judge sees assigned submission in queue",
+    !!myAssignment,
+    myAssignment ? "" : "no assignment found",
+  );
 
   if (myAssignment) {
     const save = await judge1.put(`/judging/scores/${myAssignment.assignment.id}`, {
@@ -261,16 +347,32 @@ async function main() {
       ],
     });
     const submitScore = await judge1.post(`/judging/scores/${myAssignment.assignment.id}/submit`);
-    record("T2", "Judge scoring (save + submit)", save.status < 300 && submitScore.status < 300, `HTTP ${save.status}/${submitScore.status}`);
+    record(
+      "T2",
+      "Judge scoring (save + submit)",
+      save.status < 300 && submitScore.status < 300,
+      `HTTP ${save.status}/${submitScore.status}`,
+    );
   } else {
     record("T2", "Judge scoring (save + submit)", false, "skipped, no assignment");
   }
 
   const progress = await organizer.get(`/events/${eventId}/judging/progress`);
-  record("T2", "Live progress dashboard reflects a submitted score", progress.body?.byJudge?.some((j) => j.completed > 0) ?? false);
+  record(
+    "T2",
+    "Live progress dashboard reflects a submitted score",
+    progress.body?.byJudge?.some((j) => j.completed > 0) ?? false,
+  );
 
-  const normProof = await organizer.get(`/events/${eventId}/judging/results/normalization-proof?rubricId=${rubric.body.id}`);
-  record("T2", "Cross-judge normalization proof endpoint responds", normProof.status === 200, `HTTP ${normProof.status}`);
+  const normProof = await organizer.get(
+    `/events/${eventId}/judging/results/normalization-proof?rubricId=${rubric.body.id}`,
+  );
+  record(
+    "T2",
+    "Cross-judge normalization proof endpoint responds",
+    normProof.status === 200,
+    `HTTP ${normProof.status}`,
+  );
 
   const csvExport = await organizer.get(`/events/${eventId}/export/scores.csv`);
   record("T2", "CSV export (scores)", csvExport.status === 200);
@@ -288,17 +390,36 @@ async function main() {
   const voteRes = await voter.post(`/events/${eventId}/votes`, { submissionId, votesCast: 4 });
   record("T3", "Quadratic vote cast (4 votes)", voteRes.status < 300, `HTTP ${voteRes.status}`);
 
-  const comment = await participant1.post(`/submissions/${submissionId}/comments`, { body: "Nice project!" });
+  const comment = await participant1.post(`/submissions/${submissionId}/comments`, {
+    body: "Nice project!",
+  });
   record("T3", "Comment on a gallery project", comment.status < 300, `HTTP ${comment.status}`);
 
   const resultsBeforePublish = await participant1.get(`/events/${eventId}/results`);
-  record("T3", "Results hidden before publish (non-organizer)", resultsBeforePublish.status === 403, `HTTP ${resultsBeforePublish.status}`);
+  record(
+    "T3",
+    "Results hidden before publish (non-organizer)",
+    resultsBeforePublish.status === 403,
+    `HTTP ${resultsBeforePublish.status}`,
+  );
 
   const tallyBeforePublish = await participant1.get(`/events/${eventId}/votes/tally`);
-  record("T3", "Vote tally hidden from non-organizer during voting window", tallyBeforePublish.status === 403, `HTTP ${tallyBeforePublish.status}`);
+  record(
+    "T3",
+    "Vote tally hidden from non-organizer during voting window",
+    tallyBeforePublish.status === 403,
+    `HTTP ${tallyBeforePublish.status}`,
+  );
 
-  const auditVerify = await fetch(`${BASE}/events/${eventId}/audit-log/verify`).then((r) => r.json());
-  record("T3", "Public, tamper-evident audit log verify", auditVerify.valid === true, JSON.stringify(auditVerify));
+  const auditVerify = await fetch(`${BASE}/events/${eventId}/audit-log/verify`).then((r) =>
+    r.json(),
+  );
+  record(
+    "T3",
+    "Public, tamper-evident audit log verify",
+    auditVerify.valid === true,
+    JSON.stringify(auditVerify),
+  );
 
   // Rate limit: 11 sign-in attempts in quick succession should eventually 429.
   let sawRateLimit = false;
@@ -317,25 +438,51 @@ async function main() {
     targetUrl: "https://example.com/webhook-sink",
     subscribedEvents: ["submission.received"],
   });
-  record("T4", "Webhook registration (signed payload secret returned)", webhook.status < 300 && !!webhook.body?.secret, `HTTP ${webhook.status}`);
+  record(
+    "T4",
+    "Webhook registration (signed payload secret returned)",
+    webhook.status < 300 && !!webhook.body?.secret,
+    `HTTP ${webhook.status}`,
+  );
 
   const certGen = await organizer.post(`/events/${eventId}/certificates/generate`, {
     type: "participation",
-    recipientIds: [participant1 ? (await organizer.get(`/events/${eventId}`)).body?.ownerUserId : null].filter(Boolean),
+    recipientIds: [
+      participant1 ? (await organizer.get(`/events/${eventId}`)).body?.ownerUserId : null,
+    ].filter(Boolean),
   });
   record("T4", "Certificate generation queued", certGen.status < 300, `HTTP ${certGen.status}`);
 
   const widget = await fetch(`${BASE}/events/${eventId}/gallery/widget?theme=dark`);
   const widgetBody = await widget.text();
-  record("T4", "Embeddable gallery widget (standalone HTML, no auth)", widget.status === 200 && widgetBody.includes("<html"), `HTTP ${widget.status}`);
+  record(
+    "T4",
+    "Embeddable gallery widget (standalone HTML, no auth)",
+    widget.status === 200 && widgetBody.includes("<html"),
+    `HTTP ${widget.status}`,
+  );
 
   const archiveExport = await organizer.get(`/events/${eventId}/export/archive`);
-  record("T4", "Bulk archive export", archiveExport.status === 200 && Array.isArray(archiveExport.body?.tracks));
+  record(
+    "T4",
+    "Bulk archive export",
+    archiveExport.status === 200 && Array.isArray(archiveExport.body?.tracks),
+  );
   if (archiveExport.status === 200) {
     const archiveImport = await organizer.post("/import/archive", archiveExport.body);
-    record("T4", "Bulk archive import (round trip, independent copy)", archiveImport.status < 300 && archiveImport.body?.event?.id !== eventId, `HTTP ${archiveImport.status}`);
+    record(
+      "T4",
+      "Bulk archive import (round trip, independent copy)",
+      archiveImport.status < 300 && archiveImport.body?.event?.id !== eventId,
+      `HTTP ${archiveImport.status}`,
+    );
   } else {
-    record("T4", "Bulk archive import (round trip, independent copy)", false, "skipped, export failed");
+    record(
+      "T4",
+      "Bulk archive import (round trip, independent copy)",
+      false,
+      "skipped, export failed",
+    );
   }
 
   // --- Bonus: pairwise mode ---------------------------------------------------
@@ -352,28 +499,50 @@ async function main() {
     status: "judging",
     scoringMode: "pairwise",
   });
-  const pwTrack = await organizer.post(`/events/${pairwiseEvent.body.id}/tracks`, { name: "General", description: "" });
+  const pwTrack = await organizer.post(`/events/${pairwiseEvent.body.id}/tracks`, {
+    name: "General",
+    description: "",
+  });
   // next-pair is @Roles("judge") — an organizer isn't automatically one,
   // so self-judge first (the same "organizer judging their own event" path
   // T2's rubric flow uses judges/self for, just for this event instead).
-  await organizer.post(`/events/${pairwiseEvent.body.id}/judges/self`, { trackIds: [pwTrack.body.id] });
+  await organizer.post(`/events/${pairwiseEvent.body.id}/judges/self`, {
+    trackIds: [pwTrack.body.id],
+  });
   // Pairwise comparison genuinely needs >= 2 submitted projects to compare
   // (PairwiseService.getNextPair's own validation, not an edge case to
   // route around) — two quick teams/submissions for this, distinct from
   // T1's team above.
-  const pwTeamA = await voter.post(`/events/${pairwiseEvent.body.id}/teams`, { name: "Pairwise Team A" });
-  const pwSubA = await voter.post(`/events/${pairwiseEvent.body.id}/submissions`, { trackId: pwTrack.body.id, name: "Pairwise Project A" });
+  const pwTeamA = await voter.post(`/events/${pairwiseEvent.body.id}/teams`, {
+    name: "Pairwise Team A",
+  });
+  const pwSubA = await voter.post(`/events/${pairwiseEvent.body.id}/submissions`, {
+    trackId: pwTrack.body.id,
+    name: "Pairwise Project A",
+  });
   await voter.post(`/submissions/${pwSubA.body.id}/submit`);
   const participant7 = makeClient();
   await participant7.login("participant7@hackpulse.local");
-  const pwTeamB = await participant7.post(`/events/${pairwiseEvent.body.id}/teams`, { name: "Pairwise Team B" });
-  const pwSubB = await participant7.post(`/events/${pairwiseEvent.body.id}/submissions`, { trackId: pwTrack.body.id, name: "Pairwise Project B" });
+  const pwTeamB = await participant7.post(`/events/${pairwiseEvent.body.id}/teams`, {
+    name: "Pairwise Team B",
+  });
+  const pwSubB = await participant7.post(`/events/${pairwiseEvent.body.id}/submissions`, {
+    trackId: pwTrack.body.id,
+    name: "Pairwise Project B",
+  });
   await participant7.post(`/submissions/${pwSubB.body.id}/submit`);
   void pwTeamA;
   void pwTeamB;
 
-  const nextPair = await organizer.get(`/events/${pairwiseEvent.body.id}/pairwise/next?trackId=${pwTrack.body.id}`);
-  record("Bonus", "Pairwise mode: next-pair endpoint returns a comparison", nextPair.status === 200 && !!nextPair.body?.submissionA && !!nextPair.body?.submissionB, `HTTP ${nextPair.status}`);
+  const nextPair = await organizer.get(
+    `/events/${pairwiseEvent.body.id}/pairwise/next?trackId=${pwTrack.body.id}`,
+  );
+  record(
+    "Bonus",
+    "Pairwise mode: next-pair endpoint returns a comparison",
+    nextPair.status === 200 && !!nextPair.body?.submissionA && !!nextPair.body?.submissionB,
+    `HTTP ${nextPair.status}`,
+  );
 
   if (nextPair.status === 200 && nextPair.body?.submissionA && nextPair.body?.submissionB) {
     const compare = await organizer.post(`/events/${pairwiseEvent.body.id}/pairwise/compare`, {
@@ -382,14 +551,24 @@ async function main() {
       submissionB: nextPair.body.submissionB.id,
       winner: "a",
     });
-    record("Bonus", "Pairwise mode: comparison recorded", compare.status < 300, `HTTP ${compare.status}`);
+    record(
+      "Bonus",
+      "Pairwise mode: comparison recorded",
+      compare.status < 300,
+      `HTTP ${compare.status}`,
+    );
   } else {
     record("Bonus", "Pairwise mode: comparison recorded", false, "skipped, no pair returned");
   }
 
   // --- Web app reachability (smoke, not a substitute for the browser rows) ---
   const webRoot = await fetch(WEB).catch(() => null);
-  record("smoke", "Web app root reachable", !!webRoot && webRoot.status === 200, webRoot ? `HTTP ${webRoot.status}` : "no response");
+  record(
+    "smoke",
+    "Web app root reachable",
+    !!webRoot && webRoot.status === 200,
+    webRoot ? `HTTP ${webRoot.status}` : "no response",
+  );
 
   // --- Report -------------------------------------------------------------
   console.log("\n=== Tier-by-tier summary ===");

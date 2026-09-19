@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common";
 import { CreateAssignmentsInput, type CurrentUser as CurrentUserType } from "@hackpulse/shared";
-import { AssignmentsService } from "./assignments.service";
+import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { AssignmentsService } from "./assignments.service";
 
 @Controller("events/:eventId/judging")
 export class AssignmentsController {

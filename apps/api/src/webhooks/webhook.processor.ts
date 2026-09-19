@@ -1,11 +1,13 @@
-import { Inject } from "@nestjs/common";
-import { Processor, WorkerHost } from "@nestjs/bullmq";
-import type { Job } from "bullmq";
 import { createHmac } from "node:crypto";
+
+import { Processor, WorkerHost } from "@nestjs/bullmq";
+import { Inject } from "@nestjs/common";
+import type { Job } from "bullmq";
 import { eq, sql } from "drizzle-orm";
-import { DB } from "../db/tokens";
+
 import type { Database } from "../db/client";
 import { webhookDeliveries, webhooks } from "../db/schema";
+import { DB } from "../db/tokens";
 
 interface DeliverJobData {
   deliveryId: string;
@@ -28,10 +30,17 @@ export class WebhookProcessor extends WorkerHost {
       .select()
       .from(webhookDeliveries)
       .where(eq(webhookDeliveries.id, job.data.deliveryId));
-    if (!delivery) return;
+    if (!delivery) {
+      return;
+    }
 
-    const [webhook] = await this.db.select().from(webhooks).where(eq(webhooks.id, delivery.webhookId));
-    if (!webhook || !webhook.isActive) return;
+    const [webhook] = await this.db
+      .select()
+      .from(webhooks)
+      .where(eq(webhooks.id, delivery.webhookId));
+    if (!webhook || !webhook.isActive) {
+      return;
+    }
 
     const body = JSON.stringify(delivery.payload);
     const signature = createHmac("sha256", webhook.secret).update(body).digest("hex");

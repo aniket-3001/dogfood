@@ -1,5 +1,5 @@
-import { createParamDecorator, ExecutionContext } from "@nestjs/common";
 import type { CurrentUser as CurrentUserType } from "@hackpulse/shared";
+import { createParamDecorator, ExecutionContext } from "@nestjs/common";
 
 interface RequestWithUser {
   user: CurrentUserType | null;

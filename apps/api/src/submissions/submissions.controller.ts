@@ -1,15 +1,16 @@
-import { Body, Controller, Get, Param, Patch, Post, Put } from "@nestjs/common";
 import {
   CreateSubmissionInput,
+  type CurrentUser as CurrentUserType,
   SetCustomAnswersInput,
   UpdateSubmissionInput,
-  type CurrentUser as CurrentUserType,
 } from "@hackpulse/shared";
-import { SubmissionsService } from "./submissions.service";
+import { Body, Controller, Get, Param, Patch, Post, Put } from "@nestjs/common";
+
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { SubmissionsService } from "./submissions.service";
 
 @Controller()
 export class SubmissionsController {
@@ -80,7 +81,10 @@ export class SubmissionsController {
   // anything, rather than trusting the route decorator alone.
   @Get("submissions/:submissionId/custom-answers")
   @Public()
-  getCustomAnswers(@Param("submissionId") submissionId: string, @CurrentUser() user: CurrentUserType | null) {
+  getCustomAnswers(
+    @Param("submissionId") submissionId: string,
+    @CurrentUser() user: CurrentUserType | null,
+  ) {
     return this.submissions.getCustomAnswers(submissionId, user);
   }
 }

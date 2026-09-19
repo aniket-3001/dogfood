@@ -28,12 +28,12 @@ Everything the diagram touches runs in one `docker compose up`. There is nothing
 
 ## 2. Containers
 
-| Service | Technology | Responsibility |
-|---|---|---|
-| `web` | Next.js (App Router) | Renders every UI surface. Calls `api` exclusively over HTTP — never touches the database directly. No authorization logic lives here beyond hiding controls a user isn't allowed to use; the enforcement is in `api`. |
-| `api` | NestJS on Fastify | Owns all business logic, authorization, and the REST contract. Every UI action and every third-party integration goes through this one surface (FR-API-01). Also runs the BullMQ `@Processor` consumers (certificate rendering, webhook delivery with retry) in-process — see ADR-007's as-built amendment. |
-| `postgres` | PostgreSQL 16 | System of record. |
-| `redis` | Redis 7 | BullMQ job queue backing store; also available for rate-limit counters. |
+| Service    | Technology           | Responsibility                                                                                                                                                                                                                                                                                              |
+| ---------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web`      | Next.js (App Router) | Renders every UI surface. Calls `api` exclusively over HTTP — never touches the database directly. No authorization logic lives here beyond hiding controls a user isn't allowed to use; the enforcement is in `api`.                                                                                       |
+| `api`      | NestJS on Fastify    | Owns all business logic, authorization, and the REST contract. Every UI action and every third-party integration goes through this one surface (FR-API-01). Also runs the BullMQ `@Processor` consumers (certificate rendering, webhook delivery with retry) in-process — see ADR-007's as-built amendment. |
+| `postgres` | PostgreSQL 16        | System of record.                                                                                                                                                                                                                                                                                           |
+| `redis`    | Redis 7              | BullMQ job queue backing store; also available for rate-limit counters.                                                                                                                                                                                                                                     |
 
 Found live: this previously listed `worker` as a fifth container with "a different entrypoint" and claimed normalization/ranking recomputation was one of its queued jobs. Neither is true — there is no `worker.ts` entrypoint or `worker` service (§7), and normalization/pairwise recomputation is synchronous inside the request that triggers it (§5.2, §5.3), never queued at all. The only two things actually queued through BullMQ are certificate rendering and webhook delivery, and both run as `@Processor` classes inside the one `api` process.
 
@@ -85,6 +85,7 @@ apps/api/src/
 ## 5. Request Flows
 
 ### 5.1 Authentication
+
 ```mermaid
 sequenceDiagram
     participant U as User
@@ -101,6 +102,7 @@ sequenceDiagram
 ```
 
 ### 5.2 Submission → Judging → Normalization
+
 ```mermaid
 sequenceDiagram
     participant T as Team
@@ -123,6 +125,7 @@ sequenceDiagram
 Normalization recomputes incrementally on every new submitted score, not just once at judging close — the organizer dashboard (FR-DASH-03) always reflects current standings from submitted scores. It happens synchronously inside the same request that submits the score (`ScoringService.submit`/`save` call `NormalizationService.recompute` directly, `apps/api/src/judging/scoring.service.ts`), not on a worker — there is no queue in this path. BullMQ/Redis exist in this deployment, but only for certificate rendering and webhook delivery (ADR-007); normalization and pairwise recomputation are both cheap enough per event (hackathon-scale submission counts) that the extra moving part — a queue, a worker process, a job-failure/retry story — would cost more in operational surface than the synchronous version costs in request latency.
 
 ### 5.3 Pairwise Comparison
+
 ```mermaid
 sequenceDiagram
     participant J as Judge

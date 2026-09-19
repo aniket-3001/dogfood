@@ -54,11 +54,7 @@ export const normalizationMethodEnum = pgEnum("normalization_method", ["z_score"
 
 export const pairwiseWinnerEnum = pgEnum("pairwise_winner", ["a", "b", "tie"]);
 
-export const certificateTypeEnum = pgEnum("certificate_type", [
-  "participation",
-  "winner",
-  "judge",
-]);
+export const certificateTypeEnum = pgEnum("certificate_type", ["participation", "winner", "judge"]);
 
 export const webhookDeliveryStatusEnum = pgEnum("webhook_delivery_status", [
   "pending",

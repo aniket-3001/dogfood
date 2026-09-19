@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import type { Submission, Track } from "@hackpulse/shared";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+
 import { api, ApiError } from "../../../../lib/api";
 
 export default function SubmitPage() {
@@ -22,7 +23,10 @@ export default function SubmitPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.get<Track[]>(`/events/${eventId}/tracks`).then(setTracks).catch(() => {});
+    api
+      .get<Track[]>(`/events/${eventId}/tracks`)
+      .then(setTracks)
+      .catch(() => {});
     api
       .get<Submission[]>(`/events/${eventId}/submissions/mine`)
       .then((subs) => {
@@ -83,7 +87,9 @@ export default function SubmitPage() {
   }
 
   async function submitFinal() {
-    if (!existing) return;
+    if (!existing) {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -172,7 +178,9 @@ export default function SubmitPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-medium tracking-wide text-ink">Live / demo URL</label>
+          <label className="block text-xs font-medium tracking-wide text-ink">
+            Live / demo URL
+          </label>
           <input
             data-testid="submission-live-url"
             value={form.liveUrl}
@@ -181,8 +189,16 @@ export default function SubmitPage() {
           />
         </div>
 
-        {error && <p data-testid="submission-error" className="text-sm text-danger">{error}</p>}
-        {message && <p data-testid="submission-message" className="text-sm text-success">{message}</p>}
+        {error && (
+          <p data-testid="submission-error" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p data-testid="submission-message" className="text-sm text-success">
+            {message}
+          </p>
+        )}
 
         <div className="flex gap-3">
           <button
