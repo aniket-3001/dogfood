@@ -1,11 +1,28 @@
 import "dotenv/config";
 import "reflect-metadata";
 import { Pool } from "pg";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { db, pool } from "./client";
 import { auth } from "../auth/auth.config";
-import { user } from "./schema";
+import {
+  criterionScores,
+  events,
+  eventRoles,
+  judgeAssignments,
+  judgeTrackScopes,
+  normalizedResults,
+  prizes,
+  rubricCriteria,
+  rubrics,
+  scores as scoresTable,
+  submissions,
+  teamMembers,
+  teams,
+  tracks,
+  user,
+} from "./schema";
+import { generateInviteCode } from "../teams/invite-code";
 
 // Deliberately simple, not the min-length default — satisfies Better
 // Auth's own minPasswordLength (10) while staying easy to type by hand.
@@ -14,6 +31,7 @@ const ACCOUNTS_PER_ROLE = 10;
 
 type Role = "participant" | "judge" | "organizer" | "admin";
 const ROLES: Role[] = ["participant", "judge", "organizer", "admin"];
+type UserRow = typeof user.$inferSelect;
 
 async function wipeAllData(): Promise<void> {
   // The runtime role (DATABASE_URL) has UPDATE/DELETE revoked on
@@ -58,6 +76,197 @@ function titleCase(role: string): string {
   return role.charAt(0).toUpperCase() + role.slice(1);
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+function daysAgo(n: number): Date {
+  return new Date(Date.now() - n * DAY);
+}
+function daysFromNow(n: number): Date {
+  return new Date(Date.now() + n * DAY);
+}
+function hoursAgo(n: number): Date {
+  return new Date(Date.now() - n * HOUR);
+}
+
+// ---------------------------------------------------------------------------
+// Event-content helpers — all direct Drizzle inserts, not HTTP calls to the
+// API. seed.ts runs before the Nest app starts listening (see the Dockerfile
+// CMD), so there's no server to call yet; this also sidesteps the API's own
+// phase gating (e.g. "registration has closed"), which would otherwise fight
+// building an event whose dates are deliberately already in the past.
+// ---------------------------------------------------------------------------
+
+async function createTrack(eventId: string, name: string, description: string, sortOrder: number) {
+  const [track] = await db.insert(tracks).values({ eventId, name, description, sortOrder }).returning();
+  return track;
+}
+
+async function createRubric(
+  eventId: string,
+  name: string,
+  scaleMin: number,
+  scaleMax: number,
+  criteria: { name: string; description: string; weight: number }[],
+) {
+  const [rubric] = await db.insert(rubrics).values({ eventId, trackId: null, name, scaleMin, scaleMax }).returning();
+  const criteriaRows = await db
+    .insert(rubricCriteria)
+    .values(criteria.map((c, i) => ({ rubricId: rubric.id, name: c.name, description: c.description, weight: c.weight.toString(), sortOrder: i })))
+    .returning();
+  return { ...rubric, criteria: criteriaRows };
+}
+
+interface SubmissionContent {
+  name: string;
+  tagline: string;
+  description: string;
+  techTags: string[];
+  imageSeed: string;
+  repoSeed: string;
+}
+
+async function createTeamWithSubmission(
+  eventId: string,
+  trackId: string,
+  teamName: string,
+  owner: UserRow,
+  member: UserRow,
+  content: SubmissionContent,
+  submittedAt: Date | null,
+) {
+  const [team] = await db
+    .insert(teams)
+    .values({ eventId, name: teamName, ownerUserId: owner.id, inviteCode: generateInviteCode() })
+    .returning();
+  await db.insert(teamMembers).values([
+    { teamId: team.id, userId: owner.id },
+    { teamId: team.id, userId: member.id },
+  ]);
+
+  const [submission] = await db
+    .insert(submissions)
+    .values({
+      teamId: team.id,
+      trackId,
+      name: content.name,
+      tagline: content.tagline,
+      description: content.description,
+      thumbnailUrl: `https://picsum.photos/seed/${content.imageSeed}/800/500`,
+      techTags: content.techTags,
+      repoUrl: `https://github.com/example/${content.repoSeed}`,
+      liveUrl: `https://${content.repoSeed}.example.com`,
+      status: submittedAt ? "submitted" : "draft",
+      submittedAt,
+      updatedAt: submittedAt ?? new Date(),
+    })
+    .returning();
+  return submission;
+}
+
+async function addJudge(eventId: string, judgeUser: UserRow, trackIds: string[]) {
+  const [role] = await db.insert(eventRoles).values({ eventId, userId: judgeUser.id, role: "judge" }).returning();
+  await db.insert(judgeTrackScopes).values(trackIds.map((trackId) => ({ eventRoleId: role.id, trackId })));
+  return role;
+}
+
+type RubricWithCriteria = Awaited<ReturnType<typeof createRubric>>;
+
+async function assignAndScore(
+  eventId: string,
+  submission: { id: string },
+  rubric: RubricWithCriteria,
+  judgeUser: UserRow,
+  organizer: UserRow,
+  criterionValues: number[] | null,
+) {
+  const [assignment] = await db
+    .insert(judgeAssignments)
+    .values({
+      eventId,
+      judgeUserId: judgeUser.id,
+      submissionId: submission.id,
+      status: criterionValues ? "completed" : "assigned",
+      assignedByUserId: organizer.id,
+    })
+    .returning();
+
+  if (!criterionValues) return assignment;
+
+  const rawWeighted = rubric.criteria.reduce((sum, c, i) => sum + criterionValues[i] * Number(c.weight), 0);
+  const [score] = await db
+    .insert(scoresTable)
+    .values({
+      judgeAssignmentId: assignment.id,
+      rubricId: rubric.id,
+      status: "submitted",
+      rawWeightedScore: rawWeighted.toFixed(3),
+      submittedAt: new Date(),
+    })
+    .returning();
+  await db.insert(criterionScores).values(
+    rubric.criteria.map((c, i) => ({ scoreId: score.id, rubricCriterionId: c.id, value: criterionValues[i].toString() })),
+  );
+  return assignment;
+}
+
+/** Mirrors NormalizationService.recompute()'s per-judge z-score algorithm
+ * exactly (see judging/normalization.service.ts) — seed data should rank
+ * the same way the real computation would, not just look plausible. */
+async function computeNormalization(rubricId: string) {
+  const submitted = await db
+    .select({
+      rawWeightedScore: scoresTable.rawWeightedScore,
+      submissionId: judgeAssignments.submissionId,
+      judgeUserId: judgeAssignments.judgeUserId,
+    })
+    .from(scoresTable)
+    .innerJoin(judgeAssignments, eq(judgeAssignments.id, scoresTable.judgeAssignmentId))
+    .where(and(eq(scoresTable.rubricId, rubricId), eq(scoresTable.status, "submitted")));
+  if (submitted.length === 0) return;
+
+  const byJudge = new Map<string, number[]>();
+  for (const row of submitted) {
+    const arr = byJudge.get(row.judgeUserId) ?? [];
+    arr.push(Number(row.rawWeightedScore));
+    byJudge.set(row.judgeUserId, arr);
+  }
+  const judgeStats = new Map<string, { mean: number; stddev: number }>();
+  for (const [judgeId, values] of byJudge) {
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
+    judgeStats.set(judgeId, { mean, stddev: Math.sqrt(variance) });
+  }
+  const bySubmission = new Map<string, { raw: number[]; normalized: number[] }>();
+  for (const row of submitted) {
+    const raw = Number(row.rawWeightedScore);
+    const stats = judgeStats.get(row.judgeUserId)!;
+    const normalized = stats.stddev === 0 ? 0 : (raw - stats.mean) / stats.stddev;
+    const entry = bySubmission.get(row.submissionId) ?? { raw: [], normalized: [] };
+    entry.raw.push(raw);
+    entry.normalized.push(normalized);
+    bySubmission.set(row.submissionId, entry);
+  }
+  const aggregated = [...bySubmission.entries()]
+    .map(([submissionId, { raw, normalized }]) => ({
+      submissionId,
+      rawMean: raw.reduce((a, b) => a + b, 0) / raw.length,
+      normalizedMean: normalized.reduce((a, b) => a + b, 0) / normalized.length,
+    }))
+    .sort((a, b) => b.normalizedMean - a.normalizedMean);
+
+  for (let i = 0; i < aggregated.length; i++) {
+    const a = aggregated[i];
+    await db.insert(normalizedResults).values({
+      submissionId: a.submissionId,
+      rubricId,
+      method: "z_score",
+      rawMean: a.rawMean.toString(),
+      normalizedMean: a.normalizedMean.toString(),
+      rank: i + 1,
+    });
+  }
+}
+
 async function main() {
   const [existing] = await db.select().from(user).where(eq(user.email, "admin1@hackpulse.local"));
   if (existing) {
@@ -74,24 +283,352 @@ async function main() {
   console.log("Seeding 10 accounts per role (participant, judge, organizer, admin)...");
 
   // "judge" and "participant" have no site-wide flag — both roles are
-  // granted per-event (event_roles / team membership), which can't exist
-  // yet on an instance with no events. These accounts are plain users the
-  // organizer accounts above are expected to grant those roles to once
-  // they create events. "organizer" and "admin" are the two roles that
-  // *are* site-wide capabilities, so those get set here.
+  // granted per-event (event_roles / team membership). "organizer" and
+  // "admin" are the two roles that *are* site-wide capabilities, so those
+  // get set here; every event below grants judge roles to existing judge
+  // accounts and team membership to existing participant accounts, never
+  // creating a new user.
+  const accounts: Record<string, UserRow> = {};
   for (const role of ROLES) {
     for (let i = 1; i <= ACCOUNTS_PER_ROLE; i++) {
       const email = `${role}${i}@hackpulse.local`;
       const name = `${titleCase(role)} ${i}`;
-      await createUser(email, name, {
+      accounts[email] = await createUser(email, name, {
         isAdmin: role === "admin",
         canOrganizeEvents: role === "organizer",
       });
     }
   }
+  const p = (n: number) => accounts[`participant${n}@hackpulse.local`];
+  const j = (n: number) => accounts[`judge${n}@hackpulse.local`];
+  const org1 = accounts["organizer1@hackpulse.local"];
+  const org2 = accounts["organizer2@hackpulse.local"];
 
   // eslint-disable-next-line no-console
-  console.log("Seed complete: 40 accounts, password for all: " + PASSWORD);
+  console.log("Seeding events (variety of phases, reusing only the accounts above)...");
+
+  // --- Event 1: Cascade Hacks 2026 — active, mid-judging ------------------
+  {
+    const [event] = await db
+      .insert(events)
+      .values({
+        slug: "cascade-hacks-2026",
+        name: "Cascade Hacks 2026",
+        description:
+          "A weekend-long hackathon for builders working on climate tech, applied AI, and developer tooling. Open to students and professionals alike, with mentorship from working engineers throughout the weekend.",
+        bannerImageUrl: "https://picsum.photos/seed/cascade-hacks-banner/1600/500",
+        ownerUserId: org1.id,
+        timezone: "America/Los_Angeles",
+        registrationOpenAt: daysAgo(21),
+        registrationCloseAt: daysAgo(7),
+        submissionOpenAt: daysAgo(7),
+        // Within the homepage's 24h "active" grace window (see
+        // EventsService.list's phase filter) — found live: daysAgo(1) sat
+        // right on that boundary and the event silently fell into "Past"
+        // instead of "Active" despite still being mid-judging.
+        submissionCloseAt: hoursAgo(8),
+        judgingOpenAt: hoursAgo(8),
+        judgingCloseAt: daysFromNow(2),
+        status: "judging",
+        galleryVisibility: "open",
+        votingMode: "quadratic",
+        votingAccess: "authenticated",
+        scoringMode: "rubric",
+        maxTeamSize: 4,
+      })
+      .returning();
+    await db.insert(eventRoles).values({ eventId: event.id, userId: org1.id, role: "organizer" });
+
+    const trackAI = await createTrack(event.id, "AI & Machine Learning", "Applied ML, agents, and tools that make AI genuinely useful, not just novel.", 0);
+    const trackClimate = await createTrack(event.id, "Climate Tech", "Software and hardware projects that measurably reduce emissions or build resilience.", 1);
+    const trackDevTools = await createTrack(event.id, "Developer Tools", "Tools, libraries, and infrastructure that make other developers faster.", 2);
+
+    await db.insert(prizes).values([
+      { eventId: event.id, trackId: null, name: "Grand Prize", description: "$5,000 and a fast-tracked interview with our sponsor engineering teams." },
+      { eventId: event.id, trackId: trackAI.id, name: "Best in AI & Machine Learning", description: "$1,500 in cloud credits." },
+      { eventId: event.id, trackId: trackClimate.id, name: "Best in Climate Tech", description: "$1,500 and a mentorship session with a climate-tech founder." },
+    ]);
+
+    const rubric = await createRubric(event.id, "Main Rubric", 1, 5, [
+      { name: "Technical Execution", description: "Does it work, and is it built well?", weight: 0.4 },
+      { name: "Innovation", description: "How original is the approach?", weight: 0.35 },
+      { name: "Presentation", description: "How clearly is the project explained?", weight: 0.25 },
+    ]);
+
+    const subTriage = await createTeamWithSubmission(event.id, trackAI.id, "Team Photon", p(1), p(2), {
+      name: "TriageIQ",
+      tagline: "AI-assisted incident triage for on-call engineers",
+      description: "TriageIQ ingests alert streams and past incident postmortems to rank new alerts by likely severity and suggest the runbook section most likely to resolve them. Built to cut the first five minutes of every on-call page.",
+      techTags: ["python", "fastapi", "pgvector", "react"],
+      imageSeed: "photon",
+      repoSeed: "triageiq",
+    }, daysAgo(2));
+    const subGrid = await createTeamWithSubmission(event.id, trackClimate.id, "Green Grid", p(3), p(4), {
+      name: "GridSense",
+      tagline: "Real-time carbon intensity forecasting for home battery scheduling",
+      description: "GridSense pulls regional grid carbon-intensity data and forecasts the next 24 hours, then schedules home battery charge/discharge cycles to minimize both cost and emissions.",
+      techTags: ["typescript", "next.js", "timescaledb"],
+      imageSeed: "greengrid",
+      repoSeed: "gridsense",
+    }, daysAgo(1));
+    const subDrift = await createTeamWithSubmission(event.id, trackDevTools.id, "Pipeline Wizards", p(5), p(6), {
+      name: "DriftCatch",
+      tagline: "Catches silent schema drift before it breaks a downstream job",
+      description: "DriftCatch watches a warehouse's table schemas and diffs them against the contracts declared by downstream dbt models, flagging breaking changes in CI before they ship instead of after a job fails at 3am.",
+      techTags: ["go", "postgres", "dbt"],
+      imageSeed: "pipeline",
+      repoSeed: "driftcatch",
+    }, daysAgo(1));
+    const subLecture = await createTeamWithSubmission(event.id, trackAI.id, "Aurora Labs", p(7), p(8), {
+      name: "Lecture Loom",
+      tagline: "Turns a raw lecture recording into a structured, searchable study guide",
+      description: "Lecture Loom transcribes a lecture, segments it by topic shift, and generates a study guide with timestamped sections, key definitions, and a short quiz per section, all editable before export.",
+      techTags: ["python", "whisper", "react", "postgres"],
+      imageSeed: "aurora",
+      repoSeed: "lectureloom",
+    }, daysAgo(1));
+
+    await addJudge(event.id, j(1), [trackAI.id, trackClimate.id, trackDevTools.id]);
+    await addJudge(event.id, j(2), [trackAI.id, trackClimate.id, trackDevTools.id]);
+
+    // judge1 has fully scored everything; judge2 has one still pending
+    // (Lecture Loom), so the judge queue and dashboard both show real,
+    // in-progress activity rather than either "empty" or "100% done".
+    for (const sub of [subTriage, subGrid, subDrift, subLecture]) {
+      await assignAndScore(event.id, sub, rubric, j(1), org1, [4, 5, 4]);
+    }
+    await assignAndScore(event.id, subTriage, rubric, j(2), org1, [4, 4, 5]);
+    await assignAndScore(event.id, subGrid, rubric, j(2), org1, [5, 4, 4]);
+    await assignAndScore(event.id, subDrift, rubric, j(2), org1, [3, 4, 4]);
+    await assignAndScore(event.id, subLecture, rubric, j(2), org1, null);
+
+    await computeNormalization(rubric.id);
+  }
+
+  // --- Event 2: Winter AI Sprint 2025 — archived, fully judged ------------
+  {
+    const [event] = await db
+      .insert(events)
+      .values({
+        slug: "winter-ai-sprint-2025",
+        name: "Winter AI Sprint 2025",
+        description:
+          "A focused, single-track weekend for agent frameworks and computer vision projects, run in partnership with three regional universities.",
+        bannerImageUrl: "https://picsum.photos/seed/winter-sprint-banner/1600/500",
+        ownerUserId: org2.id,
+        timezone: "America/New_York",
+        registrationOpenAt: daysAgo(240),
+        registrationCloseAt: daysAgo(220),
+        submissionOpenAt: daysAgo(220),
+        submissionCloseAt: daysAgo(210),
+        judgingOpenAt: daysAgo(210),
+        judgingCloseAt: daysAgo(205),
+        resultsPublishAt: daysAgo(204),
+        status: "archived",
+        galleryVisibility: "open",
+        votingMode: "disabled",
+        votingAccess: "authenticated",
+        scoringMode: "rubric",
+        maxTeamSize: 4,
+      })
+      .returning();
+    await db.insert(eventRoles).values({ eventId: event.id, userId: org2.id, role: "organizer" });
+
+    const trackNLP = await createTrack(event.id, "NLP & Agents", "Language-model-driven tools and autonomous agents.", 0);
+    const trackCV = await createTrack(event.id, "Computer Vision", "Projects built on image or video understanding.", 1);
+
+    await db.insert(prizes).values([
+      { eventId: event.id, trackId: null, name: "Grand Prize", description: "$3,000, split across the winning team." },
+      { eventId: event.id, trackId: trackNLP.id, name: "Best in NLP & Agents", description: "$1,000 in API credits." },
+      { eventId: event.id, trackId: trackCV.id, name: "Best in Computer Vision", description: "$1,000 in API credits." },
+    ]);
+
+    const rubric = await createRubric(event.id, "Main Rubric", 1, 10, [
+      { name: "Technical Execution", description: "Does it work, and is it built well?", weight: 0.35 },
+      { name: "Creativity", description: "How original is the idea?", weight: 0.35 },
+      { name: "Impact", description: "Would this matter to someone outside the room?", weight: 0.3 },
+    ]);
+
+    const subPrompt = await createTeamWithSubmission(event.id, trackNLP.id, "Team Vertex", p(9), p(10), {
+      name: "PromptPilot",
+      tagline: "A lightweight framework for multi-step agent workflows with built-in retries",
+      description: "PromptPilot is a small, dependency-light library for chaining LLM calls into multi-step workflows, with automatic retry-on-malformed-output and a visual trace of every step for debugging.",
+      techTags: ["python", "openai", "pytest"],
+      imageSeed: "vertex-promptpilot",
+      repoSeed: "promptpilot",
+    }, daysAgo(210));
+    const subLeaf = await createTeamWithSubmission(event.id, trackCV.id, "Nightshade", p(1), p(3), {
+      name: "LeafScan",
+      tagline: "Identifies plant disease from a phone photo in under two seconds",
+      description: "LeafScan runs a small on-device vision model to classify common crop diseases from a single leaf photo, designed to work fully offline for use in low-connectivity farming regions.",
+      techTags: ["pytorch", "react-native", "onnx"],
+      imageSeed: "nightshade-leafscan",
+      repoSeed: "leafscan",
+    }, daysAgo(211));
+    const subDigest = await createTeamWithSubmission(event.id, trackNLP.id, "Quantum Leap", p(2), p(4), {
+      name: "MeetingDigest",
+      tagline: "Turns a meeting recording into decisions, owners, and due dates",
+      description: "MeetingDigest transcribes a meeting and extracts a structured list of decisions made, action items with an assigned owner, and any dates mentioned, posted straight to the team's task tracker.",
+      techTags: ["typescript", "whisper", "postgres"],
+      imageSeed: "quantum-meetingdigest",
+      repoSeed: "meetingdigest",
+    }, daysAgo(210));
+
+    await addJudge(event.id, j(3), [trackNLP.id, trackCV.id]);
+    await addJudge(event.id, j(4), [trackNLP.id, trackCV.id]);
+    for (const [sub, valuesA, valuesB] of [
+      [subPrompt, [8, 9, 7], [7, 8, 8]],
+      [subLeaf, [9, 8, 9], [9, 9, 8]],
+      [subDigest, [7, 7, 8], [8, 7, 7]],
+    ] as const) {
+      await assignAndScore(event.id, sub, rubric, j(3), org2, [...valuesA]);
+      await assignAndScore(event.id, sub, rubric, j(4), org2, [...valuesB]);
+    }
+    await computeNormalization(rubric.id);
+  }
+
+  // --- Event 3: Open Source Weekend — archived, different theme ----------
+  {
+    const [event] = await db
+      .insert(events)
+      .values({
+        slug: "open-source-weekend",
+        name: "Open Source Weekend",
+        description: "A weekend for improving the developer tools and docs everyone complains about but nobody fixes. Every submission had to be a real, usable OSS project by Sunday night.",
+        bannerImageUrl: "https://picsum.photos/seed/oss-weekend-banner/1600/500",
+        ownerUserId: org2.id,
+        timezone: "UTC",
+        registrationOpenAt: daysAgo(75),
+        registrationCloseAt: daysAgo(62),
+        submissionOpenAt: daysAgo(62),
+        submissionCloseAt: daysAgo(60),
+        judgingOpenAt: daysAgo(60),
+        judgingCloseAt: daysAgo(56),
+        resultsPublishAt: daysAgo(55),
+        status: "archived",
+        galleryVisibility: "open",
+        votingMode: "single_vote",
+        votingAccess: "open_link",
+        scoringMode: "rubric",
+        maxTeamSize: 3,
+      })
+      .returning();
+    await db.insert(eventRoles).values({ eventId: event.id, userId: org2.id, role: "organizer" });
+
+    const trackTooling = await createTrack(event.id, "Tooling", "CLIs, linters, codegen — things that run in a terminal or CI.", 0);
+    const trackDX = await createTrack(event.id, "Documentation & DX", "Docs, onboarding flows, and anything that shortens a new contributor's first hour.", 1);
+
+    await db.insert(prizes).values([
+      { eventId: event.id, trackId: null, name: "Grand Prize", description: "$2,000 and a shout-out on the sponsor's engineering blog." },
+    ]);
+
+    const rubric = await createRubric(event.id, "Main Rubric", 1, 5, [
+      { name: "Technical Execution", description: "Does it work, and is it built well?", weight: 0.5 },
+      { name: "Usefulness", description: "Would a real project actually adopt this?", weight: 0.3 },
+      { name: "Polish", description: "Docs, README, first-run experience.", weight: 0.2 },
+    ]);
+
+    const subLint = await createTeamWithSubmission(event.id, trackTooling.id, "Team Anchor", p(5), p(7), {
+      name: "LintFlow",
+      tagline: "Runs only the lint rules relevant to the lines you actually changed",
+      description: "LintFlow diffs a PR against its base branch and runs only the lint rules that apply to the changed lines, cutting CI lint time on large monorepos from minutes to seconds.",
+      techTags: ["rust", "eslint", "github-actions"],
+      imageSeed: "anchor-lintflow",
+      repoSeed: "lintflow",
+    }, daysAgo(60));
+    const subOnboard = await createTeamWithSubmission(event.id, trackDX.id, "Byte Size", p(6), p(8), {
+      name: "OnboardKit",
+      tagline: "Generates a working local dev setup script from your existing README",
+      description: "OnboardKit parses a repo's README and package manifests to generate a single onboarding script that gets a new contributor from `git clone` to a running dev server, flagging any steps it couldn't infer.",
+      techTags: ["typescript", "node"],
+      imageSeed: "bytesize-onboardkit",
+      repoSeed: "onboardkit",
+    }, daysAgo(61));
+    const subSchema = await createTeamWithSubmission(event.id, trackTooling.id, "Nullable", p(9), p(1), {
+      name: "SchemaGuard",
+      tagline: "Fails CI when a migration would break a currently-deployed API version",
+      description: "SchemaGuard checks a pending database migration against the API's currently-deployed OpenAPI spec and fails CI if the migration would drop or narrow a column the live API still depends on.",
+      techTags: ["go", "postgres", "openapi"],
+      imageSeed: "nullable-schemaguard",
+      repoSeed: "schemaguard",
+    }, daysAgo(60));
+
+    await addJudge(event.id, j(5), [trackTooling.id, trackDX.id]);
+    await addJudge(event.id, j(6), [trackTooling.id, trackDX.id]);
+    for (const [sub, valuesA, valuesB] of [
+      [subLint, [5, 4, 4], [4, 4, 4]],
+      [subOnboard, [4, 5, 5], [4, 4, 5]],
+      [subSchema, [5, 5, 3], [4, 5, 4]],
+    ] as const) {
+      await assignAndScore(event.id, sub, rubric, j(5), org2, [...valuesA]);
+      await assignAndScore(event.id, sub, rubric, j(6), org2, [...valuesB]);
+    }
+    await computeNormalization(rubric.id);
+  }
+
+  // --- Event 4: Spring Builders 2026 — upcoming, registration open -------
+  {
+    const [event] = await db
+      .insert(events)
+      .values({
+        slug: "spring-builders-2026",
+        name: "Spring Builders 2026",
+        description: "A fintech- and health-tech-focused hackathon for teams ready to build something they'd actually want to keep running after the weekend ends. Registration is open now.",
+        bannerImageUrl: "https://picsum.photos/seed/spring-builders-banner/1600/500",
+        ownerUserId: org1.id,
+        timezone: "America/Chicago",
+        registrationOpenAt: daysAgo(3),
+        registrationCloseAt: daysFromNow(10),
+        submissionOpenAt: daysFromNow(10),
+        submissionCloseAt: daysFromNow(17),
+        judgingOpenAt: daysFromNow(18),
+        judgingCloseAt: daysFromNow(20),
+        status: "registration_open",
+        galleryVisibility: "hidden",
+        votingMode: "disabled",
+        votingAccess: "authenticated",
+        scoringMode: "rubric",
+        maxTeamSize: 4,
+      })
+      .returning();
+    await db.insert(eventRoles).values({ eventId: event.id, userId: org1.id, role: "organizer" });
+
+    const trackFintech = await createTrack(event.id, "Fintech", "Payments, budgeting, lending, and everything adjacent.", 0);
+    const trackHealth = await createTrack(event.id, "Health Tech", "Patient-facing or clinician-facing tools.", 1);
+
+    await db.insert(prizes).values([
+      { eventId: event.id, trackId: null, name: "Grand Prize", description: "$4,000 and office hours with our sponsor's product team." },
+    ]);
+
+    await createRubric(event.id, "Main Rubric", 1, 5, [
+      { name: "Technical Execution", description: "Does it work, and is it built well?", weight: 0.4 },
+      { name: "Innovation", description: "How original is the approach?", weight: 0.3 },
+      { name: "Presentation", description: "How clearly is the project explained?", weight: 0.3 },
+    ]);
+
+    // Registration is open, teams have formed, but submissions don't open
+    // for another 10 days — no submission rows at all yet is the honest
+    // "early" state, not a draft that shouldn't exist yet either.
+    await db.insert(teams).values([
+      { eventId: event.id, name: "Team Basecamp", ownerUserId: p(3).id, inviteCode: generateInviteCode() },
+      { eventId: event.id, name: "Team Northwind", ownerUserId: p(4).id, inviteCode: generateInviteCode() },
+    ]);
+    const [basecamp] = await db.select().from(teams).where(and(eq(teams.eventId, event.id), eq(teams.name, "Team Basecamp")));
+    const [northwind] = await db.select().from(teams).where(and(eq(teams.eventId, event.id), eq(teams.name, "Team Northwind")));
+    await db.insert(teamMembers).values([
+      { teamId: basecamp.id, userId: p(3).id },
+      { teamId: basecamp.id, userId: p(9).id },
+      { teamId: northwind.id, userId: p(4).id },
+      { teamId: northwind.id, userId: p(10).id },
+    ]);
+    void trackFintech;
+    void trackHealth;
+  }
+
+  // eslint-disable-next-line no-console
+  console.log("Seed complete: 40 accounts + 4 events (Cascade Hacks 2026, Winter AI Sprint 2025,");
+  // eslint-disable-next-line no-console
+  console.log("  Open Source Weekend, Spring Builders 2026). Password for all accounts: " + PASSWORD);
   // eslint-disable-next-line no-console
   console.log("  participant1..10@hackpulse.local");
   // eslint-disable-next-line no-console
