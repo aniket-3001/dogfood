@@ -120,12 +120,15 @@ async function main() {
     registrationOpenAt: isoDaysAgo(1),
     registrationCloseAt: isoDaysFromNow(5),
     submissionOpenAt: isoDaysAgo(1),
-    submissionCloseAt: isoDaysFromNow(5),
     // Judging window found live to matter now (FR-EVT-01/02 — previously
-    // unenforced): must already be open, not just declared, since this
-    // event's submissions get scored immediately below, not after a real
-    // deadline passes.
-    judgingOpenAt: isoDaysAgo(1),
+    // unenforced), and judgingOpenAt can no longer precede submissionCloseAt
+    // (FR-EVT-02's new create/update validation) — generous windows here,
+    // both PATCHed to "now" together once every submission is safely in
+    // (see the PATCH right after the gate-test submission below), rather
+    // than sized to "how long setup should take here," which turned out to
+    // be fragile in practice.
+    submissionCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysFromNow(5),
     judgingCloseAt: isoDaysFromNow(6),
     status: "submissions_open",
     galleryVisibility: "open",
@@ -171,6 +174,60 @@ async function main() {
     required: true,
   });
   record("T1", "Custom questions", customQuestion.status < 300, `HTTP ${customQuestion.status}`);
+
+  // --- FR-EVT-02: judgingOpenAt can't precede submissionCloseAt ------------
+  // Found live: nothing enforced this, though every seeded event happened
+  // to get it right by convention. Checked on both create and update.
+  const badOrderCreate = await organizer.post("/events", {
+    slug: `${slug}-bad-order`,
+    name: "Bad Order Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysAgo(1),
+    submissionCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysFromNow(1),
+    judgingCloseAt: isoDaysFromNow(6),
+  });
+  record(
+    "T1",
+    "FR-EVT-02: create rejects judgingOpenAt before submissionCloseAt",
+    badOrderCreate.status === 400 && badOrderCreate.body?.error?.code === "VALIDATION_ERROR",
+    `HTTP ${badOrderCreate.status}, ${JSON.stringify(badOrderCreate.body)}`,
+  );
+  const badOrderUpdate = await organizer.patch(`/events/${eventId}`, {
+    submissionCloseAt: isoDaysFromNow(7),
+  });
+  record(
+    "T1",
+    "FR-EVT-02: update rejects pushing submissionCloseAt past the existing judgingOpenAt",
+    badOrderUpdate.status === 400 && badOrderUpdate.body?.error?.code === "VALIDATION_ERROR",
+    `HTTP ${badOrderUpdate.status}, ${JSON.stringify(badOrderUpdate.body)}`,
+  );
+
+  // --- FR-EVT-05: displayStatus is computed, not the stale stored value --
+  // A deliberately mismatched event: status says registration_open but its
+  // own submissionOpenAt is already in the past, so a correct reader must
+  // report submissions_open regardless of what the stored label says.
+  const staleEvent = await organizer.post("/events", {
+    slug: `${slug}-stale-status`,
+    name: "Stale Status Event",
+    timezone: "UTC",
+    status: "registration_open",
+    registrationOpenAt: isoDaysAgo(2),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysAgo(1),
+    submissionCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
+  });
+  record(
+    "T1",
+    "FR-EVT-05: displayStatus reflects reality even when stored status is stale",
+    staleEvent.body?.status === "registration_open" &&
+      staleEvent.body?.displayStatus === "submissions_open",
+    `status=${staleEvent.body?.status}, displayStatus=${staleEvent.body?.displayStatus}`,
+  );
 
   // --- Role-based UI action set (backend-enforced role model) ------------
   const participant1 = makeClient();
@@ -224,6 +281,43 @@ async function main() {
 
   const submit = await participant1.post(`/submissions/${submissionId}/submit`);
   record("T1", "Submit for judging (fields lock)", submit.status < 300, `HTTP ${submit.status}`);
+
+  // --- FR-RESULT publish-gate fixture, created early on purpose ------------
+  // The submission below is used later (T3) to prove publish blocks on an
+  // unjudged project. It has to be created now, inside eventId's short
+  // submission window (see FR-EVT-02 above) — nothing creates it this late
+  // otherwise. A dedicated second track keeps it out of T2's algorithmic
+  // assignment call below (that's track-scoped to `trackId` only), so it
+  // stays genuinely unassigned/unscored all the way into T3 without needing
+  // to dodge T2's own queue/scoring logic.
+  const gateTrack = await organizer.post(`/events/${eventId}/tracks`, {
+    name: "Gate Test Track",
+    description: "",
+  });
+  const participant8 = makeClient();
+  await participant8.login("participant8@hackpulse.local");
+  await participant8.post(`/events/${eventId}/teams`, { name: "Gate Test Team" });
+  const gateSub = await participant8.post(`/events/${eventId}/submissions`, {
+    trackId: gateTrack.body.id,
+    name: "Deliberately Unjudged Project",
+  });
+  // Same required custom question as T1's submission above — found live,
+  // the first version of this check skipped it and the submission silently
+  // stayed in "draft" (never actually became "submitted"), which made
+  // every assertion below pass for the wrong reason.
+  await participant8.put(`/submissions/${gateSub.body.id}/custom-answers`, {
+    answers: [{ customQuestionId: customQuestion.body?.id, value: "Ship it." }],
+  });
+  await participant8.post(`/submissions/${gateSub.body.id}/submit`);
+
+  // Every submission this event will ever get is now in (nothing later
+  // creates a fresh one against it) — atomically pull both windows to "now"
+  // so T2's judging window is genuinely open, same reasoning and same
+  // no-arbitrary-wait mechanism as pairwiseEvent's PATCH further below.
+  await organizer.patch(`/events/${eventId}`, {
+    submissionCloseAt: new Date().toISOString(),
+    judgingOpenAt: new Date().toISOString(),
+  });
 
   // --- Deadline enforcement, server-side -------------------------------------
   const deadlineEvent = await organizer.post("/events", {
@@ -394,8 +488,12 @@ async function main() {
     registrationCloseAt: isoDaysFromNow(5),
     submissionOpenAt: isoDaysAgo(1),
     submissionCloseAt: isoDaysFromNow(5),
-    judgingOpenAt: isoDaysAgo(1),
-    judgingCloseAt: isoDaysFromNow(5),
+    // This event only exercises assignment (algorithmic/manual/force), never
+    // actual scoring — assignment isn't judging-window-gated (an organizer
+    // can reasonably pre-assign before judging opens), so judgingOpenAt just
+    // needs to satisfy FR-EVT-02's ordering rule, not already be open.
+    judgingOpenAt: isoDaysFromNow(5),
+    judgingCloseAt: isoDaysFromNow(6),
     status: "judging",
   });
   const coiTrack = await organizer.post(`/events/${coiEvent.body.id}/tracks`, {
@@ -587,26 +685,11 @@ async function main() {
   );
 
   // --- T3: FR-RESULT publish gate — no submission gets through unjudged -----
-  // The event's one existing submission (`submissionId`) already has a
-  // completed score from T2's scoring flow above. Add a second, deliberately
-  // unscored one to prove the gate actually blocks on it, then score that
-  // one too and confirm the gate lifts — both directions, not just one.
-  const participant8 = makeClient();
-  await participant8.login("participant8@hackpulse.local");
-  await participant8.post(`/events/${eventId}/teams`, { name: "Gate Test Team" });
-  const gateSub = await participant8.post(`/events/${eventId}/submissions`, {
-    trackId,
-    name: "Deliberately Unjudged Project",
-  });
-  // Same required custom question as T1's submission above — found live,
-  // the first version of this check skipped it and the submission silently
-  // stayed in "draft" (never actually became "submitted"), which made
-  // every assertion below pass for the wrong reason.
-  await participant8.put(`/submissions/${gateSub.body.id}/custom-answers`, {
-    answers: [{ customQuestionId: customQuestion.body?.id, value: "Ship it." }],
-  });
-  await participant8.post(`/submissions/${gateSub.body.id}/submit`);
-
+  // The event's one T2 submission already has a completed score. gateSub
+  // (created early above, on its own track, specifically so T2's
+  // algorithmic assignment wouldn't sweep it up) proves the gate actually
+  // blocks on a genuinely unjudged submission, then scoring it confirms the
+  // gate lifts — both directions, not just one.
   const unjudgedList = await organizer.get(`/events/${eventId}/results/unjudged`);
   record(
     "T3",
@@ -624,20 +707,24 @@ async function main() {
   );
 
   // Assign + score the gate submission too, then confirm publish succeeds.
+  // gateTrack has no judges yet (it was never part of T2's setup) — self-
+  // judge the organizer onto it, same pattern windowEvent/pairwiseEvent
+  // already use, rather than re-scoping judge1 onto a second track.
+  await organizer.post(`/events/${eventId}/judges/self`, { trackIds: [gateTrack.body.id] });
   await organizer.post(`/events/${eventId}/judging/assignments`, {
     strategy: "manual",
     submissionIds: [gateSub.body.id],
-    judgeUserIds: [(await judge1.get("/users/me")).body.id],
+    judgeUserIds: [(await organizer.get("/users/me")).body.id],
   });
-  const gateQueue = await judge1.get(`/events/${eventId}/judging/queue`);
+  const gateQueue = await organizer.get(`/events/${eventId}/judging/queue`);
   const gateEntry = gateQueue.body?.find((q) => q.submission.id === gateSub.body.id);
   if (gateEntry) {
     // Every criterion, not just one — the rubric has two (Technical,
     // Presentation, created in T2 above) and submit rejects a partial score.
-    await judge1.put(`/judging/scores/${gateEntry.assignment.id}`, {
+    await organizer.put(`/judging/scores/${gateEntry.assignment.id}`, {
       criterionScores: rubric.body.criteria.map((c) => ({ rubricCriterionId: c.id, value: 4 })),
     });
-    await judge1.post(`/judging/scores/${gateEntry.assignment.id}/submit`);
+    await organizer.post(`/judging/scores/${gateEntry.assignment.id}/submit`);
   }
   const publishAfterScoring = await organizer.post(`/events/${eventId}/results/publish`);
   record(
@@ -722,6 +809,13 @@ async function main() {
   }
 
   // --- Bonus: pairwise mode ---------------------------------------------------
+  // Generous, comfortable windows at creation — found live, a short window
+  // sized to "how long setup should take" is fragile in practice (one
+  // client hitting the sign-in rate limit alone burns an 8s retry wait in
+  // the client's own login() backoff, blowing past any reasonable guess).
+  // Instead, both windows get PATCHed to "now" in one atomic call right
+  // before the first judging action, once every submission below is
+  // already safely in — see that PATCH further down.
   const pairwiseEvent = await organizer.post("/events", {
     slug: `${slug}-pairwise`,
     name: "Pairwise Test Event",
@@ -730,8 +824,8 @@ async function main() {
     registrationCloseAt: isoDaysFromNow(5),
     submissionOpenAt: isoDaysAgo(1),
     submissionCloseAt: isoDaysFromNow(5),
-    judgingOpenAt: isoDaysAgo(1),
-    judgingCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysFromNow(5),
+    judgingCloseAt: isoDaysFromNow(6),
     status: "judging",
     scoringMode: "pairwise",
   });
@@ -776,6 +870,17 @@ async function main() {
   await participant7.post(`/submissions/${pwSubB.body.id}/submit`);
   void pwTeamA;
   void pwTeamB;
+
+  // FR-EVT-01/02 judging window — compare() is gated the same as scoring
+  // (see assertJudgingWindowOpen). Both submissions are safely in now, so
+  // atomically pull both windows back to "now" — no arbitrary wait, no
+  // guessing how long setup took; ordering (FR-EVT-02) holds because both
+  // move together, and FR-EVT-03 doesn't object since "now" is already
+  // after both submissions' submittedAt.
+  await organizer.patch(`/events/${pairwiseEvent.body.id}`, {
+    submissionCloseAt: new Date().toISOString(),
+    judgingOpenAt: new Date().toISOString(),
+  });
 
   const nextPair = await organizer.get(
     `/events/${pairwiseEvent.body.id}/pairwise/next?trackId=${pwTrack.body.id}`,

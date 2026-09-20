@@ -12,7 +12,7 @@ interface MyTeamRow {
   teamName: string;
   eventId: string;
   eventName: string;
-  eventStatus: EventStatus;
+  eventDisplayStatus: EventStatus;
 }
 
 export default function MyTeamsPage() {
@@ -52,7 +52,7 @@ export default function MyTeamsPage() {
               <div className="text-sm font-medium text-ink">{r.teamName}</div>
               <div className="text-xs leading-normal text-muted">{r.eventName}</div>
             </div>
-            <StatusBadge status={r.eventStatus} />
+            <StatusBadge status={r.eventDisplayStatus} />
           </Link>
         ))}
       </div>

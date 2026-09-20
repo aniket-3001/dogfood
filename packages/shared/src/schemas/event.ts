@@ -30,6 +30,15 @@ export const Event = z.object({
   judgingCloseAt: z.string().datetime(),
   resultsPublishAt: z.string().datetime().nullable(),
   status: EventStatus,
+  // Computed fresh on every read from `status` + the window timestamps
+  // above, never stored or client-supplied — see EventsService's
+  // computeDisplayStatus. `status` itself stays exactly what the organizer
+  // set (draft / results_published / archived are genuine manual actions);
+  // this is what the UI should actually render as the event's current
+  // phase, since the three in-between status values (registration_open /
+  // submissions_open / judging) drift stale the moment nobody remembers to
+  // update them by hand.
+  displayStatus: EventStatus,
   galleryVisibility: GalleryVisibility,
   votingMode: VotingMode,
   votingAccess: VotingAccess,
@@ -38,7 +47,7 @@ export const Event = z.object({
 });
 export type Event = z.infer<typeof Event>;
 
-export const CreateEventInput = Event.omit({ id: true, status: true })
+export const CreateEventInput = Event.omit({ id: true, status: true, displayStatus: true })
   .extend({
     status: EventStatus.default("draft"),
     galleryVisibility: GalleryVisibility.default("hidden"),

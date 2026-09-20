@@ -151,7 +151,7 @@ function EventsPageInner() {
                 <span className="absolute inset-y-0 left-0 w-1 bg-pulse opacity-0 transition group-hover:opacity-100" />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={event.status} />
+                    <StatusBadge status={event.displayStatus} />
                     {isNew && (
                       <span
                         data-testid="event-new-badge"

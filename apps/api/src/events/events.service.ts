@@ -2,9 +2,11 @@ import type {
   CreateEventInput,
   CreateTrackInput,
   CurrentUser,
+  EventStatus,
   UpdateEventInput,
 } from "@hackpulse/shared";
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -57,6 +59,54 @@ function withParsedDates<T extends Partial<Record<DateField, string | null | und
   return out as Omit<T, DateField> & { [K in DateField & keyof T]: Date | null | undefined };
 }
 
+// Found live, discussed with the user: the stored `status` only genuinely
+// gates two things (draft's public-visibility, results_published's results-
+// visibility) — see FR-EVT-05 — so the three in-between values were just an
+// organizer-picked label with nothing keeping it in sync with reality. This
+// computes what the UI should actually show instead, fresh on every read,
+// from the window timestamps rather than a value someone has to remember to
+// update. draft/results_published/archived are real, manually-triggered
+// states and pass through unchanged. The other three are derived by taking
+// the latest phase reached, checked newest-first — this assumes the windows
+// are sequential (registration ≤ submissions ≤ judging), which the new
+// judgingOpenAt-vs-submissionCloseAt validation on create/update now
+// guarantees going forward, and which every real seeded event already does.
+export function computeDisplayStatus(event: {
+  status: EventStatus;
+  submissionOpenAt: Date;
+  judgingOpenAt: Date;
+}): EventStatus {
+  if (
+    event.status === "draft" ||
+    event.status === "results_published" ||
+    event.status === "archived"
+  ) {
+    return event.status;
+  }
+  const now = Date.now();
+  if (now >= event.judgingOpenAt.getTime()) {
+    return "judging";
+  }
+  if (now >= event.submissionOpenAt.getTime()) {
+    return "submissions_open";
+  }
+  return "registration_open";
+}
+
+// FR-EVT-02 — judging shouldn't be able to start before submissions are
+// done; discussed with the user after finding nothing enforced this
+// ordering (the seed data always has it right, but only by convention).
+function assertJudgingNotBeforeSubmissionClose(judgingOpenAt: Date, submissionCloseAt: Date) {
+  if (judgingOpenAt < submissionCloseAt) {
+    throw new BadRequestException({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "judgingOpenAt cannot be before submissionCloseAt",
+      },
+    });
+  }
+}
+
 @Injectable()
 export class EventsService {
   constructor(@Inject(DB) private readonly db: Database) {}
@@ -77,6 +127,11 @@ export class EventsService {
         },
       });
     }
+    assertJudgingNotBeforeSubmissionClose(
+      new Date(input.judgingOpenAt),
+      new Date(input.submissionCloseAt),
+    );
+
     const ownerUserId = currentUser.id;
     return this.db.transaction(async (tx) => {
       const [event] = await tx
@@ -90,7 +145,7 @@ export class EventsService {
         role: "organizer",
       });
 
-      return event;
+      return { ...event, displayStatus: computeDisplayStatus(event) };
     });
   }
 
@@ -216,6 +271,7 @@ export class EventsService {
 
     const itemsWithSummary = items.map((e) => ({
       ...e,
+      displayStatus: computeDisplayStatus(e),
       submissionCount: submissionCountByEvent.get(e.id) ?? 0,
       prizeNames: prizeNamesByEvent.get(e.id) ?? [],
     }));
@@ -286,7 +342,7 @@ export class EventsService {
       throw new NotFoundException();
     }
 
-    return event;
+    return { ...event, displayStatus: computeDisplayStatus(event) };
   }
 
   // FR-EVT-03 — structural changes are constrained so they can't
@@ -318,6 +374,14 @@ export class EventsService {
       }
     }
 
+    // Validated against the resulting state, not just the input in
+    // isolation — an update might only touch one of the two fields, so
+    // whichever wasn't supplied falls back to its existing stored value.
+    assertJudgingNotBeforeSubmissionClose(
+      input.judgingOpenAt ? new Date(input.judgingOpenAt) : existing.judgingOpenAt,
+      input.submissionCloseAt ? new Date(input.submissionCloseAt) : existing.submissionCloseAt,
+    );
+
     const [updated] = await this.db
       .update(events)
       .set({
@@ -327,7 +391,7 @@ export class EventsService {
       .where(eq(events.id, eventId))
       .returning();
 
-    return updated;
+    return { ...updated, displayStatus: computeDisplayStatus(updated) };
   }
 
   // Public — a participant needs to see track options before choosing one
