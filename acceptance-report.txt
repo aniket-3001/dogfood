@@ -1,5 +1,5 @@
 HackPulse acceptance report
-Generated: 2026-09-20T02:11:01.665Z, by scripts/acceptance-check.mjs
+Generated: 2026-09-20T09:20:03.935Z, by scripts/acceptance-check.mjs
 Run against a real docker compose stack (Postgres, Redis, API, web), not mocked.
 
 No suite was separately provided to check against, so this repository's own
@@ -39,6 +39,9 @@ Acceptance check starting against http://localhost:3001/api/v1 / http://localhos
 [PASS] T2: Live progress dashboard reflects a submitted score
 [PASS] T2: Cross-judge normalization proof endpoint responds: HTTP 200
 [PASS] T2: CSV export (scores)
+[PASS] T2: FR-JASSIGN-02: algorithmic assignment excludes a same-workplace judge: conflicted excluded: true, clean included: true
+[PASS] T2: FR-JASSIGN-02: manual assignment reports the conflict, doesn't block force override: {"submissionId":"81dbb3b6-fb35-4b38-8bbd-8ef0607df7d2","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","reason":"conflict of interest: judge shares a declared workplace with a team member"}
+[PASS] T2: FR-JASSIGN-02: force:true overrides the conflict for that pair: {"created":[{"id":"3efad89b-6eef-4101-a310-764306e99b53","eventId":"5347be09-d924-474c-8021-9ab6a8f390e6","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","submissionId":"81dbb3b6-fb35-4b38-8bbd-8ef0607df7d2","status":"assigned","assignedByUserId":"y5yKbQjpSkkS5ly2C4S7T8X08Z49kEVQ","assignedAt":"2026-09-20T09:16:02.039Z"}],"skipped":[]}
 [PASS] T3: Voting ballot endpoint reachable: HTTP 200
 [PASS] T3: Quadratic vote cast (4 votes): HTTP 201
 [PASS] T3: Comment on a gallery project: HTTP 201
@@ -53,19 +56,20 @@ Acceptance check starting against http://localhost:3001/api/v1 / http://localhos
 [PASS] T4: Bulk archive import (round trip, independent copy): HTTP 201
 [PASS] Bonus: Pairwise mode: next-pair endpoint returns a comparison: HTTP 200
 [PASS] Bonus: Pairwise mode: comparison recorded: HTTP 201
+[PASS] Bonus: Pairwise mode: TrackScopeGuard denies a judge scoped to a different track on this same event: HTTP 403
 [PASS] Bonus: API First: OpenAPI spec served live with real paths: HTTP 200, 78 paths
 [PASS] smoke: Web app root reachable: HTTP 200
 
 === Tier-by-tier summary ===
 setup: 1/1 passed
 T1: 13/13 passed
-T2: 11/11 passed
+T2: 14/14 passed
 T3: 7/7 passed
 T4: 5/5 passed
-Bonus: 3/3 passed
+Bonus: 4/4 passed
 smoke: 1/1 passed
 
-Total: 41/41 checks passed.
+Total: 45/45 checks passed.
 
 This is a self-built script exercising the same API the UI calls, not the organizers'
 published acceptance suite (which does not exist yet as of this writing, see .dogfood.toml).

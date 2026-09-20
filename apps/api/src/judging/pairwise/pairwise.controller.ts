@@ -1,9 +1,10 @@
 import { type CurrentUser as CurrentUserType, PairwiseCompareInput } from "@hackpulse/shared";
-import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
 
 import { CurrentUser } from "../../auth/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
+import { TrackScopeGuard } from "../guards/track-scope.guard";
 import { PairwiseService } from "./pairwise.service";
 
 @Controller("events/:eventId/pairwise")
@@ -12,6 +13,7 @@ export class PairwiseController {
 
   @Get("next")
   @Roles("judge")
+  @UseGuards(TrackScopeGuard)
   next(
     @Param("eventId") eventId: string,
     @Query("trackId") trackId: string,
@@ -22,6 +24,7 @@ export class PairwiseController {
 
   @Post("compare")
   @Roles("judge")
+  @UseGuards(TrackScopeGuard)
   compare(
     @Param("eventId") eventId: string,
     @Body(new ZodValidationPipe(PairwiseCompareInput)) body: PairwiseCompareInput,

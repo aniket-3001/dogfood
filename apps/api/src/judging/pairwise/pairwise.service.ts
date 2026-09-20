@@ -1,14 +1,7 @@
 import type { PairwiseCompareInput } from "@hackpulse/shared";
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, desc, eq } from "drizzle-orm";
 
-import { JudgeTrackScopeService } from "../../common/judge-track-scope.service";
 import type { Database } from "../../db/client";
 import { pairwiseComparisons, pairwiseRankings, submissions } from "../../db/schema";
 import { DB } from "../../db/tokens";
@@ -17,23 +10,15 @@ import { bootstrapConfidenceIntervals, type Comparison, rank } from "./bradley-t
 
 @Injectable()
 export class PairwiseService {
-  constructor(
-    @Inject(DB) private readonly db: Database,
-    private readonly judgeTrackScope: JudgeTrackScopeService,
-  ) {}
-
-  private async assertJudgeScoped(eventId: string, trackId: string, judgeUserId: string) {
-    const scoped = await this.judgeTrackScope.isScoped(eventId, judgeUserId, trackId);
-    if (!scoped) {
-      throw new ForbiddenException();
-    }
-  }
+  constructor(@Inject(DB) private readonly db: Database) {}
 
   // FR-PAIR-03 — prefers pairs this judge hasn't seen, weighted toward the
   // submissions they've compared least, rather than pure random sampling.
+  // Track scope is enforced by TrackScopeGuard before this ever runs
+  // (guards/track-scope.guard.ts) — same trust boundary as
+  // AssignmentOwnershipGuard/ScoringService elsewhere in this module:
+  // authorization lives in the guard, not duplicated here.
   async getNextPair(eventId: string, trackId: string, judgeUserId: string) {
-    await this.assertJudgeScoped(eventId, trackId, judgeUserId);
-
     const subs = await this.db
       .select()
       .from(submissions)
@@ -83,9 +68,8 @@ export class PairwiseService {
     return { submissionA: sorted[0], submissionB: sorted[1] };
   }
 
+  // Track scope enforced by TrackScopeGuard, same as getNextPair above.
   async compare(eventId: string, input: PairwiseCompareInput, judgeUserId: string) {
-    await this.assertJudgeScoped(eventId, input.trackId, judgeUserId);
-
     const subs = await this.db
       .select({ id: submissions.id })
       .from(submissions)

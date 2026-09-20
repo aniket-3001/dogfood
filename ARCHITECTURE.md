@@ -62,7 +62,7 @@ apps/api/src/
 │   ├── scoring.*            # FR-SCORE-02..05
 │   ├── normalization.service.ts  # FR-NORM — z-score engine
 │   ├── results.controller.ts     # organizer-only rubric results + normalization-proof
-│   ├── guards/assignment-ownership.guard.ts  # the score-isolation guard (see §6)
+│   ├── guards/assignment-ownership.guard.ts, track-scope.guard.ts  # the isolation guards (see §6)
 │   └── pairwise/            # FR-PAIR — Bradley-Terry engine + next-pair selection
 ├── voting/          # FR-VOTE — single/quadratic, seeded ballot shuffle
 ├── comments/        # FR-COMMENT
@@ -80,7 +80,7 @@ apps/api/src/
 └── main.ts          # single bootstrap entrypoint — see ADR-007 for why there is no separate worker.ts yet
 ```
 
-**Authorization is enforced by two guard classes, not scattered per-module.** `RolesGuard` (`common/guards`) is the general case: every controller method declares its required role(s) via `@Roles()`, and the guard resolves the caller's role for the event in the route (`:eventId`) against `event_roles` before the handler ever runs. `AssignmentOwnershipGuard` (`judging/guards`) is the one place the general case doesn't fit — a score/assignment route is keyed by `:assignmentId`, not `:eventId`, so it resolves the assignment first and then checks judge-ownership or organizer/admin override. Both guards are unit-tested in isolation from HTTP (12 test cases between them), which is what makes FR-ROLE-01..05 a backend property instead of a per-endpoint habit.
+**Authorization is enforced by three guard classes, not scattered per-module.** `RolesGuard` (`common/guards`) is the general case: every controller method declares its required role(s) via `@Roles()`, and the guard resolves the caller's role for the event in the route (`:eventId`) against `event_roles` before the handler ever runs. Two more cover the cases the general case doesn't fit, both in `judging/guards`: `AssignmentOwnershipGuard` for a score/assignment route keyed by `:assignmentId` rather than `:eventId` (resolves the assignment first, then checks judge-ownership or organizer override), and `TrackScopeGuard` for a judge-role route keyed by a track directly rather than an owned assignment — pairwise's `next`/`compare` (resolves `judge_track_scopes` for the caller and that specific track). All three guards are unit-tested in isolation from HTTP (23 test cases across them), which is what makes FR-ROLE-01..05 a backend property instead of a per-endpoint habit.
 
 ## 5. Request Flows
 
@@ -143,11 +143,14 @@ Same reasoning as 5.2: `PairwiseService.compare` calls `recompute` directly (`ap
 
 ## 6. Authorization Model
 
-Enforcement sits in three composable guards, applied in order:
+Enforcement sits in composable guards, applied in order: two global (`AuthGuard`, `RolesGuard`), plus one of two track/ownership guards depending on how a judge-role route is keyed.
 
 1. **`AuthGuard`** — valid, unexpired, unrevoked session → attaches `CurrentUser`.
 2. **`RolesGuard`** — reads `@Roles('organizer','admin')` metadata; resolves the caller's role for the `:eventId` in the route against `event_roles`; `admin` (global) always passes.
-3. **`TrackScopeGuard`** — for judge-role routes only: resolves `:submissionId` → `track_id`, checks `judge_track_scopes`; absence of a scope row is a deny, not an empty result (FR-ROLE-02/03/05).
+3. **`AssignmentOwnershipGuard`** — for score/assignment routes keyed by `:assignmentId` (`scoring.controller.ts`): resolves the assignment, then requires either an organizer of that assignment's event or the judge it was actually assigned to. Track scope isn't separately re-checked here because it doesn't need to be: `AssignmentsService` never creates an assignment for a judge outside their `judge_track_scopes` for that submission's track in the first place, so ownership of the assignment _is_ proof of track scope, structurally.
+4. **`TrackScopeGuard`** — for judge-role routes keyed by a track directly rather than an owned assignment (pairwise's `next`/`compare`, `pairwise.controller.ts`): resolves `:trackId` (param, query, or body — whichever the route carries it in) against `judge_track_scopes` for the caller. Same "absence of a scope row is a deny, not an empty result" posture (FR-ROLE-02/03/05).
+
+Found live: this section previously described `TrackScopeGuard` as the _only_ judge-facing guard, resolving `:submissionId → track_id`. No file by that name existed anywhere in the codebase — pairwise's routes had the identical check, but as an imperative `assertJudgeScoped()` call inside `PairwiseService` itself, easy to forget on a future new route since nothing declarative enforced it was ever called. `TrackScopeGuard` is now a real guard class, applied via `@UseGuards()` exactly like `AssignmentOwnershipGuard`, and the redundant in-service check was removed once it existed (same trust boundary as `ScoringService`, which has never duplicated `AssignmentOwnershipGuard`'s check either).
 
 A denied request returns `403` with no information about whether the resource exists at all beyond what the caller is already authorized to know — this is what makes "if I can curl another judge's scores it is not isolation" fail closed rather than fail informative.
 
