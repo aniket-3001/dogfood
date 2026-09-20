@@ -72,13 +72,10 @@ export class GalleryService {
       .limit(limit + 1);
 
     const hasMore = rows.length > limit;
-    // Found live alongside the same leak on GET /submissions/:id:
     // contentHash is an internal duplicate-detection fingerprint
-    // (findDuplicates(), organizer-only) that has no reason to reach a
-    // gallery viewer. This listing is inherently the public-facing view —
-    // an organizer auditing duplicates uses the dedicated report, not
-    // this endpoint — so it's stripped unconditionally here rather than
-    // branching on privilege the way the single-submission GET does.
+    // (findDuplicates(), organizer-only) with no reason to reach a gallery
+    // viewer, so it's stripped unconditionally here rather than branching
+    // on privilege the way the single-submission GET does.
     const items = rows
       .slice(0, limit)
       .map(({ submission: { contentHash: _contentHash, ...rest } }) => rest);
@@ -93,7 +90,7 @@ export class GalleryService {
     };
   }
 
-  // FR-WIDGET-01 — an embed has no viewer identity to check, so it only
+  // FR-WIDGET-01: an embed has no viewer identity to check, so it only
   // ever renders for a fully public ("open") gallery, never
   // "participants_only" (there's no participant to authenticate as an
   // anonymous iframe embed) or "hidden".

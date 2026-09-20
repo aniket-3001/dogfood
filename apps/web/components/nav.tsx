@@ -18,10 +18,8 @@ interface SearchResults {
   usersHasMore: boolean;
 }
 
-// A real cross-entity quick-find (events, projects, people), not just a
-// shortcut into the events list — found live: the events list already
-// had its own search box, so a second one here that only searched events
-// too was pure duplication. This one covers what that box can't.
+// Searches across events, projects, and people, not just events: the
+// events list page already has its own events-only search box.
 function NavSearch() {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);

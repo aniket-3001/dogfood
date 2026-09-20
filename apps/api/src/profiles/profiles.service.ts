@@ -32,7 +32,7 @@ export class ProfilesService {
     private readonly audit: AuditService,
   ) {}
 
-  // A user who has never touched their profile has no row at all — return
+  // A user who has never touched their profile has no row at all; return
   // the same shape a fresh one would have rather than 404ing, so the
   // owner's own edit form always has something to render.
   async getMine(userId: string): Promise<Profile> {
@@ -60,13 +60,11 @@ export class ProfilesService {
     return created;
   }
 
-  // FR-scope note (this feature has no FR-id yet): a non-owner, non-admin
-  // caller only ever sees fields the owner put in visibleFields — name is
-  // the one exception, always shown, since it's needed just to identify
-  // whose profile this is (same posture as a team member's name
-  // elsewhere in this app). A user with no profile row yet still resolves
-  // (just name, nothing else) rather than 404ing, since "hasn't filled
-  // out a profile" isn't the same as "doesn't exist."
+  // A non-owner, non-admin caller only sees fields the owner put in
+  // visibleFields; name is the one exception, always shown, since it's
+  // needed to identify whose profile this is. A user with no profile row
+  // yet still resolves (name only) rather than 404ing: "hasn't filled out
+  // a profile" isn't the same as "doesn't exist."
   async getPublic(
     targetUserId: string,
     isPrivileged: boolean,
@@ -79,10 +77,9 @@ export class ProfilesService {
     if (!u) {
       throw new NotFoundException();
     }
-    // Only ever attached for an admin requester — never returned to the
-    // profile's own owner (unless they're also an admin) or anyone else.
-    // This is what lets an admin see/grant organizer access from a user's
-    // profile page without a separate admin panel existing anywhere.
+    // Only attached for an admin requester, letting an admin see/grant
+    // organizer access from a user's profile page without a separate
+    // admin panel existing anywhere.
     const adminFields = requesterIsAdmin
       ? { isAdmin: u.isAdmin ?? false, canOrganizeEvents: u.canOrganizeEvents ?? false }
       : {};
@@ -119,7 +116,7 @@ export class ProfilesService {
     return result;
   }
 
-  // Admin-only (enforced in the controller) — grants or revokes the
+  // Admin-only (enforced in the controller): grants or revokes the
   // site-wide "may create/organize events" capability on a non-admin user.
   async setOrganizerStatus(
     targetUserId: string,
@@ -135,7 +132,7 @@ export class ProfilesService {
     }
     await this.db.update(user).set({ canOrganizeEvents }).where(eq(user.id, targetUserId));
 
-    // FR-ABUSE-05 "role change" — no eventId, this is a site-wide
+    // FR-ABUSE-05 "role change": no eventId, this is a site-wide
     // capability, not a per-event role, so it lands in AuditService's
     // GLOBAL partition. Distinct action name from event_role.* since it
     // isn't a per-event role at all.

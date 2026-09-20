@@ -18,13 +18,10 @@ export class JudgesService {
     private readonly judgeTrackScope: JudgeTrackScopeService,
   ) {}
 
-  // FR-JASSIGN-01 — there is no email provider (NFR-OPS-01: no external
-  // service dependency), so this can't send mail either; the judge finds
-  // out via the notifications bell instead. Found live: this used to grant
-  // the judge role immediately, synchronously, the instant an organizer
-  // submitted the form — no consent step, no way to decline. Delegates to
-  // EventRoleInvitesService (role="judge" fixed) — same pending-invite
-  // state machine co-organizer invites use, built once rather than twice.
+  // FR-JASSIGN-01: no email provider (NFR-OPS-01), so this can't send
+  // mail either; the judge finds out via the notifications bell instead.
+  // Delegates to EventRoleInvitesService (role="judge" fixed), the same
+  // pending-invite state machine co-organizer invites use.
   invite(eventId: string, invitedByUserId: string, input: InviteJudgeInput) {
     return this.invites.invite(eventId, invitedByUserId, "judge", input.email, input.trackIds);
   }
@@ -41,10 +38,10 @@ export class JudgesService {
     return this.invites.listForEvent(eventId, "judge");
   }
 
-  // The organizer judging their own event — clicking this on their own
+  // The organizer judging their own event: clicking this on their own
   // dashboard already is consent, so unlike invite() this grants the role
   // directly, no pending state, no invite row. @Roles("organizer") in the
-  // controller is what proves it's actually them and actually their event.
+  // controller proves it's actually them and actually their event.
   async selfJudge(eventId: string, organizerUserId: string, input: SelfJudgeInput) {
     const validTracks = await this.db
       .select({ id: tracks.id })
@@ -80,7 +77,7 @@ export class JudgesService {
     await this.judgeTrackScope.addTrackScopes(role.id, input.trackIds);
 
     if (isNewGrant) {
-      // FR-ABUSE-05 "role change" — logged only for the actual grant, not
+      // FR-ABUSE-05 "role change": logged only for the actual grant, not
       // every subsequent call that just adds more tracks to an existing
       // self-judge role.
       await this.audit.log({
@@ -96,7 +93,7 @@ export class JudgesService {
   }
 
   // Deletes the eventRole (cascades judgeTrackScopes) and this judge's
-  // assignments for the event — judgeAssignments.judgeUserId points at
+  // assignments for the event: judgeAssignments.judgeUserId points at
   // user.id, not eventRoles, so it wouldn't otherwise be cleaned up.
   // Cascades scores/criterionScores/scoreRevisions for those assignments;
   // the frontend confirms with the organizer before calling this.
@@ -124,7 +121,7 @@ export class JudgesService {
       await tx.delete(eventRoles).where(eq(eventRoles.id, eventRoleId));
     });
 
-    // FR-ABUSE-05 "role change" — actor is the organizer who removed them,
+    // FR-ABUSE-05 "role change": actor is the organizer who removed them,
     // not the judge themselves (unlike the grant side, this isn't
     // self-consented).
     await this.audit.log({

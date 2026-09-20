@@ -7,7 +7,7 @@ import { DB } from "../db/tokens";
 import { latestByKey } from "./latest-by-key.util";
 
 // Below this, a judge's per-submission z-scores are treated as identical
-// for divergence purposes — avoids flagging "-0.28 vs -0.31" as somehow
+// for divergence purposes: avoids flagging "-0.28 vs -0.31" as somehow
 // different from a true tie due to floating-point noise.
 const NEAR_ZERO_VARIANCE_THRESHOLD = 0.001;
 // Fewer shared submissions than this and a correlation coefficient is
@@ -15,7 +15,7 @@ const NEAR_ZERO_VARIANCE_THRESHOLD = 0.001;
 const MIN_SHARED_SUBMISSIONS_FOR_CORRELATION = 3;
 // Pearson correlation below this between a judge's own z-scores and their
 // peers' mean z-score on the same submissions is treated as "systematic
-// divergence," not just disagreement — a judge who's simply pickier scores
+// divergence," not just disagreement: a judge who's simply pickier scores
 // everything lower but still ranks submissions the same way as peers,
 // which normalization already corrects for; this catches a judge whose
 // *relative ordering* of submissions runs opposite to consensus.
@@ -36,7 +36,7 @@ function pearsonCorrelation(a: number[], b: number[]): number {
     varB += db * db;
   }
   // Either side has zero variance (e.g. a near-zero-variance judge, whose
-  // z-scores are already flagged separately) — no ordering signal to
+  // z-scores are already flagged separately): no ordering signal to
   // correlate, so no divergence claim either way.
   if (varA === 0 || varB === 0) {
     return 0;
@@ -47,19 +47,19 @@ function pearsonCorrelation(a: number[], b: number[]): number {
 /**
  * Cross-judge normalization (FR-NORM). Method: per-judge z-score.
  *
- * Raw weighted scores are not comparable across judges — a judge who
+ * Raw weighted scores are not comparable across judges: a judge who
  * scores everything a 4 and one who scores everything a 2 are not
  * necessarily disagreeing about quality, they may just anchor differently.
  * For each judge j, over every score they've submitted under this rubric,
  * compute their own mean μ_j and population standard deviation σ_j. A raw
- * score r from judge j normalizes to (r − μ_j) / σ_j — how many of *that
+ * score r from judge j normalizes to (r − μ_j) / σ_j, how many of *that
  * judge's own* standard deviations above or below their personal average
  * this particular score is. A submission's normalized score is the mean of
  * its normalized scores across every judge who scored it, which is what
  * gets ranked. σ_j = 0 (a judge who gave every score they've submitted the
- * same value) normalizes to 0 — the "everyone's a 3" judge stops moving
+ * same value) normalizes to 0: the "everyone's a 3" judge stops moving
  * anyone's rank rather than dividing by zero or being silently averaged in
- * at face value; JUDGING.md documents this as the deliberate answer to the
+ * at face value. JUDGING.md documents this as the deliberate answer to the
  * low-effort-judging failure mode named in the brief. See
  * `getNormalizationProof` for the raw-vs-normalized-vs-rank-change view.
  */

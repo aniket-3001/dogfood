@@ -15,7 +15,7 @@ describe("seededShuffle", () => {
     expect(a).not.toEqual(b);
   });
 
-  it("is a permutation — same elements, same length", () => {
+  it("is a permutation: same elements, same length", () => {
     const shuffled = seededShuffle(items, "event-1|voter-3");
     expect(shuffled).toHaveLength(items.length);
     expect([...shuffled].sort()).toEqual([...items].sort());

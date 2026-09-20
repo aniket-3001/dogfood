@@ -11,12 +11,12 @@ import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { JudgesService } from "./judges.service";
 
 // Empty @Controller() + full literal path per method, same pattern as
-// TeamsController/OrganizersController — this module needs multiple
+// TeamsController/OrganizersController: this module needs multiple
 // event-scoped route shapes (events/:eventId/judges,
 // events/:eventId/judge-invites/:inviteId/...), which a single
 // @Controller(prefix) can't express. The current user's own pending
-// invites live on OrganizersController now (users/me/event-invites) since
-// that list spans both judge and co-organizer invites, not just judges'.
+// invites live on OrganizersController (users/me/event-invites) since
+// that list spans both judge and co-organizer invites.
 @Controller()
 export class JudgesController {
   constructor(private readonly judges: JudgesService) {}

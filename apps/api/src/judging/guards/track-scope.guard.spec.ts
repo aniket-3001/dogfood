@@ -59,7 +59,7 @@ describe("TrackScopeGuard", () => {
     );
   });
 
-  it("denies a judge not scoped to the requested track — the core isolation property", async () => {
+  it("denies a judge not scoped to the requested track: the core isolation property", async () => {
     const guard = new TrackScopeGuard(makeJudgeTrackScope([TRACK_A]));
     await expect(
       guard.canActivate(makeContext(judge("judge-a"), { query: TRACK_B })),

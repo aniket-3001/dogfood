@@ -43,8 +43,7 @@ const FEATURES = [
   },
 ];
 
-// A small fade+slide-up shared by every scroll-revealed block below — the
-// hidden pre-reveal state only ever applies under motion-safe:, so a
+// The pre-reveal hidden state only applies under motion-safe:, so a
 // reduced-motion visitor always sees the plain, fully visible state.
 function revealClass(revealed: boolean): string {
   return revealed
@@ -52,16 +51,13 @@ function revealClass(revealed: boolean): string {
     : "transition-all duration-700 ease-out motion-safe:opacity-0 motion-safe:translate-y-6";
 }
 
-// Per-hero-shape scroll parallax rate — small and varied so it reads as
-// depth rather than a single block moving. Capped in the scroll handler so
-// it never drifts far from the hero even on a long scroll.
+// Small and varied per shape so it reads as depth rather than a single
+// block moving; capped in the scroll handler so it never drifts far.
 const HERO_PARALLAX_RATES = [0.16, 0.22, 0.12, 0.18];
 
-// This is the marketing landing page — the actual events browser lives
-// at /events (linked from the nav and both CTAs below). Kept separate on
-// purpose: a first-time visitor and a returning participant want
-// different things from "/", and cramming both onto one page was making
-// neither work well.
+// The actual events browser lives at /events (linked from the nav and
+// both CTAs below). Kept separate on purpose: a first-time visitor and a
+// returning participant want different things from "/".
 export default function HomePage() {
   const { user } = useAuth();
   const { theme } = useTheme();
@@ -113,19 +109,12 @@ export default function HomePage() {
 
   return (
     <div>
-      {/* Hero — a handful of decorative accents built from the app's own
-          brand shapes (the nav dot, simple rings/squares in the existing
-          palette), not stock illustration or generic clipart. Hidden
-          below sm: at hero-text width they'd sit on top of the copy
-          instead of around it. Each shape is two nested spans: the outer
-          one gets a scroll-linked translateY (parallax, set imperatively
-          in the effect above — cheap, no re-render per scroll frame), the
-          inner one keeps its existing idle drift/spin animation. Two
-          different things both writing to `transform` would otherwise
-          fight over the same property. The heading/subtext/CTAs fade+slide
-          up once on mount (hero-in), staggered — this is a one-time
-          entrance, not scroll-triggered; the hero is meant to be visible
-          immediately. */}
+      {/* Decorative accents hidden below sm: at hero-text width they'd sit
+          on top of the copy instead of around it. Each shape is two nested
+          spans so the scroll-linked parallax translateY and the idle
+          drift/spin animation don't both fight over `transform` on the
+          same element. Heading/subtext/CTAs fade in once on mount, not
+          scroll-triggered, since the hero should be visible immediately. */}
       <section className="relative overflow-hidden py-10 text-center sm:py-16">
         <span
           ref={(el) => {

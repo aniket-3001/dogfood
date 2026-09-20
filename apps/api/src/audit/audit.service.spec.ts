@@ -84,7 +84,7 @@ describe("AuditService.verifyChain", () => {
 
   it("detects a deleted/reordered entry (broken prevHash link)", async () => {
     const rows = makeChain("event-1", ["a", "b", "c"]);
-    rows.splice(1, 1); // remove the middle entry — link from a→c is now broken
+    rows.splice(1, 1); // remove the middle entry: link from a→c is now broken
     const service = new AuditService(makeDb(rows));
     const result = await service.verifyChain("event-1");
     expect(result.valid).toBe(false);
@@ -92,11 +92,9 @@ describe("AuditService.verifyChain", () => {
   });
 
   it("is unaffected by jsonb reordering metadata keys on read", async () => {
-    // Postgres's jsonb column type does not preserve object key insertion
-    // order. Simulate that exactly: compute the hash once against metadata
-    // in one key order (as if at write time), then verify a "row read
-    // back" whose metadata has the identical values in a different key
-    // order (as if jsonb normalized it) — content unchanged, order changed.
+    // jsonb doesn't preserve key insertion order: compute the hash against
+    // metadata in one key order, then verify a "row read back" with the
+    // same values in a different key order, content unchanged, order changed.
     const base = {
       eventId: "event-1",
       actorUserId: "user-1",

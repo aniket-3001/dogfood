@@ -15,7 +15,7 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-// FR-WIDGET-01 — a minimal, theme-aware, iframe-able snapshot of the
+// FR-WIDGET-01: a minimal, theme-aware, iframe-able snapshot of the
 // gallery. Deliberately dependency-free inline HTML/CSS: an embed target
 // shouldn't need its own build step or CDN fetch to render.
 export function renderGalleryWidget(

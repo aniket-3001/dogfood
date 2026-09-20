@@ -18,11 +18,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
     credentials: "same-origin",
     headers: {
-      // Fastify's JSON body parser rejects an empty body when
-      // content-type is application/json ("Body cannot be empty when
-      // content-type is set to 'application/json'") — found live via
-      // submit/publish, both no-body POSTs. Only claim JSON when we're
-      // actually sending a body.
+      // Fastify rejects an empty body when Content-Type is
+      // application/json, so only claim JSON when we're actually sending one.
       ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
     },
@@ -49,19 +46,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return text ? (JSON.parse(text) as T) : (undefined as T);
 }
 
-// ADR-002 — this is the only place apps/web talks to @hackpulse/api. Every
-// call goes through the same-origin /api/v1/* proxy
-// (app/api/v1/[...path]/route.ts), never a direct cross-origin fetch.
-// `body ?? {}` matters here, not just `body`: a caller that omits the body
-// argument entirely (submit, publish, sign-out — actions, not data) must
-// still send *some* non-empty JSON, never an empty request body. Fastify's
-// own routes reject Content-Type: application/json paired with a truly
-// empty body ("Body cannot be empty..."), but Better Auth's native routes
-// (e.g. /auth/sign-out) go the other way and require Content-Type:
-// application/json even when there's nothing to say — found live when
-// sign-out silently 415'd and the button appeared to do nothing. Sending
-// "{}" satisfies both: never empty, and routes with no @Body() parameter
-// simply never look at it.
+// ADR-002 — this is the only place apps/web talks to @hackpulse/api, always
+// through the same-origin /api/v1/* proxy (app/api/v1/[...path]/route.ts),
+// never a direct cross-origin fetch. `body ?? {}` sends "{}" for callers
+// that omit a body (submit, publish, sign-out): Fastify rejects an empty
+// body with Content-Type: application/json, while Better Auth's native
+// routes require that header even with nothing to say. "{}" satisfies both.
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>

@@ -22,13 +22,11 @@ interface RequestLike {
 
 /**
  * FR-ROLE-02/03/05 — a score/assignment route is reachable only by the
- * judge it was assigned to, or an organizer/admin of that event. This is
- * what makes "a judge must never see another judge's scores, a track judge
- * must never see another track" a backend property on these routes:
+ * judge it was assigned to, or an organizer/admin of that event. Since
  * assignments are only ever created within a judge's scoped track
- * (AssignmentsService), so ownership of the assignment *is* track scope
+ * (AssignmentsService), ownership of the assignment *is* track scope
  * here. A mismatch is 403 for an authenticated stranger, 404 for a
- * nonexistent assignment — never a filtered/empty success.
+ * nonexistent assignment, never a filtered/empty success.
  */
 @Injectable()
 export class AssignmentOwnershipGuard implements CanActivate {

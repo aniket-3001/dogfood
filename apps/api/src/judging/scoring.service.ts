@@ -33,10 +33,7 @@ export class ScoringService {
     private readonly audit: AuditService,
   ) {}
 
-  // A track-specific rubric wins over an event-wide fallback (trackId
-  // null). One active rubric is assumed per track — authoring a second one
-  // for the same track shadows the first rather than erroring, which is a
-  // real limitation worth revisiting if organizers need rubric versioning.
+  // Track-specific rubric takes precedence over event-wide fallback (trackId null).
   private async resolveRubric(eventId: string, trackId: string) {
     const candidates = await this.db
       .select()
@@ -102,9 +99,7 @@ export class ScoringService {
     );
   }
 
-  // FR-SCORE-02/04 (draft) and FR-SCORE-05 (post-submit edit → revision).
-  // Ownership of `assignmentId` is enforced by AssignmentOwnershipGuard at
-  // the controller, not re-checked here.
+  // FR-SCORE-02/04 (draft) and FR-SCORE-05 (post-submit edit -> revision).
   async save(assignmentId: string, input: SaveScoreInput, currentUser: CurrentUser) {
     const { assignment, submission } = await this.loadAssignmentAndSubmission(assignmentId);
     await assertJudgingWindowOpen(this.db, this.audit, assignment.eventId, currentUser.id, "save");
@@ -142,7 +137,7 @@ export class ScoringService {
           })
           .returning();
       } else if (wasSubmitted) {
-        // FR-SCORE-05 — log the pre-edit state before mutating it.
+        // FR-SCORE-05: log the pre-edit snapshot before mutating.
         const priorCriterionScores = await tx
           .select()
           .from(criterionScores)
@@ -192,10 +187,7 @@ export class ScoringService {
 
     if (wasSubmitted) {
       await this.normalization.recompute(rubric.id);
-      // FR-ABUSE-05 "score submission/edit" — only the post-submit-edit
-      // case (FR-SCORE-05), the same moment that already creates a
-      // scoreRevisions snapshot above; an in-progress draft save isn't a
-      // sensitive "submission or edit" in the abuse sense.
+      // FR-ABUSE-05: audit log post-submit edits (draft saves are excluded).
       await this.audit.log({
         eventId: assignment.eventId,
         actorUserId: currentUser.id,
@@ -209,7 +201,7 @@ export class ScoringService {
     return result;
   }
 
-  // FR-SCORE-02 — locks the raw score in and triggers normalization.
+  // FR-SCORE-02: locks in the raw score and triggers normalization.
   async submit(assignmentId: string, currentUser: CurrentUser) {
     const [assignment] = await this.db
       .select()
@@ -302,8 +294,7 @@ export class ScoringService {
     return updated;
   }
 
-  // FR-API-03 — fires once, when the *last* assignment for a submission
-  // reaches 'completed', not on every individual score submission.
+  // FR-API-03: fires once when all assignments for a submission reach completed status.
   private async maybeFireJudgingCompleted(assignmentId: string) {
     const [assignment] = await this.db
       .select()
@@ -329,7 +320,6 @@ export class ScoringService {
     });
   }
 
-  // Ownership already verified by AssignmentOwnershipGuard.
   async findOne(assignmentId: string) {
     const [score] = await this.db
       .select()

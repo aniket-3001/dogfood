@@ -25,10 +25,9 @@ export function StatusBadge({ status }: { status: EventStatus }) {
   );
 }
 
-// A live "N days/hours left" chip computed client-side from a deadline —
-// no backend change, since submissionCloseAt is already on every event.
-// Ticks once a minute; renders nothing once the deadline has passed so it
-// never claims time is left when it isn't.
+// Computed client-side from a deadline already on the event, so it needs
+// no backend support. Ticks once a minute; renders nothing past the
+// deadline so it never claims time is left when there isn't any.
 export function CountdownChip({ deadline, label = "left" }: { deadline: string; label?: string }) {
   const [now, setNow] = useState<number | null>(null);
 
@@ -113,11 +112,9 @@ export function TagPill({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Replaces the plain "Loading…" text that used to be scattered across every
-// page's data-fetch guard — a spinner (Tailwind's built-in animate-spin,
-// no custom keyframe needed) reads as "something is happening" at a glance
-// in a way static text doesn't. `className` lets each call site keep its
-// existing spacing (mt-2, mt-4, ...) instead of this component owning it.
+// A spinner reads as "something is happening" at a glance better than
+// static text. `className` lets each call site keep its own spacing
+// (mt-2, mt-4, ...) instead of this component owning it.
 export function LoadingState({
   label = "Loading…",
   className = "",
@@ -136,10 +133,9 @@ export function LoadingState({
   );
 }
 
-// Styled stand-in for window.confirm() — the native browser dialog ("this
-// site says...") can't be themed at all and looks jarring next to the
-// rest of the app's custom UI. Renders nothing when closed; the caller
-// owns the open/pending state (see useConfirm below for the common case).
+// Styled stand-in for window.confirm(), which can't be themed and looks
+// jarring next to the rest of the app. Renders nothing when closed; the
+// caller owns the open/pending state (see useConfirm below).
 export function ConfirmDialog({
   open,
   title,
@@ -197,8 +193,8 @@ export function ConfirmDialog({
   );
 }
 
-// Pairs with ConfirmDialog to replace `if (!confirm(msg)) return; doIt();`
-// call sites with `ask(msg, doIt)` — same call-site shape, styled dialog.
+// Pairs with ConfirmDialog: replaces `if (!confirm(msg)) return; doIt();`
+// call sites with `ask(msg, doIt)`.
 export function useConfirm() {
   const [pending, setPending] = useState<{ message: string; onConfirm: () => void } | null>(null);
 
@@ -223,9 +219,9 @@ export function useConfirm() {
   return { ask, dialog };
 }
 
-// A gradient placeholder used whenever a submission has no thumbnailUrl —
-// initials from its name, deterministic color from the same hash as
-// Avatar so a team's identity stays visually consistent across the app.
+// Fallback for a submission with no thumbnailUrl: initials plus a
+// deterministic color from the same hash Avatar uses, so identity stays
+// visually consistent across the app.
 export function ThumbnailOrInitials({
   thumbnailUrl,
   name,
@@ -255,12 +251,9 @@ export function ThumbnailOrInitials({
   );
 }
 
-// Same idea as ThumbnailOrInitials, for an event with no bannerImageUrl —
-// deterministic color from the same hash/palette Avatar uses (so an
-// event's banner and its organizers' avatars read as the same "identity"),
-// with a dot-grid texture (same idea as GraphPaperOverlay, scoped to this
-// box) so it reads as a deliberate placeholder rather than a flat swatch
-// or blank space.
+// Same idea as ThumbnailOrInitials, for an event with no bannerImageUrl.
+// The dot-grid texture (see GraphPaperOverlay) makes it read as a
+// deliberate placeholder rather than a flat, blank box.
 export function EventBannerOrDefault({
   bannerImageUrl,
   name,
@@ -287,11 +280,9 @@ export function EventBannerOrDefault({
   );
 }
 
-// Manual, explicit toggle only — deliberately never follows
-// prefers-color-scheme. Theme state lives in ThemeProvider (app/layout.tsx),
-// not locally here, so other components — the homepage's theme-matched
-// screenshots — can read the same "what theme is active" value instead of
-// each reimplementing its own DOM read.
+// Deliberately manual, never follows prefers-color-scheme. Theme state
+// lives in ThemeProvider (app/layout.tsx) so other components, like the
+// homepage's theme-matched screenshots, can read the same value.
 export function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === "dark";

@@ -14,16 +14,11 @@ export class AssignmentsService {
     private readonly judgeTrackScope: JudgeTrackScopeService,
   ) {}
 
-  // FR-JASSIGN-02's "conflict-of-interest exclusion by declared
-  // affiliation" — reuses the existing profile workplace field rather than
-  // a new one. A conflict is a case-insensitive match between a
-  // candidate judge's own workplace and any member of the submitting
-  // team's workplace; an empty/unset workplace never matches anything,
-  // not even another empty one (two people who both left it blank aren't
-  // "affiliated"). The more severe case — a judge who literally IS on the
-  // team — can't happen at all: TeamsService blocks an organizer/judge
-  // from ever joining a team on their own event, and EventRoleInvitesService
-  // blocks the reverse (a participant accepting a judge/organizer invite).
+  // FR-JASSIGN-02: conflict-of-interest exclusion by declared affiliation.
+  // A conflict is a case-insensitive workplace match between a candidate
+  // judge and any team member; two blank workplaces never match each
+  // other. A judge who's actually on the team can't happen at all, since
+  // TeamsService and EventRoleInvitesService both block that combination.
   private async conflictedJudgeIds(
     teamId: string,
     candidateJudgeIds: string[],
@@ -67,10 +62,9 @@ export class AssignmentsService {
     );
   }
 
-  // FR-JASSIGN-02 — a pair is only ever created if the judge is scoped to
-  // the submission's track (ARCHITECTURE.md §6's "structural" half of track
-  // isolation: a judge with no assignment outside their track has nothing
-  // to leak, regardless of what any read endpoint later does).
+  // FR-JASSIGN-02: a pair is only ever created if the judge is scoped to
+  // the submission's track (ARCHITECTURE.md §6's structural half of track
+  // isolation).
   async create(eventId: string, input: CreateAssignmentsInput, assignedByUserId: string) {
     if (input.strategy === "manual") {
       return this.createManual(
@@ -118,10 +112,9 @@ export class AssignmentsService {
           });
           continue;
         }
-        // Warn, don't block — unlike track-scoping above, this is
-        // organizer-overridable (force: true) since manual assignment is
-        // already fully organizer-discretion, and a small event might have
-        // no clean judge left for one submission.
+        // Warn, don't block: organizer-overridable (force: true), since a
+        // small event might have no unconflicted judge left for one
+        // submission.
         if (conflicted.has(judgeUserId)) {
           skipped.push({
             submissionId: sub.id,
@@ -146,9 +139,9 @@ export class AssignmentsService {
     return { created, skipped };
   }
 
-  // Shared by createManual and createAlgorithmic — same unique(judge,
-  // submission) constraint, same "already assigned, not an error, just no
-  // new row" handling either way.
+  // Shared by createManual and createAlgorithmic: both hit the same
+  // unique(judge, submission) constraint, and an existing pair is a no-op,
+  // not an error.
   private async insertAssignmentIfNew(
     eventId: string,
     judgeUserId: string,
@@ -196,9 +189,8 @@ export class AssignmentsService {
         chosen.add(eligibleJudges[(offset + i) % eligibleJudges.length].judgeUserId);
       }
       // Rotate against the full track pool, not just this submission's
-      // eligible subset — otherwise a submission with many conflicted
-      // judges would skew whose "turn" is next for every later submission
-      // too, defeating the point of rotating in the first place.
+      // eligible subset, so a submission with many conflicted judges
+      // doesn't skew whose turn is next for every later one too.
       offset = (offset + 1) % judges.length;
 
       for (const judgeUserId of chosen) {
@@ -217,7 +209,7 @@ export class AssignmentsService {
     return { created, skipped: [] as unknown[] };
   }
 
-  // FR-JASSIGN-03 — only ever this judge's own assignments.
+  // FR-JASSIGN-03: only ever this judge's own assignments.
   async getQueue(eventId: string, judgeUserId: string) {
     return this.db
       .select({ assignment: judgeAssignments, submission: submissions })
@@ -228,20 +220,16 @@ export class AssignmentsService {
       );
   }
 
-  // FR-DASH-01 — who hasn't started, aggregated in-process (the dataset
-  // size a single hackathon event produces doesn't warrant a SQL GROUP BY
-  // here; revisit if that stops being true).
+  // FR-DASH-01: who hasn't started, aggregated in-process rather than a
+  // SQL GROUP BY, since a single event's dataset is small enough for it.
   async getProgress(eventId: string) {
     const rows = await this.db
       .select()
       .from(judgeAssignments)
       .where(eq(judgeAssignments.eventId, eventId));
 
-    // Found live: the organizer dashboard's progress table had nothing
-    // but the judge's raw account id to display — same class of gap as
-    // team members before this. A judge's name is visible only to
-    // organizers here (who already have judge-management access to the
-    // event), so no additional exposure beyond what the role already grants.
+    // Judge name is included here for the organizer dashboard; safe since
+    // organizers already have judge-management access to the event.
     const judgeIds = [...new Set(rows.map((a) => a.judgeUserId))];
     const judgeNames = judgeIds.length
       ? await this.db
@@ -285,10 +273,9 @@ export class AssignmentsService {
       bySubmission.set(a.submissionId, s);
     }
 
-    // Assignment is manual/organizer-triggered and doesn't re-run itself
-    // when a submission arrives after the last run — surfacing the count
-    // here lets the dashboard nudge the organizer to re-run it, instead of
-    // a late submission silently sitting invisible to every judge.
+    // Assignment doesn't re-run itself when a submission arrives after the
+    // last run, so this count lets the dashboard nudge the organizer to
+    // re-run it instead of the submission silently sitting unassigned.
     const assignedSubmissionIds = new Set(rows.map((a) => a.submissionId));
     const submittedRows = await this.db
       .select({ id: submissions.id })

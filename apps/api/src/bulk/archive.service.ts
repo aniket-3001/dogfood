@@ -30,19 +30,16 @@ const ARCHIVE_VERSION = 1;
 
 /**
  * FR-BULK-02 — the migration path out (and back in). Scope: the event's
- * structure and substantive product data (tracks, rubrics, teams,
- * submissions, judging, votes, comments) — not derived/cached computation
- * (normalized_results, pairwise_rankings; these are regenerable by
- * recomputing from the raw scores/comparisons this archive does carry),
- * not the audit log (append-only and instance-specific by design, ADR-009
- * — importing one into a fresh event would be a fabricated history), and
- * not account credentials (Better Auth's concern, not this system's).
+ * structure and product data (tracks, rubrics, teams, submissions,
+ * judging, votes, comments), not derived computation (normalized_results,
+ * pairwise_rankings: regenerable from the raw scores/comparisons this
+ * does carry), not the audit log (append-only and instance-specific,
+ * ADR-009), and not account credentials (Better Auth's concern).
  *
- * User references travel as email addresses, resolved against whatever
- * accounts already exist on the *importing* instance — a person who
- * hasn't registered there yet can't be conjured a working account, so
- * their references fall back to the importer and are reported as
- * warnings rather than silently dropped or hard-failing the whole import.
+ * User references travel as email addresses, resolved against accounts
+ * already on the importing instance; unmatched references fall back to
+ * the importer and are reported as warnings rather than dropped or
+ * failing the whole import.
  */
 @Injectable()
 export class ArchiveService {
@@ -172,9 +169,8 @@ export class ArchiveService {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async importArchive(archive: any, importingUser: CurrentUser) {
-    // Same gate as EventsService.create() — this also mints a brand-new
-    // event with the importer as its organizer, so it needs the identical
-    // authorization check, not just a copy of the old unrestricted behavior.
+    // Same gate as EventsService.create(): this also mints a new event
+    // with the importer as its organizer.
     if (!importingUser.isAdmin && !importingUser.canOrganizeEvents) {
       throw new ForbiddenException({
         error: {

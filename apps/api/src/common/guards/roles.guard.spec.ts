@@ -62,10 +62,9 @@ describe("RolesGuard", () => {
     expect(guard.canActivate(makeContext({ eventId: EVENT_A }, user))).toBe(true);
   });
 
-  // Found live: a global admin used to bypass this unconditionally, which
-  // meant any admin got organizer-level access to every event on the
-  // instance, not just ones they organize. Deliberately reversed — isAdmin
-  // no longer satisfies an event-scoped role check by itself.
+  // Found live: a global admin used to bypass this unconditionally, giving
+  // admins organizer-level access to every event, not just ones they
+  // organize. isAdmin alone no longer satisfies an event-scoped role check.
   it("denies a global admin who doesn't hold the role on this specific event", () => {
     const guard = new RolesGuard(makeReflector(["organizer"]));
     const admin: CurrentUser = { ...organizerOf(EVENT_B), isAdmin: true };

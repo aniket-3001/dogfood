@@ -1,6 +1,6 @@
 /** Opaque keyset-pagination cursor: base64("<updatedAt ISO>|<id>"). Chosen
  * over offset pagination for the same reason as the rest of the API
- * (API-DESIGN.md §1) — stable under concurrent writes while a caller pages
+ * (API-DESIGN.md §1): stable under concurrent writes while a caller pages
  * through results. */
 export interface Cursor {
   updatedAt: string;

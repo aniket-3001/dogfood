@@ -18,7 +18,7 @@ import { events, submissions, teams, votes } from "../db/schema";
 import { DB } from "../db/tokens";
 import { seededShuffle } from "./seeded-shuffle";
 
-// FR-VOTE-02 — "casting n votes costs the square root of n in influence."
+// FR-VOTE-02: "casting n votes costs the square root of n in influence."
 // A fixed per-voter, per-event budget of influence; the classic quadratic
 // property (doubling votes on one project costs much more than linear)
 // falls out of summing sqrt(n) across submissions against this budget.
@@ -40,7 +40,7 @@ export class VotingService {
   ) {}
 
   // Ballot viewing only needs a stable identity to seed the per-voter
-  // shuffle (FR-VOTE-03) — it isn't the "may this voter cast a vote" gate,
+  // shuffle (FR-VOTE-03); it isn't the "may this voter cast a vote" gate,
   // so it stays access-mode-agnostic and keeps accepting either an account
   // or a client-generated token.
   resolveVoter(currentUser: CurrentUser | null, voterToken: string | undefined): VoterIdentity {
@@ -58,15 +58,13 @@ export class VotingService {
     });
   }
 
-  // The actual "may this voter cast a vote" gate — branches on the event's
-  // configured votingAccess. Found live: email_gated was accepted as a
-  // valid value everywhere (schema, dashboard select) but nothing ever
-  // actually branched on it, so it silently behaved exactly like
-  // open_link. Honest about its own limits: this project has no outbound
-  // email (NFR-OPS-01), so there is no way to verify the voter actually
-  // controls the address they typed — this only raises the bar from "clear
-  // your browser storage to vote again" (open_link) to "type a new email
-  // address each time" (email_gated), not to verified-identity voting.
+  // The actual "may this voter cast a vote" gate, branching on the event's
+  // votingAccess. Found live: email_gated was accepted everywhere as a
+  // valid value but nothing branched on it, so it silently behaved like
+  // open_link. With no outbound email (NFR-OPS-01), there's no way to
+  // verify the address is really the voter's; email_gated only raises the
+  // bar from "clear your browser storage to vote again" to "type a new
+  // email each time," not to verified-identity voting.
   private resolveVoterForCasting(
     event: { votingAccess: string },
     currentUser: CurrentUser | null,
@@ -100,7 +98,7 @@ export class VotingService {
     return this.resolveVoter(currentUser, voterToken);
   }
 
-  // FR-VOTE-03 — deterministic-per-voter randomized order.
+  // FR-VOTE-03: deterministic-per-voter randomized order.
   async getBallot(eventId: string, voter: VoterIdentity) {
     const rows = await this.db
       .select({ submission: submissions })
@@ -216,7 +214,7 @@ export class VotingService {
     return row;
   }
 
-  // FR-RESULT-02 — hidden from everyone but organizers until published.
+  // FR-RESULT-02: hidden from everyone but organizers until published.
   async getTally(eventId: string, isPrivileged: boolean) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {

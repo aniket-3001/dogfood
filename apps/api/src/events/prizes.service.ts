@@ -24,7 +24,7 @@ export class PrizesService {
     return prize;
   }
 
-  // Public — prizes are part of what draws participants to an event
+  // Public: prizes are part of what draws participants to an event
   // before they have any role in it, same reasoning as the public gallery.
   async listForEvent(eventId: string) {
     return this.db.select().from(prizes).where(eq(prizes.eventId, eventId));

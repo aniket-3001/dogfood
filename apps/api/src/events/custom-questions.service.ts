@@ -38,9 +38,8 @@ export class CustomQuestionsService {
   }
 
   // Event-wide questions (trackId null) apply to every submission; a
-  // track-scoped question applies only within that track. Public — a
-  // participant needs the question list to fill out their submission form
-  // before they have any role beyond "logged in."
+  // track-scoped question applies only within that track. Public, since a
+  // participant needs this list before they have any role beyond "logged in."
   async listForEvent(eventId: string, trackId?: string) {
     return this.db
       .select()

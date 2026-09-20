@@ -84,9 +84,8 @@ describe("AssignmentOwnershipGuard", () => {
     await expect(guard.canActivate(makeContext(organizer))).resolves.toBe(true);
   });
 
-  // Found live: a global admin used to bypass this unconditionally,
-  // regardless of whether the assignment even existed or belonged to an
-  // event they organize. Deliberately reversed.
+  // Admin bypass reversed: isAdmin alone must not skip the
+  // existence/ownership check.
   it("does not let a global admin bypass a nonexistent assignment", async () => {
     const guard = new AssignmentOwnershipGuard(makeDb(undefined));
     const admin: CurrentUser = { ...judge("admin-a"), isAdmin: true, eventRoles: [] };

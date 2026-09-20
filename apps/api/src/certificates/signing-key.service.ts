@@ -16,7 +16,7 @@ import { DB } from "../db/tokens";
 
 /**
  * One Ed25519 keypair per instance (FR-CERT-02), generated lazily on first
- * use and persisted in Postgres so it survives restarts — there is no
+ * use and persisted in Postgres so it survives restarts: there is no
  * external KMS in a self-hosted, no-cloud-dependency system, so the
  * database *is* the key store. Advisory-locked so two concurrent first
  * uses can't each generate and insert a competing key.

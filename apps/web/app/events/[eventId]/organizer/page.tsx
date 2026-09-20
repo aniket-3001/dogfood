@@ -21,9 +21,8 @@ const VOTING_MODES = ["disabled", "single_vote", "quadratic"] as const;
 const VOTING_ACCESS_LEVELS = ["open_link", "email_gated", "authenticated"] as const;
 
 // Shared by the three event-settings selects below (gallery visibility,
-// voting mode, voting access) — each is a single-field PATCH to the event
-// with an identical shape (label, options from an enum array, toast on
-// success), differing only in which field and which options.
+// voting mode, voting access): each is a single-field PATCH with an
+// identical shape, differing only in which field and which options.
 function EventSettingSelect({
   label,
   testId,
@@ -65,9 +64,8 @@ function EventSettingSelect({
   );
 }
 
-// Shortcuts only — never inserted automatically. An organizer can add any
-// of these with one click, or ignore them entirely and type a custom
-// track name; nothing here is forced onto an event.
+// Shortcuts only, never inserted automatically: one click to add, or
+// ignore them entirely and type a custom track name.
 const SUGGESTED_TRACKS = [
   "AI/ML",
   "Web & Mobile",
@@ -92,7 +90,7 @@ interface CriterionDraft {
   weight: number;
 }
 
-// Shortcuts only, same pattern as SUGGESTED_TRACKS — weights sum to 1.0 if
+// Shortcuts only, same pattern as SUGGESTED_TRACKS: weights sum to 1.0 if
 // every suggestion is added together, but each is independently editable.
 const SUGGESTED_CRITERIA: CriterionDraft[] = [
   { name: "Technical Execution", weight: 0.35 },
@@ -125,7 +123,7 @@ interface OutlierJudge {
   correlationWithPeers: number | null;
 }
 
-// datetime-local reads/writes local time with no timezone info — convert
+// datetime-local reads/writes local time with no timezone info: convert
 // the event's stored UTC ISO string to what the input expects to display.
 function toLocalInputValue(iso: string): string {
   const d = new Date(iso);
@@ -154,7 +152,7 @@ const EXPORTABLE_RESOURCES = [
   "audit-log",
 ] as const;
 
-// FR-BULK-01 — mirrors CSV_IMPORT_SCHEMAS in apps/api/src/bulk/csv-import.service.ts.
+// FR-BULK-01: mirrors CSV_IMPORT_SCHEMAS in apps/api/src/bulk/csv-import.service.ts.
 const CSV_IMPORT_RESOURCES = [
   { value: "teams", label: "Teams", columns: "name, ownerEmail" },
   { value: "registrations", label: "Registrations", columns: "teamName, userEmail" },
@@ -302,9 +300,9 @@ export default function OrganizerPage() {
       .get<Rubric[]>(`/events/${eventId}/judging/rubrics?includeArchived=true`)
       .then(setRubrics)
       .catch(() => {});
-  // FR-NORM-04 — one rubric's worth of scores at a time on the backend, so
-  // this fans out across every active rubric and merges the results,
-  // tagging each flagged judge with which rubric flagged them.
+  // FR-NORM-04 checks one rubric's scores at a time on the backend, so this
+  // fans out across every active rubric and tags each flagged judge with
+  // which rubric flagged them.
   const loadOutlierJudges = (rubricList: Rubric[]) => {
     const active = rubricList.filter((r) => !r.archived);
     Promise.all(
@@ -331,10 +329,10 @@ export default function OrganizerPage() {
       .get<Event>(`/events/${eventId}`)
       .then(setEvent)
       .catch(() => {});
-  // Gallery, not a dedicated submissions-listing endpoint — organizers get
-  // full access to it (including a hidden gallery) via the same
-  // isEventOrganizer bypass the public gallery view uses, and it's already
-  // filtered to submitted (assignable) entries.
+  // Gallery, not a dedicated submissions-listing endpoint: organizers get
+  // full access (including a hidden gallery) via the same isEventOrganizer
+  // bypass the public gallery view uses, and it's already filtered to
+  // submitted (assignable) entries.
   const loadManualSubmissions = () =>
     api
       .get<{ items: Submission[] }>(`/events/${eventId}/gallery?limit=200`)
@@ -356,22 +354,17 @@ export default function OrganizerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
-  // Re-derives outlier flags whenever the rubric list changes (initial
-  // load, or a rubric added/archived) — scores themselves change via
-  // actions elsewhere (judge scoring pages), not this dashboard, so this
-  // doesn't need its own poll the way progress does; reopening the
-  // Results tab or reloading the page picks up new scores.
+  // Re-derives outlier flags when the rubric list changes. Scores change
+  // via the judge scoring pages, not this dashboard, so this doesn't need
+  // its own poll: reopening the Results tab picks up new scores.
   useEffect(() => {
     loadOutlierJudges(rubrics);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rubrics]);
 
-  // FR-DASH-01 — "near-real-time" progress: judges scoring in another tab
-  // don't otherwise touch this page in any way that would trigger a
-  // refetch, so without a poll the organizer would only ever see stale
-  // counts from whenever they last loaded or acted on this page themselves.
-  // unjudged is on the same poll for the same reason — it's just as
-  // derived from judges' own scoring activity as progress is.
+  // FR-DASH-01's "near-real-time" progress: a judge scoring in another tab
+  // never touches this page, so without a poll the organizer would only
+  // see stale counts. unjudged rides the same poll for the same reason.
   useEffect(() => {
     const id = setInterval(() => {
       loadProgress();
@@ -406,12 +399,10 @@ export default function OrganizerPage() {
     }
   }
 
-  // Separate from run() — needs to inspect the response body (created
-  // count, skipped reasons) rather than just show a generic success
-  // message. A skipped conflict-of-interest pairing can be force-assigned
-  // individually by calling this again for just that one pair with
-  // force: true; a skipped track-scoping pairing can't (the backend has
-  // no override for that one).
+  // Separate from run(): needs to inspect the response body (created count,
+  // skipped reasons), not just show a generic success message. A skipped
+  // conflict-of-interest pairing can be force-assigned by calling this
+  // again with force: true; a skipped track-scoping pairing can't.
   async function submitManualAssignment(
     submissionIds: string[],
     judgeUserIds: string[],
@@ -436,12 +427,11 @@ export default function OrganizerPage() {
     }
   }
 
-  // Found live: this page had no gate of its own — it just rendered and let
-  // each API call fail individually, which meant a non-organizing admin
-  // (or anyone else) navigating here directly by URL saw a dashboard full
-  // of failed requests instead of a clean explanation. isAdmin deliberately
-  // does not satisfy this — see is-event-organizer.ts on the backend, which
-  // every one of this page's API calls is actually gated by.
+  // Previously had no gate of its own: it just rendered and let each API
+  // call fail individually, so a non-organizing admin navigating here
+  // directly saw a dashboard full of failed requests. isAdmin deliberately
+  // doesn't satisfy this, matching is-event-organizer.ts on the backend,
+  // which every one of this page's API calls is actually gated by.
   const isOrganizer = !!user?.eventRoles.some(
     (r) => r.eventId === eventId && r.role === "organizer",
   );

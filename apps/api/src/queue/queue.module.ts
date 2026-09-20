@@ -10,7 +10,7 @@ function redisConnection() {
   };
 }
 
-// ADR-007 — normalization recompute stays synchronous (small, fast, and
+// ADR-007: normalization recompute stays synchronous (small, fast, and
 // the caller benefits from seeing the result immediately), but webhook
 // delivery and certificate rendering are genuinely slow/unreliable
 // external work that must not block the request that triggered them.

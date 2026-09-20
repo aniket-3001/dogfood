@@ -11,16 +11,8 @@ interface PairwisePair {
   submissionB: Submission;
 }
 
-// Pairwise Mode bonus (FR-PAIR) — the judge-facing half of Bradley-Terry
-// comparison judging. Found live: PairwiseService and bradley-terry.ts
-// were fully implemented and tested (GET .../pairwise/next, POST
-// .../pairwise/compare, the MM solver, bootstrap CIs), but nothing in the
-// UI ever called either endpoint — a judge assigned to a pairwise-mode
-// event had no way to actually do the "which is better" comparison the
-// whole feature is built around, only raw API access did. This is that
-// missing piece: pick a track (a judge scoped to more than one sees a
-// picker), see two submissions, pick the better one or call it a tie,
-// then immediately see the next pair — same rhythm as Gavel's own judge UI.
+// Judge-facing UI for pairwise mode (FR-PAIR): pick a track, compare two
+// submissions, then immediately see the next pair, same rhythm as Gavel.
 export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: Track[] }) {
   const [trackId, setTrackId] = useState(tracks[0]?.id ?? "");
   const [pair, setPair] = useState<PairwisePair | null>(null);

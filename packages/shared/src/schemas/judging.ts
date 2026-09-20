@@ -12,10 +12,9 @@ export type InviteJudgeInput = z.infer<typeof InviteJudgeInput>;
 export const JudgeInviteStatus = z.enum(["pending", "accepted", "declined"]);
 export type JudgeInviteStatus = z.infer<typeof JudgeInviteStatus>;
 
-// POST /events/:eventId/judges/self — an organizer judging their own event.
-// No email, no invite/accept round trip: clicking this button on their own
-// dashboard already is their consent, so it grants the role directly, the
-// same way an already-accepted judge gaining more tracks does.
+// POST /events/:eventId/judges/self: an organizer judging their own event.
+// Grants the role directly, no invite/accept round trip, since clicking
+// this on their own dashboard already is their consent.
 export const SelfJudgeInput = z.object({
   trackIds: z.array(z.string().uuid()).min(1),
 });
@@ -28,15 +27,13 @@ export const InviteCoOrganizerInput = z.object({
 });
 export type InviteCoOrganizerInput = z.infer<typeof InviteCoOrganizerInput>;
 
-// GET /events/:eventId/judges and GET /events/:eventId/organizers —
-// accepted role-holders and unresolved/declined invites for that one role
-// in one list, so a dashboard tab can show who hasn't responded yet
-// instead of only ever showing already-active holders. Shared shape:
-// EventRoleInvitesService.listForEvent backs both endpoints, filtered by role.
+// GET /events/:eventId/judges and /organizers: accepted role-holders plus
+// unresolved/declined invites for that role, in one list, so a dashboard
+// tab can show who hasn't responded yet. Shared shape, backed by
+// EventRoleInvitesService.listForEvent, filtered by role.
 export const EventRoleListEntry = z.object({
-  // For an accepted holder this is their eventRoleId; for a pending/declined
-  // invite that hasn't been accepted yet, there's no eventRoles row, so
-  // this is the event_invites row's id instead — inviteId disambiguates.
+  // eventRoleId for an accepted holder; for a pending/declined invite with
+  // no eventRoles row yet, the event_invites row's id instead.
   id: z.string().uuid(),
   inviteId: z.string().uuid().nullable(),
   userId: z.string(),
@@ -73,10 +70,9 @@ export const CreateRubricInput = z
     name: z.string().min(1),
     trackId: z.string().uuid().nullable().default(null),
     // Bounded to fit criterion_scores.value's numeric(4,2) column (max
-    // 99.99) — found live: an unbounded scaleMax let an organizer
-    // configure a rubric (e.g. 0-100) that a judge could not actually be
-    // scored on, since any score near the top of the scale overflowed the
-    // column and 500'd instead of ever reaching a validation error.
+    // 99.99); an unbounded scaleMax previously let an organizer configure
+    // a scale a judge's score would overflow, causing a 500 instead of
+    // a clean validation error.
     scaleMin: z.number().int().min(0).max(99).default(1),
     scaleMax: z.number().int().min(1).max(99).default(5),
     criteria: z.array(RubricCriterionInput).min(1),

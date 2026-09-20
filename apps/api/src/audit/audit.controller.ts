@@ -10,12 +10,9 @@ import { AuditService } from "./audit.service";
 export class AuditController {
   constructor(private readonly audit: AuditService) {}
 
-  // Deliberately not @Roles("organizer") — unlike every other per-event
-  // check in this app, admin DOES get a bypass here, but only for this
-  // read. An admin can't organize (or otherwise touch) an event they don't
-  // run, but reading its audit log is exactly the oversight capability an
-  // instance admin needs to investigate a dispute or abuse report without
-  // being handed full organizer control over someone else's event.
+  // Deliberately not @Roles("organizer"): admin gets a read-only bypass
+  // here, the oversight capability needed to investigate a dispute without
+  // full organizer control over someone else's event.
   @Get()
   list(
     @Param("eventId") eventId: string,
@@ -36,15 +33,11 @@ export class AuditController {
     });
   }
 
-  // Public by design (matches the certificate verify pattern at
-  // GET /verify/judge-record/:id): the entire point of a hash-chained
-  // audit log is that its integrity can be checked independently, without
-  // trusting the server's say-so — an organizer-only gate would let an
-  // organizer who tampered with their own event simply never reveal that
-  // the check fails. verifyChain()'s response carries no row content or
-  // actor PII, only valid/brokenAt/reason — safe to expose. Found live:
-  // this was still gated to organizer despite README.md and
-  // THREAT-MODEL.md both documenting it as public.
+  // Public by design (matches GET /verify/judge-record/:id): a hash-chain
+  // audit log's whole point is independent verification, without trusting
+  // the server's say-so, and an organizer-only gate would let a tampering
+  // organizer just never run the check. The response carries no row
+  // content or actor PII, only valid/brokenAt/reason.
   @Get("verify")
   @Public()
   verify(@Param("eventId") eventId: string) {
@@ -52,12 +45,11 @@ export class AuditController {
   }
 }
 
-// The GLOBAL partition — site-wide actions with no event of their own
-// (auth, admin capability grants). No per-event organizer has any claim
-// to see instance-wide auth events, so this is admin-only, not the
-// organizer-or-admin posture the per-event routes above use. Separate
-// controller since AuditController's route is fixed to events/:eventId/...
-// and "global" isn't an eventId.
+// The GLOBAL partition (auth, admin capability grants) is admin-only,
+// not the organizer-or-admin posture the per-event routes above use: no
+// per-event organizer has a claim to see instance-wide auth events.
+// Separate controller since AuditController's route is fixed to
+// events/:eventId/... and "global" isn't an eventId.
 @Controller("audit-log/global")
 export class AuditGlobalController {
   constructor(private readonly audit: AuditService) {}
@@ -81,10 +73,8 @@ export class AuditGlobalController {
     });
   }
 
-  // Not @Public() like the per-event verify — the GLOBAL partition's
-  // existence and activity level (entriesChecked) is itself information
-  // about the whole instance, not any one organizer's event, so this
-  // stays admin-only rather than world-readable.
+  // Not @Public() like the per-event verify: entriesChecked reveals
+  // instance-wide activity, not any one organizer's event.
   @Get("verify")
   verify(@CurrentUser() user: CurrentUserType) {
     if (!user.isAdmin) {

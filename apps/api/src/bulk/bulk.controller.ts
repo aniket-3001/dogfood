@@ -23,9 +23,8 @@ export class BulkExportController {
     private readonly audit: AuditService,
   ) {}
 
-  // Declared before the parameterized :resourceWithExt route below —
-  // Fastify's router prioritizes the static segment regardless, but this
-  // keeps the intent obvious on read.
+  // Declared before the parameterized :resourceWithExt route for clarity;
+  // Fastify's router prioritizes the static segment regardless.
   @Get("export/archive")
   @Roles("organizer")
   async exportArchive(@Param("eventId") eventId: string, @CurrentUser() user: CurrentUserType) {

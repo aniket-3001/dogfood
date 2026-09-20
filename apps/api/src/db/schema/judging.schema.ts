@@ -24,19 +24,14 @@ import {
 import { events, tracks } from "./events.schema";
 import { submissions } from "./submissions.schema";
 
-// FR-JASSIGN / co-organizer invites — an invite the invitee hasn't
-// resolved yet grants nothing: event_roles/judge_track_scopes for this
-// person only get inserted on acceptance (EventRoleInvitesService.accept),
-// which is also what keeps a pending/declined invite invisible to
-// algorithmic assignment — that pool is queried directly off
-// event_roles+judge_track_scopes, so a row that doesn't exist yet needs no
-// separate exclusion logic there.
-// Shared by both judge invites and co-organizer invites (role column) —
-// same pending/accept/decline state machine either way, so one table
-// instead of reimplementing it twice. trackIds only means anything for a
-// judge invite; a co-organizer invite always has trackIds: [] (organizing
-// isn't track-scoped). unique() includes role: a person could plausibly
-// hold two separate open invites (judge + co-organizer) on the same event.
+// FR-JASSIGN / co-organizer invites, sharing one table and state machine
+// (role column) rather than reimplementing pending/accept/decline twice.
+// A pending or declined invite grants nothing: event_roles/judge_track_scopes
+// only get inserted on acceptance, which is also what keeps it invisible to
+// algorithmic assignment's judge pool with no separate exclusion logic
+// needed. trackIds only means anything for a judge invite; a co-organizer
+// invite always has trackIds: []. unique() includes role since a person
+// could plausibly hold two separate open invites on the same event.
 export const eventInvites = pgTable(
   "event_invites",
   {
@@ -82,8 +77,7 @@ export const judgeAssignments = pgTable(
   (table) => [
     unique().on(table.judgeUserId, table.submissionId),
     // "My queue" (AssignmentsService.getQueue) and the dashboard progress
-    // table both filter by judge and status — documented in DATA-MODEL.md,
-    // not actually present in the schema until now.
+    // table both filter by judge and status.
     index("judge_assignments_judge_status_idx").on(table.judgeUserId, table.status),
   ],
 );
@@ -98,9 +92,9 @@ export const rubrics = pgTable("rubrics", {
   name: text("name").notNull(),
   scaleMin: integer("scale_min").notNull().default(1),
   scaleMax: integer("scale_max").notNull().default(5),
-  // A rubric with scores against it can't be hard-deleted (would destroy
-  // judging data) — archiving is the way out: it stops being offered for
-  // new scoring while every existing score stays intact and traceable.
+  // A rubric with scores against it can't be hard-deleted, since that would
+  // destroy judging data. Archiving is the way out: it stops being offered
+  // for new scoring while every existing score stays intact and traceable.
   archived: boolean("archived").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -136,9 +130,8 @@ export const scores = pgTable(
   },
   (table) => [
     // NormalizationService.recompute reads only submitted scores per
-    // rubric — a partial index (DATA-MODEL.md's documented intent) so the
-    // much larger set of draft/in-progress scores never has to be scanned
-    // or indexed for this query.
+    // rubric, so this partial index means the much larger set of
+    // draft/in-progress scores never has to be scanned or indexed for it.
     index("scores_rubric_submitted_idx")
       .on(table.rubricId, table.status)
       .where(sql`${table.status} = 'submitted'`),
@@ -161,7 +154,7 @@ export const criterionScores = pgTable(
   (table) => [unique().on(table.scoreId, table.rubricCriterionId)],
 );
 
-// FR-SCORE-05, NFR-AUDIT-01 — raw scores are never overwritten in place.
+// FR-SCORE-05, NFR-AUDIT-01: raw scores are never overwritten in place.
 export const scoreRevisions = pgTable("score_revisions", {
   id: uuid("id").primaryKey().defaultRandom(),
   scoreId: uuid("score_id")
@@ -174,7 +167,7 @@ export const scoreRevisions = pgTable("score_revisions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// FR-NORM — recomputation inserts a new row; latest wins, history retained.
+// FR-NORM: recomputation inserts a new row; latest wins, history retained.
 export const normalizedResults = pgTable("normalized_results", {
   id: uuid("id").primaryKey().defaultRandom(),
   submissionId: uuid("submission_id")

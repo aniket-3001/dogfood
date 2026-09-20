@@ -4,8 +4,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 
-// Deliberately its own connection (not ./client's, which is scoped to the
-// restricted runtime role) — migrations need the schema-owning role. See
+// Its own connection, not ./client's: migrations need the schema-owning
+// role, not the restricted runtime role. See
 // drizzle/0001_restrict_audit_log_grants.sql / ADR-009.
 const url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
 if (!url) {

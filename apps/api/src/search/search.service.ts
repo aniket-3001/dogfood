@@ -9,7 +9,7 @@ import { computeDisplayStatus } from "../events/events.service";
 
 const DEFAULT_RESULTS_PER_KIND = 5;
 const MAX_RESULTS_PER_KIND = 50;
-// How many candidates to pull per category before sorting/capping in JS —
+// How many candidates to pull per category before sorting/capping in JS,
 // well above MAX_RESULTS_PER_KIND so natural-sort order is correct for any
 // realistic match count, while still bounding a pathological query (e.g.
 // a single common letter) on a large instance.
@@ -18,8 +18,8 @@ const SAFETY_FETCH_CAP = 300;
 // Plain SQL ORDER BY is lexicographic: "Participant 10" sorts before
 // "Participant 2" because '1' < '2' as characters. Intl.Collator's
 // `numeric` option treats embedded digit runs as numbers instead, so
-// "Participant 2" correctly sorts before "Participant 10" — found live,
-// searching "participant" listed 1, 10, 2, 3, 4.
+// "Participant 2" correctly sorts before "Participant 10" (found live:
+// searching "participant" listed 1, 10, 2, 3, 4).
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 function naturalSortBy<T>(rows: T[], key: (row: T) => string): T[] {
   return [...rows].sort((a, b) => collator.compare(key(a), key(b)));
@@ -32,7 +32,7 @@ export class SearchService {
   // A single quick-find across the three kinds of thing this app actually
   // has to look up by name: events, projects, and people. Deliberately
   // excludes anything judge/organizer-only (scores, audit log, raw
-  // assignments) — those aren't things "search" should surface, and the
+  // assignments); those aren't things "search" should surface, and the
   // dedicated pages for them already have their own access control.
   // Reuses each domain's own existing visibility rule rather than
   // inventing a new one here, so a result never appears in search that
@@ -47,9 +47,9 @@ export class SearchService {
       currentUser?.eventRoles.filter((r) => r.role === "organizer").map((r) => r.eventId) ?? [],
     );
 
-    // Events — same visibility rule as EventsService.list: non-draft, or
+    // Events: same visibility rule as EventsService.list, non-draft, or
     // any status if the caller organizes it. isAdmin no longer exempts
-    // this — same posture as EventsService.list.
+    // this, same posture as EventsService.list.
     const eventConditions = [or(ilike(events.name, term), ilike(events.description, term))!];
     {
       const roleEventIds = [...ownedEventIds];
@@ -61,7 +61,7 @@ export class SearchService {
     }
     // Over-fetched and naturally sorted in JS (not just ORDER BY) so
     // "more exist than fit in the dropdown" is a known fact (hasMore), not
-    // silent data loss, and so which subset shows is meaningful — see
+    // silent data loss, and so which subset shows is meaningful; see
     // naturalSortBy above.
     const eventCandidates = await this.db
       .select({
@@ -83,11 +83,11 @@ export class SearchService {
       }));
     const eventsHasMore = sortedEvents.length > limit;
 
-    // Submissions — must be submitted, and visible per the same
+    // Submissions: must be submitted, and visible per the same
     // gallery-visibility rule GalleryService.list enforces (hidden: only
     // that event's organizer/admin; participants_only: any signed-in
     // caller or that event's organizer/admin; open: everyone). Overfetch
-    // and filter in process rather than a per-row correlated subquery —
+    // and filter in process rather than a per-row correlated subquery,
     // same posture as the homepage's submission-count aggregation.
     const submissionCandidates = await this.db
       .select({

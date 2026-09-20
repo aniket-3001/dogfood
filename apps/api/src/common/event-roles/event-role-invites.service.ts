@@ -23,13 +23,12 @@ import {
 import { DB } from "../../db/tokens";
 import { JudgeTrackScopeService } from "../judge-track-scope.service";
 
-// Shared by judge invites and co-organizer invites — same pending →
-// accept/decline state machine either way (built first for judges this
-// session, generalized here rather than reimplementing it for
-// co-organizers). JudgesService delegates here with role="judge" fixed;
-// OrganizersController uses role="organizer" directly. Callers own their
-// own authorization (@Roles("organizer") on the inviting endpoints,
-// identity checks are done here since the invitee isn't a role-holder yet).
+// Shared by judge invites and co-organizer invites: same pending →
+// accept/decline state machine either way. JudgesService delegates here
+// with role="judge" fixed; OrganizersController uses role="organizer"
+// directly. Callers own authorization for who can invite
+// (@Roles("organizer")); identity checks happen here since the invitee
+// isn't a role-holder yet.
 @Injectable()
 export class EventRoleInvitesService {
   constructor(
@@ -86,12 +85,10 @@ export class EventRoleInvitesService {
         ),
       );
     if (existingRole) {
-      // Already holds this role on this event — nothing left to consent
+      // Already holds this role on this event, nothing left to consent
       // to. For a judge this adds the newly-requested tracks directly; for
-      // an organizer there's nothing to add (trackIds is always empty), so
-      // this is also what makes an organizer "inviting" themselves (or a
-      // fellow organizer re-"inviting" an existing co-organizer) a
-      // harmless no-op instead of an error.
+      // an organizer (trackIds always empty) it's a harmless no-op instead
+      // of an error.
       await this.judgeTrackScope.addTrackScopes(existingRole.id, trackIds);
       return { status: "accepted" as const, userId: invitee.id, eventRoleId: existingRole.id };
     }
@@ -144,12 +141,10 @@ export class EventRoleInvitesService {
   async accept(eventId: string, inviteId: string, currentUserId: string) {
     const invite = await this.loadInviteForResponse(eventId, inviteId, currentUserId);
 
-    // Mirrors TeamsService's own block on the other direction (an
-    // organizer/judge can't create or join a team on their event) — a
+    // Mirrors TeamsService's block on the other direction (an
+    // organizer/judge can't create or join a team on their event): a
     // participant can't accept their way into organizing or judging the
-    // same event either. Structural conflict of interest, not a
-    // "declared" one, so it's enforced here rather than left to the
-    // workplace-based check in AssignmentsService.
+    // same event either.
     const [existingMembership] = await this.db
       .select({ id: teamMembers.id })
       .from(teamMembers)

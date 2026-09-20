@@ -32,10 +32,9 @@ export class CommentsService {
     }
 
     if (!this.rateLimiter.consume("comment", currentUser.id, 60_000, 10)) {
-      // 429, not 403 — matches voting.service.ts's rate-limit response.
-      // Found live: this used ForbiddenException (403), which a client
-      // correctly checking for 429 to drive retry/backoff would instead
-      // read as a permissions error.
+      // 429, not 403: a client checking for 429 to drive retry/backoff
+      // would otherwise read this as a permissions error. Matches
+      // voting.service.ts's rate-limit response.
       throw new HttpException(
         { error: { code: "RATE_LIMITED", message: "Too many comments, please slow down" } },
         HttpStatus.TOO_MANY_REQUESTS,

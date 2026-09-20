@@ -7,7 +7,7 @@ import { EventRoleInvitesService } from "../common/event-roles/event-role-invite
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 
 // Empty @Controller() + full literal path per method, same pattern as
-// JudgesController/TeamsController — co-organizer invites reuse
+// JudgesController/TeamsController. Co-organizer invites reuse
 // EventRoleInvitesService (role="organizer" fixed) rather than
 // reimplementing the pending/accept/decline state machine judge invites
 // already have.
@@ -31,7 +31,7 @@ export class OrganizersController {
     return this.invites.listForEvent(eventId, "organizer");
   }
 
-  // Not @Roles()-guarded — same reasoning as judge-invite accept/decline:
+  // Not @Roles()-guarded, same reasoning as judge-invite accept/decline:
   // the invitee isn't an organizer on this event yet, so there's no event
   // role to check against. EventRoleInvitesService verifies the caller is
   // actually who the invite was addressed to.
@@ -53,7 +53,7 @@ export class OrganizersController {
     return this.invites.decline(eventId, inviteId, user.id);
   }
 
-  // Not event-scoped (no :eventId in the path) — the current user's own
+  // Not event-scoped (no :eventId in the path): the current user's own
   // pending invites across every event, both judge and co-organizer,
   // tagged by role. What the notifications bell polls. Lives here rather
   // than JudgesController since it's no longer judge-specific.

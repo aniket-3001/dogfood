@@ -4,8 +4,8 @@ import { user } from "./auth.schema";
 import { events } from "./events.schema";
 import { submissions } from "./submissions.schema";
 
-// FR-VOTE — voterId is an authenticated user id, or a signed anonymous
-// ballot id for open_link/email_gated modes (hence text, not a strict FK).
+// FR-VOTE: voterId is an authenticated user id, or a signed anonymous
+// ballot id for open_link/email_gated modes, hence text, not a strict FK.
 export const votes = pgTable(
   "votes",
   {
