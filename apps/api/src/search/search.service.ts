@@ -5,6 +5,7 @@ import { and, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { events, submissions, teams, user } from "../db/schema";
 import { DB } from "../db/tokens";
+import { computeDisplayStatus } from "../events/events.service";
 
 const DEFAULT_RESULTS_PER_KIND = 5;
 const MAX_RESULTS_PER_KIND = 50;
@@ -63,12 +64,23 @@ export class SearchService {
     // silent data loss, and so which subset shows is meaningful — see
     // naturalSortBy above.
     const eventCandidates = await this.db
-      .select({ id: events.id, name: events.name, status: events.status })
+      .select({
+        id: events.id,
+        name: events.name,
+        status: events.status,
+        submissionOpenAt: events.submissionOpenAt,
+        judgingOpenAt: events.judgingOpenAt,
+      })
       .from(events)
       .where(and(...eventConditions))
       .limit(SAFETY_FETCH_CAP);
     const sortedEvents = naturalSortBy(eventCandidates, (e) => e.name);
-    const eventResults = sortedEvents.slice(0, limit);
+    const eventResults = sortedEvents
+      .slice(0, limit)
+      .map(({ submissionOpenAt, judgingOpenAt, ...e }) => ({
+        ...e,
+        displayStatus: computeDisplayStatus({ status: e.status, submissionOpenAt, judgingOpenAt }),
+      }));
     const eventsHasMore = sortedEvents.length > limit;
 
     // Submissions — must be submitted, and visible per the same

@@ -1,5 +1,5 @@
 HackPulse acceptance report
-Generated: 2026-09-20T13:26:08.772Z, by scripts/acceptance-check.mjs
+Generated: 2026-09-20T14:24:54.284Z, by scripts/acceptance-check.mjs
 Run against a real docker compose stack (Postgres, Redis, API, web), not mocked.
 
 No suite was separately provided to check against, so this repository's own
@@ -20,6 +20,9 @@ Acceptance check starting against http://localhost:3001/api/v1 / http://localhos
 [PASS] T1: Tracks: HTTP 201
 [PASS] T1: Prizes (event-wide + track-scoped): HTTP 201/201
 [PASS] T1: Custom questions: HTTP 201
+[PASS] T1: FR-EVT-02: create rejects judgingOpenAt before submissionCloseAt: HTTP 400, {"error":{"code":"VALIDATION_ERROR","message":"judgingOpenAt cannot be before submissionCloseAt"}}
+[PASS] T1: FR-EVT-02: update rejects pushing submissionCloseAt past the existing judgingOpenAt: HTTP 400, {"error":{"code":"VALIDATION_ERROR","message":"judgingOpenAt cannot be before submissionCloseAt"}}
+[PASS] T1: FR-EVT-05: displayStatus reflects reality even when stored status is stale: status=registration_open, displayStatus=submissions_open
 [PASS] T2: Role isolation: participant hitting a judging route is 403: HTTP 403
 [PASS] T1: Team formation: HTTP 201
 [PASS] T1: Team join by invite code: HTTP 201
@@ -40,18 +43,18 @@ Acceptance check starting against http://localhost:3001/api/v1 / http://localhos
 [PASS] T2: Cross-judge normalization proof endpoint responds: HTTP 200
 [PASS] T2: CSV export (scores)
 [PASS] T2: FR-JASSIGN-02: algorithmic assignment excludes a same-workplace judge: conflicted excluded: true, clean included: true
-[PASS] T2: FR-JASSIGN-02: manual assignment reports the conflict, doesn't block force override: {"submissionId":"9b1295e9-90e8-4698-9e2d-b92f5308a134","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","reason":"conflict of interest: judge shares a declared workplace with a team member"}
-[PASS] T2: FR-JASSIGN-02: force:true overrides the conflict for that pair: {"created":[{"id":"3da3588c-94a1-47cb-a360-69488e8934bf","eventId":"4bd625e8-9eab-48e3-8783-4c309a99891f","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","submissionId":"9b1295e9-90e8-4698-9e2d-b92f5308a134","status":"assigned","assignedByUserId":"y5yKbQjpSkkS5ly2C4S7T8X08Z49kEVQ","assignedAt":"2026-09-20T13:24:40.920Z"}],"skipped":[]}
+[PASS] T2: FR-JASSIGN-02: manual assignment reports the conflict, doesn't block force override: {"submissionId":"71bfe40f-e2e2-4444-9986-8f2effa44f0c","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","reason":"conflict of interest: judge shares a declared workplace with a team member"}
+[PASS] T2: FR-JASSIGN-02: force:true overrides the conflict for that pair: {"created":[{"id":"37e6a433-3af4-4495-a3be-e3566411ecbc","eventId":"cdeded7f-4442-495b-90c6-62c3b491fd63","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","submissionId":"71bfe40f-e2e2-4444-9986-8f2effa44f0c","status":"assigned","assignedByUserId":"y5yKbQjpSkkS5ly2C4S7T8X08Z49kEVQ","assignedAt":"2026-09-20T14:23:32.300Z"}],"skipped":[]}
 [PASS] T2: FR-EVT-01/02: scoring blocked before the judging window opens: HTTP 409, {"error":{"code":"JUDGING_NOT_OPEN","message":"Judging hasn't opened yet for this event"}}
 [PASS] T3: Voting ballot endpoint reachable: HTTP 200
 [PASS] T3: Quadratic vote cast (4 votes): HTTP 201
 [PASS] T3: Comment on a gallery project: HTTP 201
 [PASS] T3: Results hidden before publish (non-organizer): HTTP 403
 [PASS] T3: Vote tally hidden from non-organizer during voting window: HTTP 403
-[PASS] T3: FR-RESULT: GET results/unjudged lists the unscored submission: HTTP 200, [{"id":"bc04dff8-85ce-4e2d-8d00-1d0fc23a60a3","name":"Deliberately Unjudged Project"}]
-[PASS] T3: FR-RESULT: publish is blocked (409) while a submission is unjudged: HTTP 409, {"error":{"code":"UNJUDGED_SUBMISSIONS","message":"\"Deliberately Unjudged Project\" hasn't been judged yet — results can't publish until every submitted project has at least one completed score or comparison.","submissionIds":["bc04dff8-85ce-4e2d-8d00-1d0fc23a60a3"]}}
+[PASS] T3: FR-RESULT: GET results/unjudged lists the unscored submission: HTTP 200, [{"id":"e89651bb-13cc-4217-a610-1800a7adc52e","name":"Deliberately Unjudged Project"}]
+[PASS] T3: FR-RESULT: publish is blocked (409) while a submission is unjudged: HTTP 409, {"error":{"code":"UNJUDGED_SUBMISSIONS","message":"\"Deliberately Unjudged Project\" hasn't been judged yet — results can't publish until every submitted project has at least one completed score or comparison.","submissionIds":["e89651bb-13cc-4217-a610-1800a7adc52e"]}}
 [PASS] T3: FR-RESULT: publish succeeds once every submission has been judged: HTTP 201
-[PASS] T3: Public, tamper-evident audit log verify: {"valid":true,"entriesChecked":6}
+[PASS] T3: Public, tamper-evident audit log verify: {"valid":true,"entriesChecked":7}
 [PASS] T3: Sign-in rate limit triggers 429
 [PASS] T4: Webhook registration (signed payload secret returned): HTTP 201
 [PASS] T4: Certificate generation queued: HTTP 201
@@ -66,14 +69,14 @@ Acceptance check starting against http://localhost:3001/api/v1 / http://localhos
 
 === Tier-by-tier summary ===
 setup: 1/1 passed
-T1: 13/13 passed
+T1: 16/16 passed
 T2: 15/15 passed
 T3: 10/10 passed
 T4: 5/5 passed
 Bonus: 4/4 passed
 smoke: 1/1 passed
 
-Total: 49/49 checks passed.
+Total: 52/52 checks passed.
 
 This is a self-built script exercising the same API the UI calls, not the organizers'
 published acceptance suite (which does not exist yet as of this writing, see .dogfood.toml).

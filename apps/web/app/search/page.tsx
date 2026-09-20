@@ -9,7 +9,7 @@ import { LoadingState, StatusBadge } from "../../components/ui";
 import { api } from "../../lib/api";
 
 interface SearchResults {
-  events: { id: string; name: string; status: EventStatus }[];
+  events: { id: string; name: string; status: EventStatus; displayStatus: EventStatus }[];
   eventsHasMore: boolean;
   submissions: { id: string; name: string; tagline: string; eventId: string; eventName: string }[];
   submissionsHasMore: boolean;
@@ -118,7 +118,7 @@ function SearchPageInner() {
                       className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-alt"
                     >
                       <span className="text-sm font-medium text-ink">{e.name}</span>
-                      <StatusBadge status={e.status} />
+                      <StatusBadge status={e.displayStatus} />
                     </Link>
                   </li>
                 ))}

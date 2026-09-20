@@ -12,6 +12,7 @@ import { isEventOrganizer } from "../common/auth/is-event-organizer";
 import type { Database } from "../db/client";
 import { events, teamMembers, teams, user } from "../db/schema";
 import { DB } from "../db/tokens";
+import { computeDisplayStatus } from "../events/events.service";
 import { generateInviteCode } from "./invite-code";
 
 @Injectable()
@@ -150,18 +151,29 @@ export class TeamsService {
   // currently looking at (each event's own "my team" view only knows
   // about that one event).
   async findAllMine(userId: string) {
-    return this.db
+    const rows = await this.db
       .select({
         teamId: teams.id,
         teamName: teams.name,
         eventId: events.id,
         eventName: events.name,
         eventStatus: events.status,
+        submissionOpenAt: events.submissionOpenAt,
+        judgingOpenAt: events.judgingOpenAt,
       })
       .from(teamMembers)
       .innerJoin(teams, eq(teams.id, teamMembers.teamId))
       .innerJoin(events, eq(events.id, teams.eventId))
       .where(eq(teamMembers.userId, userId));
+
+    return rows.map(({ submissionOpenAt, judgingOpenAt, ...r }) => ({
+      ...r,
+      eventDisplayStatus: computeDisplayStatus({
+        status: r.eventStatus,
+        submissionOpenAt,
+        judgingOpenAt,
+      }),
+    }));
   }
 
   async findOne(teamId: string, currentUser: CurrentUser | null) {

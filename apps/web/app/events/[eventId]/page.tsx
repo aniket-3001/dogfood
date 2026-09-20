@@ -188,8 +188,8 @@ export default function EventPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={event.status} />
-            {event.status === "submissions_open" && (
+            <StatusBadge status={event.displayStatus} />
+            {event.displayStatus === "submissions_open" && (
               <CountdownChip deadline={event.submissionCloseAt} />
             )}
           </div>

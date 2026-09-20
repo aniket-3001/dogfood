@@ -70,6 +70,12 @@ The required gate — unscored if missed. Auth, roles, events, teams, submission
 - [ ] **Judging window enforcement (FR-EVT-01/02)** — `API only`
       Create an event via `curl` with `judgingOpenAt` in the future — a judge attempting `PUT /judging/scores/:id` or `POST .../submit` should get `409 JUDGING_NOT_OPEN`. Create one with `judgingCloseAt` already passed — same call should get `409 JUDGING_WINDOW_CLOSED`. A pairwise-mode event's `POST .../pairwise/compare` is held to the same rule. Found live: this window existed as an organizer-set field but was never actually enforced anywhere — a judge could score whenever they wanted regardless of the declared window.
 
+- [ ] **judgingOpenAt can't precede submissionCloseAt (FR-EVT-02)** — `API only`
+      `POST /events` (or `PATCH` an existing one) with `judgingOpenAt` earlier than `submissionCloseAt` — should be a clean `400 VALIDATION_ERROR`, checked against the merged/effective values on update, not just whichever field the request happened to touch.
+
+- [ ] **Status badge reflects reality, not a stale label (FR-EVT-05)** — `API only`
+      Create an event with `status: "registration_open"` but `submissionOpenAt` already in the past — the response's `displayStatus` should say `submissions_open` regardless of what `status` was set to. `draft`/`results_published`/`archived` always pass through unchanged in both fields, since those are genuinely organizer-triggered, not derived.
+
 - [ ] **Public gallery** — `Browser`
       Visit an event's page while signed out — submitted projects with an open gallery should be visible; drafts never are.
 
