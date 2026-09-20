@@ -15,7 +15,7 @@ docker compose up
 | API direct  | `http://localhost:3001/api/v1` (health check: `/health`)                            |
 | Seeded data | 4 events (active, upcoming, and 2 archived); see SEED-DATA.md for exactly who's who |
 
-**Seeded accounts** — password `helloworld` for all, 10 per role:
+**Seeded accounts**, password `helloworld` for all, 10 per role:
 
 | Role        | Emails                                                            |
 | ----------- | ----------------------------------------------------------------- |
@@ -26,27 +26,27 @@ docker compose up
 
 ---
 
-## T1 — Core
+## T1: Core
 
-The required gate — unscored if missed. Auth, roles, events, teams, submissions, the public gallery.
+The required gate: unscored if missed. Auth, roles, events, teams, submissions, the public gallery.
 
-- [ ] **Auth & sessions** — `Browser`
-      Register at `/register`, sign out, sign back in at `/login`. Try a wrong password — should fail cleanly, not 500.
+- [ ] **Auth & sessions**: `Browser`
+      Register at `/register`, sign out, sign back in at `/login`. Try a wrong password: should fail cleanly, not 500.
 
-- [ ] **Backend-enforced role model** — `Browser`
-      Sign in as `organizer@`, `judge1@`, and `alice@` in turn (or three browser profiles at once). Each should see a different action set on the event page — organizer dashboard link, judge queue link, or team/submit links.
+- [ ] **Backend-enforced role model**: `Browser`
+      Sign in as `organizer@`, `judge1@`, and `alice@` in turn (or three browser profiles at once). Each should see a different action set on the event page: organizer dashboard link, judge queue link, or team/submit links.
 
-- [ ] **Event creation** — `Browser`
-      As any signed-in user, `/events/new`. New events start hidden (`draft`) — open the organizer dashboard's **Event settings** panel and move status to `submissions_open` to make it live.
+- [ ] **Event creation**: `Browser`
+      As any signed-in user, `/events/new`. New events start hidden (`draft`): open the organizer dashboard's **Event settings** panel and move status to `submissions_open` to make it live.
 
-- [ ] **Tracks** — `Browser`
+- [ ] **Tracks**: `Browser`
       Organizer dashboard → **Add a track**.
 
-- [ ] **Prizes** — `Browser`
-      Organizer dashboard → **Prizes** — add one event-wide and one scoped to a track. Both appear on the public event page.
+- [ ] **Prizes**: `Browser`
+      Organizer dashboard → **Prizes**: add one event-wide and one scoped to a track. Both appear on the public event page.
 
-- [ ] **Custom questions** — `API only`
-      No dashboard form yet — create and answer via `curl`. Backend enforces required questions at submit time.
+- [ ] **Custom questions**: `API only`
+      No dashboard form yet; create and answer via `curl`. Backend enforces required questions at submit time.
 
   ```bash
   # as the organizer (see the auth recipe under T4 for cookies.txt)
@@ -55,32 +55,32 @@ The required gate — unscored if missed. Auth, roles, events, teams, submission
     -d '{"label":"Elevator pitch","type":"text","required":true}'
   ```
 
-- [ ] **Team formation by invite link** — `Browser`
+- [ ] **Team formation by invite link**: `Browser`
       As a participant, `/events/:id/team` → create a team, copy the invite code. In another account, join with that code.
 
-- [ ] **Team size limit (4)** — `Browser`
-      Join a 5th distinct account to a team that already has 4 members — should be rejected, not silently accepted.
+- [ ] **Team size limit (4)**: `Browser`
+      Join a 5th distinct account to a team that already has 4 members: should be rejected, not silently accepted.
 
-- [ ] **Draft → submit lifecycle** — `Browser`
-      `/events/:id/submit` — save a draft, edit it, then **Submit for judging**. Fields lock once submitted.
+- [ ] **Draft → submit lifecycle**: `Browser`
+      `/events/:id/submit`: save a draft, edit it, then **Submit for judging**. Fields lock once submitted.
 
-- [ ] **Deadline enforcement (server-side)** — `API only`
-      Dashboard doesn't expose deadline editing yet — create an event via `curl` with `submissionCloseAt` a few seconds out, wait, then try to submit. Should be a clean 409, not a 500.
+- [ ] **Deadline enforcement (server-side)**: `API only`
+      Dashboard doesn't expose deadline editing yet; create an event via `curl` with `submissionCloseAt` a few seconds out, wait, then try to submit. Should be a clean 409, not a 500.
 
-- [ ] **Judging window enforcement (FR-EVT-01/02)** — `API only`
-      Create an event via `curl` with `judgingOpenAt` in the future — a judge attempting `PUT /judging/scores/:id` or `POST .../submit` should get `409 JUDGING_NOT_OPEN`. Create one with `judgingCloseAt` already passed — same call should get `409 JUDGING_WINDOW_CLOSED`. A pairwise-mode event's `POST .../pairwise/compare` is held to the same rule. Found live: this window existed as an organizer-set field but was never actually enforced anywhere — a judge could score whenever they wanted regardless of the declared window.
+- [ ] **Judging window enforcement (FR-EVT-01/02)**: `API only`
+      Create an event via `curl` with `judgingOpenAt` in the future: a judge attempting `PUT /judging/scores/:id` or `POST .../submit` should get `409 JUDGING_NOT_OPEN`. Create one with `judgingCloseAt` already passed: same call should get `409 JUDGING_WINDOW_CLOSED`. A pairwise-mode event's `POST .../pairwise/compare` is held to the same rule. Found live: this window existed as an organizer-set field but was never actually enforced anywhere; a judge could score whenever they wanted regardless of the declared window.
 
-- [ ] **judgingOpenAt can't precede submissionCloseAt (FR-EVT-02)** — `API only`
-      `POST /events` (or `PATCH` an existing one) with `judgingOpenAt` earlier than `submissionCloseAt` — should be a clean `400 VALIDATION_ERROR`, checked against the merged/effective values on update, not just whichever field the request happened to touch.
+- [ ] **judgingOpenAt can't precede submissionCloseAt (FR-EVT-02)**: `API only`
+      `POST /events` (or `PATCH` an existing one) with `judgingOpenAt` earlier than `submissionCloseAt`: should be a clean `400 VALIDATION_ERROR`, checked against the merged/effective values on update, not just whichever field the request happened to touch.
 
-- [ ] **Status badge reflects reality, not a stale label (FR-EVT-05)** — `API only`
-      Create an event with `status: "registration_open"` but `submissionOpenAt` already in the past — the response's `displayStatus` should say `submissions_open` regardless of what `status` was set to. `draft`/`results_published`/`archived` always pass through unchanged in both fields, since those are genuinely organizer-triggered, not derived.
+- [ ] **Status badge reflects reality, not a stale label (FR-EVT-05)**: `API only`
+      Create an event with `status: "registration_open"` but `submissionOpenAt` already in the past: the response's `displayStatus` should say `submissions_open` regardless of what `status` was set to. `draft`/`results_published`/`archived` always pass through unchanged in both fields, since those are genuinely organizer-triggered, not derived.
 
-- [ ] **Public gallery** — `Browser`
-      Visit an event's page while signed out — submitted projects with an open gallery should be visible; drafts never are.
+- [ ] **Public gallery**: `Browser`
+      Visit an event's page while signed out: submitted projects with an open gallery should be visible; drafts never are.
 
-- [ ] **Gallery search / track / tag filter** — `API only`
-      No search box in the UI yet — query params work directly.
+- [ ] **Gallery search / track / tag filter**: `API only`
+      No search box in the UI yet; query params work directly.
   ```bash
   curl "http://localhost:3001/api/v1/events/EVENT_ID/gallery?search=neural"
   curl "http://localhost:3001/api/v1/events/EVENT_ID/gallery?tag=react"
@@ -88,36 +88,36 @@ The required gate — unscored if missed. Auth, roles, events, teams, submission
 
 ---
 
-## T2 — Judging
+## T2: Judging
 
 Weighted rubrics, backend-enforced assignment isolation, and cross-judge normalization.
 
-- [ ] **Create a weighted rubric** — `Browser`
-      Organizer dashboard → **Create a rubric**. Criterion weights must sum to 1.00 — try submitting with them off (e.g. 0.9) and confirm it's rejected.
+- [ ] **Create a weighted rubric**: `Browser`
+      Organizer dashboard → **Create a rubric**. Criterion weights must sum to 1.00: try submitting with them off (e.g. 0.9) and confirm it's rejected.
 
-- [ ] **Judge invitation, scoped to a track** — `Browser`
-      Organizer dashboard → **Invite a judge** (the judge needs an account already — no email delivery, see Limitations). Try an email with different casing than they registered with — should still find the account.
+- [ ] **Judge invitation, scoped to a track**: `Browser`
+      Organizer dashboard → **Invite a judge** (the judge needs an account already; no email delivery, see Limitations). Try an email with different casing than they registered with: should still find the account.
 
-- [ ] **Algorithmic assignment** — `Browser`
+- [ ] **Algorithmic assignment**: `Browser`
       Organizer dashboard → **Assign judges (algorithmic)**, pick a track and minimum judges per submission.
 
-- [ ] **Role isolation, backend-enforced** — `API only`
-      As a participant (not a judge), try hitting a judging route directly — e.g. `GET /events/:id/judging/queue`. Should be 403, regardless of what the UI shows.
+- [ ] **Role isolation, backend-enforced**: `API only`
+      As a participant (not a judge), try hitting a judging route directly, e.g. `GET /events/:id/judging/queue`. Should be 403, regardless of what the UI shows.
 
-- [ ] **Judge scoring queue** — `Browser`
-      As an assigned judge, `/events/:id/judge` — open a queue item, move the sliders, add feedback, submit.
+- [ ] **Judge scoring queue**: `Browser`
+      As an assigned judge, `/events/:id/judge`: open a queue item, move the sliders, add feedback, submit.
 
-- [ ] **Live progress dashboard** — `Browser`
+- [ ] **Live progress dashboard**: `Browser`
       Organizer dashboard's **Judging progress** table updates once a judge submits a score.
 
-- [ ] **Cross-judge normalization (rank flip)** — `API only`
-      Have one generous judge and one harsh judge score the same two submissions. The raw average and the normalized ranking can disagree on the winner — that's the point. See `JUDGING.md` for the worked numbers.
+- [ ] **Cross-judge normalization (rank flip)**: `API only`
+      Have one generous judge and one harsh judge score the same two submissions. The raw average and the normalized ranking can disagree on the winner: that's the point. See `JUDGING.md` for the worked numbers.
 
   ```bash
   curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/judging/results/normalization-proof?rubricId=RUBRIC_ID"
   ```
 
-- [ ] **CSV export at every stage** — `API only`
+- [ ] **CSV export at every stage**: `API only`
       Resources: `registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log`.
   ```bash
   curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/export/scores.csv" -o scores.csv
@@ -125,36 +125,36 @@ Weighted rubrics, backend-enforced assignment isolation, and cross-judge normali
 
 ---
 
-## T3 — Public
+## T3: Public
 
 Voting, comments, a results-publish gate, and the anti-abuse layer underneath all of it.
 
-- [ ] **Community voting** — `Browser`
+- [ ] **Community voting**: `Browser`
       Set **Voting mode** and **Voting access** in the organizer dashboard's Event settings, then `/events/:id/vote`.
 
-- [ ] **Quadratic voting cost** — `Browser`
-      Set voting mode to `quadratic`. Casting _n_ votes on one project costs √n of a fixed voice budget — per the brief's own spec, not the textbook n² formula. 1 vote costs 1; 4 votes costs 2.
+- [ ] **Quadratic voting cost**: `Browser`
+      Set voting mode to `quadratic`. Casting _n_ votes on one project costs √n of a fixed voice budget (per the brief's own spec, not the textbook n² formula). 1 vote costs 1; 4 votes costs 2.
 
-- [ ] **Comments on gallery projects** — `Browser`
+- [ ] **Comments on gallery projects**: `Browser`
       Open a submission's detail page (click through from the gallery), post a comment while signed in. Signed out, you're prompted to sign in instead.
 
-- [ ] **Results hidden until published** — `Browser`
-      `/events/:id/results` before the organizer clicks **Publish results** — should say so, not show scores.
+- [ ] **Results hidden until published**: `Browser`
+      `/events/:id/results` before the organizer clicks **Publish results**: should say so, not show scores.
 
-- [ ] **Publish blocked while a submission is unjudged (FR-RESULT-04)** — `Browser`
+- [ ] **Publish blocked while a submission is unjudged (FR-RESULT-04)**: `Browser`
       On the organizer dashboard's Results tab, a submitted project with no completed score/comparison shows a warning banner naming it and disables **Publish results**. Score it (or delete/withdraw it), and the banner clears and the button re-enables. Direct API: `POST .../results/publish` returns `409` with `error.code: "UNJUDGED_SUBMISSIONS"` while any are outstanding; `GET .../results/unjudged` lists them by id and name.
 
-- [ ] **Randomized ballot order** — `Browser`
-      Open the vote page in two different browser profiles (or an incognito window) — project order differs per voter, but stays the same for one voter across reloads.
+- [ ] **Randomized ballot order**: `Browser`
+      Open the vote page in two different browser profiles (or an incognito window): project order differs per voter, but stays the same for one voter across reloads.
 
-- [ ] **Rate limits** — `API only`
-      Post more than 10 comments in a minute as the same user, or attempt more than 10 sign-ins in a minute — both should start returning 429.
+- [ ] **Rate limits**: `API only`
+      Post more than 10 comments in a minute as the same user, or attempt more than 10 sign-ins in a minute: both should start returning 429.
 
-- [ ] **Duplicate-content detection** — `Browser`
+- [ ] **Duplicate-content detection**: `Browser`
       Organizer dashboard's **Duplicate submissions** panel flags two projects with near-identical name/description/repo (whitespace and casing don't defeat it).
 
-- [ ] **Readable, tamper-evident audit trail** — `API only`
-      The verify endpoint is public — no login needed. It recomputes the whole hash chain and reports exactly where it breaks, if it breaks.
+- [ ] **Readable, tamper-evident audit trail**: `API only`
+      The verify endpoint is public; no login needed. It recomputes the whole hash chain and reports exactly where it breaks, if it breaks.
   ```bash
   curl "http://localhost:3001/api/v1/events/EVENT_ID/audit-log/verify"
   # -> {"valid":true,"entriesChecked":N}
@@ -162,12 +162,12 @@ Voting, comments, a results-publish gate, and the anti-abuse layer underneath al
 
 ---
 
-## T4 — Stretch
+## T4: Stretch
 
-Everything here is a real, documented API route — none of it has a dashboard page yet, so every row uses `curl`.
+Everything here is a real, documented API route; none of it has a dashboard page yet, so every row uses `curl`.
 
-- [ ] **Getting a session for curl** — `API only`
-      Every authenticated route below needs this first. The `Origin` header is required — Better Auth rejects requests without one.
+- [ ] **Getting a session for curl**: `API only`
+      Every authenticated route below needs this first. The `Origin` header is required: Better Auth rejects requests without one.
 
   ```bash
   curl -c cookies.txt -X POST http://localhost:3001/api/v1/auth/sign-in/email \
@@ -175,7 +175,7 @@ Everything here is a real, documented API route — none of it has a dashboard p
     -d '{"email":"organizer1@hackpulse.local","password":"helloworld"}'
   ```
 
-- [ ] **Signed webhooks** — `API only`
+- [ ] **Signed webhooks**: `API only`
       Register a target, trigger it (e.g. submit a project), inspect the delivery log. The payload is HMAC-SHA256-signed with the secret returned here.
 
   ```bash
@@ -184,8 +184,8 @@ Everything here is a real, documented API route — none of it has a dashboard p
     -d '{"targetUrl":"https://webhook.site/your-id","subscribedEvents":["submission.received"]}'
   ```
 
-- [ ] **Certificate generation & download** — `API only`
-      `type` is `participation`, `winner`, or `judge`. Rendering happens on a queue — wait a couple seconds before downloading.
+- [ ] **Certificate generation & download**: `API only`
+      `type` is `participation`, `winner`, or `judge`. Rendering happens on a queue; wait a couple seconds before downloading.
 
   ```bash
   curl -b cookies.txt -X POST http://localhost:3001/api/v1/events/EVENT_ID/certificates/generate \
@@ -193,22 +193,22 @@ Everything here is a real, documented API route — none of it has a dashboard p
     -d '{"type":"judge","recipientIds":["JUDGE_USER_ID"]}'
   ```
 
-- [ ] **Publicly verifiable judge record** — `API only`
-      The `judge`-type certificate embeds a QR code pointing at this — anyone can check it, no account needed.
+- [ ] **Publicly verifiable judge record**: `API only`
+      The `judge`-type certificate embeds a QR code pointing at this: anyone can check it, no account needed.
 
   ```bash
   curl "http://localhost:3001/api/v1/verify/judge-record/RECORD_ID"
   ```
 
-- [ ] **Embeddable gallery widget** — `API only`
+- [ ] **Embeddable gallery widget**: `API only`
       Standalone HTML, no auth, safe to drop in an `<iframe>` on an organizer's own site.
 
   ```bash
   curl "http://localhost:3001/api/v1/events/EVENT_ID/gallery/widget?theme=dark"
   ```
 
-- [ ] **Bulk archive export / import round-trip** — `API only`
-      Export a full event, import it back — you get a genuinely independent copy of it, owned by whoever imports.
+- [ ] **Bulk archive export / import round-trip**: `API only`
+      Export a full event, import it back: you get a genuinely independent copy of it, owned by whoever imports.
   ```bash
   curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/export/archive" -o archive.json
   curl -b cookies.txt -X POST http://localhost:3001/api/v1/import/archive \
@@ -218,15 +218,15 @@ Everything here is a real, documented API route — none of it has a dashboard p
 
 ---
 
-## Bonus — Named challenges
+## Bonus: Named challenges
 
 The four extra-credit tracks from the brief.
 
-- [ ] **Normalization Proof** — `API only`
-      Same endpoint as the T2 row above — `rankChanged: true` on real, freshly-scored data is the proof. Statistician-grade writeup in `JUDGING.md` §3.
+- [ ] **Normalization Proof**: `API only`
+      Same endpoint as the T2 row above: `rankChanged: true` on real, freshly-scored data is the proof. Statistician-grade writeup in `JUDGING.md` §3.
 
-- [ ] **Pairwise mode (Bradley-Terry)** — `Browser`
-      Sign in as judge5 or judge6 on the seeded **Open Source Weekend** event (the one seeded event using `scoringMode: pairwise` — see `SEED-DATA.md`) and go to its judge page: two submissions side by side, pick the better one or call it a tie, and the next pair loads immediately (`apps/web/components/pairwise-judging.tsx`). Found live and fixed: this had no UI at all until now — the backend (`PairwiseService`, `bradley-terry.ts`) was fully built and tested, but nothing in `apps/web` ever called `/pairwise/next` or `/pairwise/compare`, so a judge assigned to a pairwise event had no way to actually do the job through the product. Same endpoints, still callable directly if you'd rather:
+- [ ] **Pairwise mode (Bradley-Terry)**: `Browser`
+      Sign in as judge5 or judge6 on the seeded **Open Source Weekend** event (the one seeded event using `scoringMode: pairwise`; see `SEED-DATA.md`) and go to its judge page: two submissions side by side, pick the better one or call it a tie, and the next pair loads immediately (`apps/web/components/pairwise-judging.tsx`). Found live and fixed: this had no UI at all until now; the backend (`PairwiseService`, `bradley-terry.ts`) was fully built and tested, but nothing in `apps/web` ever called `/pairwise/next` or `/pairwise/compare`, so a judge assigned to a pairwise event had no way to actually do the job through the product. Same endpoints, still callable directly if you'd rather:
 
   ```bash
   curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/pairwise/next?trackId=TRACK_ID"
@@ -235,22 +235,22 @@ The four extra-credit tracks from the brief.
     -d '{"trackId":"TRACK_ID","submissionA":"A_ID","submissionB":"B_ID","winner":"a"}'
   ```
 
-- [ ] **Threat model** — `Doc`
-      `THREAT-MODEL.md` — nine named attacks, each marked mitigated (with a code reference) or honestly not.
+- [ ] **Threat model**: `Doc`
+      `THREAT-MODEL.md`: nine named attacks, each marked mitigated (with a code reference) or honestly not.
 
-- [ ] **API First** — `Doc`
-      Every action above is the same API the web app calls — nothing is UI-only. `docs/openapi.yaml` is generated (`pnpm --filter api run openapi:export`), not hand-written, and matches the live spec at `GET /api/v1/docs-json` exactly — confirmed by diffing both path sets.
+- [ ] **API First**: `Doc`
+      Every action above is the same API the web app calls; nothing is UI-only. `docs/openapi.yaml` is generated (`pnpm --filter api run openapi:export`), not hand-written, and matches the live spec at `GET /api/v1/docs-json` exactly (confirmed by diffing both path sets).
 
 ---
 
 ## Known limitations
 
-- **No email delivery.** A judge "invite" grants a role to an _existing_ account. They need to register first — there's no invite-by-email flow.
+- **No email delivery.** A judge "invite" grants a role to an _existing_ account. They need to register first; there's no invite-by-email flow.
 - **Auth rate limits will bite a fast manual test.** Sign-up allows 30 requests/min, sign-in 10/min, per IP. Creating a dozen throwaway test accounts back-to-back is fine; scripting fifty in ten seconds isn't.
-- **Background jobs run in-process with the API**, not a separate worker. Certificate rendering and webhook delivery are correct and queued, but under heavy concurrent load they share the same event loop as request handling — a real concern at hackathon scale, a non-issue for one person testing.
-- **The web UI is deliberately plain** and doesn't expose every capability the API has: certificate download, webhook management, bulk import/export, gallery search/filter, custom-question creation/answering, and deadline editing are all real and tested, but `curl`-only for now. (Pairwise judging used to be on this list — it now has a real UI, see above.)
-- **No automated judge-collusion detection** beyond the zero-variance case normalization already handles on its own — see `THREAT-MODEL.md` §4 for what that does and doesn't cover.
+- **Background jobs run in-process with the API**, not a separate worker. Certificate rendering and webhook delivery are correct and queued, but under heavy concurrent load they share the same event loop as request handling: a real concern at hackathon scale, a non-issue for one person testing.
+- **The web UI is deliberately plain** and doesn't expose every capability the API has: certificate download, webhook management, bulk import/export, gallery search/filter, custom-question creation/answering, and deadline editing are all real and tested, but `curl`-only for now. (Pairwise judging used to be on this list; it now has a real UI, see above.)
+- **No automated judge-collusion detection** beyond the zero-variance case normalization already handles on its own; see `THREAT-MODEL.md` §4 for what that does and doesn't cover.
 
 ---
 
-_Built against the live Docker stack — every row above was exercised for real (browser automation or a direct API call), not just unit-tested. See `README.md` and `.dogfood.toml` for the project's own honesty ledger._
+_Built against the live Docker stack: every row above was exercised for real (browser automation or a direct API call), not just unit-tested. See `README.md` and `.dogfood.toml` for the project's own honesty ledger._
