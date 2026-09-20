@@ -1,5 +1,5 @@
 HackPulse acceptance report
-Generated: 2026-09-20T11:07:32.059Z, by scripts/acceptance-check.mjs
+Generated: 2026-09-20T13:26:08.772Z, by scripts/acceptance-check.mjs
 Run against a real docker compose stack (Postgres, Redis, API, web), not mocked.
 
 No suite was separately provided to check against, so this repository's own
@@ -40,15 +40,16 @@ Acceptance check starting against http://localhost:3001/api/v1 / http://localhos
 [PASS] T2: Cross-judge normalization proof endpoint responds: HTTP 200
 [PASS] T2: CSV export (scores)
 [PASS] T2: FR-JASSIGN-02: algorithmic assignment excludes a same-workplace judge: conflicted excluded: true, clean included: true
-[PASS] T2: FR-JASSIGN-02: manual assignment reports the conflict, doesn't block force override: {"submissionId":"a6119d19-be7f-423c-a0bc-10723f6ec898","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","reason":"conflict of interest: judge shares a declared workplace with a team member"}
-[PASS] T2: FR-JASSIGN-02: force:true overrides the conflict for that pair: {"created":[{"id":"144810c3-9b24-4e9f-b57c-e330b2ac68c6","eventId":"22e576a9-2f27-4290-9934-7ffa6095f373","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","submissionId":"a6119d19-be7f-423c-a0bc-10723f6ec898","status":"assigned","assignedByUserId":"y5yKbQjpSkkS5ly2C4S7T8X08Z49kEVQ","assignedAt":"2026-09-20T11:06:02.544Z"}],"skipped":[]}
+[PASS] T2: FR-JASSIGN-02: manual assignment reports the conflict, doesn't block force override: {"submissionId":"9b1295e9-90e8-4698-9e2d-b92f5308a134","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","reason":"conflict of interest: judge shares a declared workplace with a team member"}
+[PASS] T2: FR-JASSIGN-02: force:true overrides the conflict for that pair: {"created":[{"id":"3da3588c-94a1-47cb-a360-69488e8934bf","eventId":"4bd625e8-9eab-48e3-8783-4c309a99891f","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","submissionId":"9b1295e9-90e8-4698-9e2d-b92f5308a134","status":"assigned","assignedByUserId":"y5yKbQjpSkkS5ly2C4S7T8X08Z49kEVQ","assignedAt":"2026-09-20T13:24:40.920Z"}],"skipped":[]}
+[PASS] T2: FR-EVT-01/02: scoring blocked before the judging window opens: HTTP 409, {"error":{"code":"JUDGING_NOT_OPEN","message":"Judging hasn't opened yet for this event"}}
 [PASS] T3: Voting ballot endpoint reachable: HTTP 200
 [PASS] T3: Quadratic vote cast (4 votes): HTTP 201
 [PASS] T3: Comment on a gallery project: HTTP 201
 [PASS] T3: Results hidden before publish (non-organizer): HTTP 403
 [PASS] T3: Vote tally hidden from non-organizer during voting window: HTTP 403
-[PASS] T3: FR-RESULT: GET results/unjudged lists the unscored submission: HTTP 200, [{"id":"f4cf5543-9b1a-407f-816b-ff422d915c08","name":"Deliberately Unjudged Project"}]
-[PASS] T3: FR-RESULT: publish is blocked (409) while a submission is unjudged: HTTP 409, {"error":{"code":"UNJUDGED_SUBMISSIONS","message":"\"Deliberately Unjudged Project\" hasn't been judged yet — results can't publish until every submitted project has at least one completed score or comparison.","submissionIds":["f4cf5543-9b1a-407f-816b-ff422d915c08"]}}
+[PASS] T3: FR-RESULT: GET results/unjudged lists the unscored submission: HTTP 200, [{"id":"bc04dff8-85ce-4e2d-8d00-1d0fc23a60a3","name":"Deliberately Unjudged Project"}]
+[PASS] T3: FR-RESULT: publish is blocked (409) while a submission is unjudged: HTTP 409, {"error":{"code":"UNJUDGED_SUBMISSIONS","message":"\"Deliberately Unjudged Project\" hasn't been judged yet — results can't publish until every submitted project has at least one completed score or comparison.","submissionIds":["bc04dff8-85ce-4e2d-8d00-1d0fc23a60a3"]}}
 [PASS] T3: FR-RESULT: publish succeeds once every submission has been judged: HTTP 201
 [PASS] T3: Public, tamper-evident audit log verify: {"valid":true,"entriesChecked":6}
 [PASS] T3: Sign-in rate limit triggers 429
@@ -66,13 +67,13 @@ Acceptance check starting against http://localhost:3001/api/v1 / http://localhos
 === Tier-by-tier summary ===
 setup: 1/1 passed
 T1: 13/13 passed
-T2: 14/14 passed
+T2: 15/15 passed
 T3: 10/10 passed
 T4: 5/5 passed
 Bonus: 4/4 passed
 smoke: 1/1 passed
 
-Total: 48/48 checks passed.
+Total: 49/49 checks passed.
 
 This is a self-built script exercising the same API the UI calls, not the organizers'
 published acceptance suite (which does not exist yet as of this writing, see .dogfood.toml).

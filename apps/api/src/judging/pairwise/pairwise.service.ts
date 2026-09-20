@@ -2,15 +2,20 @@ import type { PairwiseCompareInput } from "@hackpulse/shared";
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, desc, eq } from "drizzle-orm";
 
+import { AuditService } from "../../audit/audit.service";
 import type { Database } from "../../db/client";
 import { pairwiseComparisons, pairwiseRankings, submissions } from "../../db/schema";
 import { DB } from "../../db/tokens";
+import { assertJudgingWindowOpen } from "../judging-window.util";
 import { latestByKey } from "../latest-by-key.util";
 import { bootstrapConfidenceIntervals, type Comparison, rank } from "./bradley-terry";
 
 @Injectable()
 export class PairwiseService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly audit: AuditService,
+  ) {}
 
   // FR-PAIR-03 — prefers pairs this judge hasn't seen, weighted toward the
   // submissions they've compared least, rather than pure random sampling.
@@ -70,6 +75,8 @@ export class PairwiseService {
 
   // Track scope enforced by TrackScopeGuard, same as getNextPair above.
   async compare(eventId: string, input: PairwiseCompareInput, judgeUserId: string) {
+    await assertJudgingWindowOpen(this.db, this.audit, eventId, judgeUserId, "pairwise_compare");
+
     const subs = await this.db
       .select({ id: submissions.id })
       .from(submissions)

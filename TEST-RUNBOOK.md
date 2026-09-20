@@ -67,6 +67,9 @@ The required gate — unscored if missed. Auth, roles, events, teams, submission
 - [ ] **Deadline enforcement (server-side)** — `API only`
       Dashboard doesn't expose deadline editing yet — create an event via `curl` with `submissionCloseAt` a few seconds out, wait, then try to submit. Should be a clean 409, not a 500.
 
+- [ ] **Judging window enforcement (FR-EVT-01/02)** — `API only`
+      Create an event via `curl` with `judgingOpenAt` in the future — a judge attempting `PUT /judging/scores/:id` or `POST .../submit` should get `409 JUDGING_NOT_OPEN`. Create one with `judgingCloseAt` already passed — same call should get `409 JUDGING_WINDOW_CLOSED`. A pairwise-mode event's `POST .../pairwise/compare` is held to the same rule. Found live: this window existed as an organizer-set field but was never actually enforced anywhere — a judge could score whenever they wanted regardless of the declared window.
+
 - [ ] **Public gallery** — `Browser`
       Visit an event's page while signed out — submitted projects with an open gallery should be visible; drafts never are.
 
