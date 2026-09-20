@@ -4,10 +4,14 @@
   "private": true,
   "description": "HackPulse web frontend — a client of @hackpulse/api, nothing more.",
   "scripts": {
+    "predev": "pnpm --filter @hackpulse/shared run build",
     "dev": "next dev",
+    "prebuild": "pnpm --filter @hackpulse/shared run build",
     "build": "next build",
     "start": "next start",
+    "prelint": "pnpm --filter @hackpulse/shared run build",
     "lint": "next lint",
+    "pretypecheck": "pnpm --filter @hackpulse/shared run build",
     "typecheck": "tsc --noEmit",
     "test": "echo \"(no tests yet)\""
   },
