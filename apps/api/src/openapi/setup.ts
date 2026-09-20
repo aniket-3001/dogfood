@@ -94,7 +94,11 @@ export function annotateRequiredAccess(
   }
 }
 
-export function setupOpenApi(app: INestApplication, globalPrefix: string): void {
+// Shared by setupOpenApi (mounts it live at /docs, /docs-json) and
+// export.ts (dumps it to docs/openapi.yaml) — one document builder, so the
+// committed file and the live-served spec can never describe two
+// different DocumentBuilder configs.
+export function buildOpenApiDocument(app: INestApplication, globalPrefix: string): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle("HackPulse API")
     .setDescription("REST API covering every action available in the HackPulse UI (FR-API-01).")
@@ -104,5 +108,10 @@ export function setupOpenApi(app: INestApplication, globalPrefix: string): void 
 
   const document = SwaggerModule.createDocument(app, config);
   annotateRequiredAccess(app, document, globalPrefix);
+  return document;
+}
+
+export function setupOpenApi(app: INestApplication, globalPrefix: string): void {
+  const document = buildOpenApiDocument(app, globalPrefix);
   SwaggerModule.setup(`${globalPrefix}/docs`, app, document);
 }

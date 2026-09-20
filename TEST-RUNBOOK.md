@@ -213,8 +213,8 @@ The four extra-credit tracks from the brief.
 - [ ] **Normalization Proof** — `API only`
       Same endpoint as the T2 row above — `rankChanged: true` on real, freshly-scored data is the proof. Statistician-grade writeup in `JUDGING.md` §3.
 
-- [ ] **Pairwise mode (Bradley-Terry)** — `API only`
-      Set an event's `scoringMode` to `pairwise` at creation. A judge is shown two submissions and picks a winner; rankings come from bootstrapped confidence intervals, not a raw average.
+- [ ] **Pairwise mode (Bradley-Terry)** — `Browser`
+      Sign in as judge5 or judge6 on the seeded **Open Source Weekend** event (the one seeded event using `scoringMode: pairwise` — see `SEED-DATA.md`) and go to its judge page: two submissions side by side, pick the better one or call it a tie, and the next pair loads immediately (`apps/web/components/pairwise-judging.tsx`). Found live and fixed: this had no UI at all until now — the backend (`PairwiseService`, `bradley-terry.ts`) was fully built and tested, but nothing in `apps/web` ever called `/pairwise/next` or `/pairwise/compare`, so a judge assigned to a pairwise event had no way to actually do the job through the product. Same endpoints, still callable directly if you'd rather:
 
   ```bash
   curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/pairwise/next?trackId=TRACK_ID"
@@ -227,7 +227,7 @@ The four extra-credit tracks from the brief.
       `THREAT-MODEL.md` — nine named attacks, each marked mitigated (with a code reference) or honestly not.
 
 - [ ] **API First** — `Doc`
-      Every action above is the same API the web app calls — nothing is UI-only. `docs/openapi.yaml` is the original design-time draft; treat the controllers under `apps/api/src/` as the source of truth where they've drifted.
+      Every action above is the same API the web app calls — nothing is UI-only. `docs/openapi.yaml` is generated (`pnpm --filter api run openapi:export`), not hand-written, and matches the live spec at `GET /api/v1/docs-json` exactly — confirmed by diffing both path sets.
 
 ---
 
@@ -236,7 +236,7 @@ The four extra-credit tracks from the brief.
 - **No email delivery.** A judge "invite" grants a role to an _existing_ account. They need to register first — there's no invite-by-email flow.
 - **Auth rate limits will bite a fast manual test.** Sign-up allows 30 requests/min, sign-in 10/min, per IP. Creating a dozen throwaway test accounts back-to-back is fine; scripting fifty in ten seconds isn't.
 - **Background jobs run in-process with the API**, not a separate worker. Certificate rendering and webhook delivery are correct and queued, but under heavy concurrent load they share the same event loop as request handling — a real concern at hackathon scale, a non-issue for one person testing.
-- **The web UI is deliberately plain** and doesn't expose every capability the API has: pairwise judging, certificate download, webhook management, bulk import/export, gallery search/filter, custom-question creation/answering, and deadline editing are all real and tested, but `curl`-only for now.
+- **The web UI is deliberately plain** and doesn't expose every capability the API has: certificate download, webhook management, bulk import/export, gallery search/filter, custom-question creation/answering, and deadline editing are all real and tested, but `curl`-only for now. (Pairwise judging used to be on this list — it now has a real UI, see above.)
 - **No automated judge-collusion detection** beyond the zero-variance case normalization already handles on its own — see `THREAT-MODEL.md` §4 for what that does and doesn't cover.
 
 ---

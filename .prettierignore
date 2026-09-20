@@ -9,6 +9,7 @@ coverage
 pnpm-lock.yaml
 apps/api/drizzle/meta
 *.sql
+docs/openapi.yaml
 
 # Dependencies
 node_modules

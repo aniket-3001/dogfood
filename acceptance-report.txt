@@ -1,5 +1,5 @@
 HackPulse acceptance report
-Generated: 2026-09-19T22:34:48.388Z, by scripts/acceptance-check.mjs
+Generated: 2026-09-20T02:11:01.665Z, by scripts/acceptance-check.mjs
 Run against a real docker compose stack (Postgres, Redis, API, web), not mocked.
 
 No suite was separately provided to check against, so this repository's own
@@ -53,6 +53,7 @@ Acceptance check starting against http://localhost:3001/api/v1 / http://localhos
 [PASS] T4: Bulk archive import (round trip, independent copy): HTTP 201
 [PASS] Bonus: Pairwise mode: next-pair endpoint returns a comparison: HTTP 200
 [PASS] Bonus: Pairwise mode: comparison recorded: HTTP 201
+[PASS] Bonus: API First: OpenAPI spec served live with real paths: HTTP 200, 78 paths
 [PASS] smoke: Web app root reachable: HTTP 200
 
 === Tier-by-tier summary ===
@@ -61,10 +62,10 @@ T1: 13/13 passed
 T2: 11/11 passed
 T3: 7/7 passed
 T4: 5/5 passed
-Bonus: 2/2 passed
+Bonus: 3/3 passed
 smoke: 1/1 passed
 
-Total: 40/40 checks passed.
+Total: 41/41 checks passed.
 
 This is a self-built script exercising the same API the UI calls, not the organizers'
 published acceptance suite (which does not exist yet as of this writing, see .dogfood.toml).

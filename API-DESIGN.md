@@ -1,6 +1,6 @@
 # HackPulse — API Design
 
-The executable contract lives in `docs/openapi.yaml` (OpenAPI 3.1) — this document covers the conventions that apply across it and a route-by-route map to the requirements in `REQUIREMENTS.md`. Every action available in the UI exists here (FR-API-01); `web` is just the first client of it.
+The executable contract lives in `docs/openapi.yaml` (OpenAPI 3.0, auto-generated — see §4) — this document covers the conventions that apply across it and a route-by-route map to the requirements in `REQUIREMENTS.md`. Every action available in the UI exists here (FR-API-01); `web` is just the first client of it.
 
 ## 1. Conventions
 
@@ -152,4 +152,4 @@ Signed with HMAC-SHA256 over the raw body using the webhook's secret, sent as `X
 
 ## 4. Schema Source of Truth
 
-Request/response DTOs are Zod schemas in `packages/shared`, consumed by NestJS (`nestjs-zod` or equivalent validation pipe) for runtime validation and by `@nestjs/swagger`'s Zod-to-OpenAPI conversion to generate `docs/openapi.yaml` — the file in this repo is committed as the reviewable contract, but it is generated, not hand-maintained, once Phase 0 scaffolding lands. Until then it is hand-written to the same shape so downstream design (frontend, tests) can be written against it immediately.
+Request/response DTOs are Zod schemas in `packages/shared`, consumed by NestJS (`ZodValidationPipe`) for runtime validation. `docs/openapi.yaml` is generated, not hand-maintained: `apps/api/src/openapi/setup.ts` builds the document straight from the live controllers (`@nestjs/swagger`'s reflection, not a Zod-to-OpenAPI conversion — DTOs are Zod, not `class-validator` classes, so Swagger sees route/parameter shape but not each Zod schema's field-level detail) and additionally stamps each operation with its actual required role, read from the same `@Roles`/`@Public` metadata `RolesGuard` enforces at request time (`annotateRequiredAccess`) — so a route's documented access requirement can't drift from what the guard actually does the way a hand-written note beside it could. `pnpm --filter api run openapi:export` (`apps/api/src/openapi/export.ts`) writes that exact document to `docs/openapi.yaml`; the live, always-current version is also served directly at `GET /api/v1/docs-json` (and a browsable UI at `/api/v1/docs`), so the committed file is a reviewable snapshot, never the only copy.

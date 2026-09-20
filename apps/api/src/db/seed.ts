@@ -6,6 +6,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
 import { auth } from "../auth/auth.config";
+import {
+  bootstrapConfidenceIntervals,
+  type Comparison,
+  rank,
+} from "../judging/pairwise/bradley-terry";
 import { generateInviteCode } from "../teams/invite-code";
 import { db, pool } from "./client";
 import {
@@ -15,6 +20,8 @@ import {
   judgeAssignments,
   judgeTrackScopes,
   normalizedResults,
+  pairwiseComparisons,
+  pairwiseRankings,
   prizes,
   rubricCriteria,
   rubrics,
@@ -317,6 +324,56 @@ async function computeNormalization(rubricId: string) {
       rawMean: a.rawMean.toString(),
       normalizedMean: a.normalizedMean.toString(),
       rank: i + 1,
+    });
+  }
+}
+
+// Unlike computeNormalization above (which deliberately re-derives
+// NormalizationService's z-score by hand so seed data proves out the same
+// math a fresh reader would check), this calls the *actual* Bradley-Terry
+// implementation (judging/pairwise/bradley-terry.ts) directly rather than
+// re-deriving MM iteration in a seed script — that's real numerical code,
+// not simple arithmetic, and duplicating it here would be a second place
+// for the algorithm to silently drift from the one judges' comparisons
+// actually run through.
+async function seedPairwiseTrack(
+  eventId: string,
+  trackId: string,
+  submissionIds: string[],
+  judgeComparisons: { judgeUserId: string; a: string; b: string; winner: "a" | "b" | "tie" }[],
+) {
+  for (const c of judgeComparisons) {
+    await db.insert(pairwiseComparisons).values({
+      eventId,
+      trackId,
+      judgeUserId: c.judgeUserId,
+      submissionAId: c.a,
+      submissionBId: c.b,
+      winner: c.winner,
+    });
+  }
+
+  const comparisons: Comparison[] = judgeComparisons.map((c) => ({
+    a: c.a,
+    b: c.b,
+    winner: c.winner,
+  }));
+  const ranked = rank(submissionIds, comparisons, 150);
+  const ci = bootstrapConfidenceIntervals(submissionIds, comparisons, {
+    iterations: 80,
+    samples: 80,
+  });
+
+  for (const r of ranked) {
+    const bounds = ci.get(r.item) ?? { low: r.strength, high: r.strength };
+    await db.insert(pairwiseRankings).values({
+      eventId,
+      trackId,
+      submissionId: r.item,
+      btStrength: r.strength.toFixed(6),
+      rank: r.rank,
+      ciLow: bounds.low.toFixed(6),
+      ciHigh: bounds.high.toFixed(6),
     });
   }
 }
@@ -694,7 +751,13 @@ async function main() {
         galleryVisibility: "open",
         votingMode: "single_vote",
         votingAccess: "open_link",
-        scoringMode: "rubric",
+        // Pairwise (Bradley-Terry) rather than rubric — deliberately, so
+        // the seed data actually demonstrates the Pairwise Mode bonus
+        // feature out of the box instead of leaving it something a judge
+        // has to build a test event to ever see. Found live: every
+        // seeded event used rubric scoring, so nothing in the default
+        // demo ever exercised this path even though it's fully built.
+        scoringMode: "pairwise",
         maxTeamSize: 3,
       })
       .returning();
@@ -720,16 +783,6 @@ async function main() {
         name: "Grand Prize",
         description: "$2,000 and a shout-out on the sponsor's engineering blog.",
       },
-    ]);
-
-    const rubric = await createRubric(event.id, "Main Rubric", 1, 5, [
-      {
-        name: "Technical Execution",
-        description: "Does it work, and is it built well?",
-        weight: 0.5,
-      },
-      { name: "Usefulness", description: "Would a real project actually adopt this?", weight: 0.3 },
-      { name: "Polish", description: "Docs, README, first-run experience.", weight: 0.2 },
     ]);
 
     const subLint = await createTeamWithSubmission(
@@ -783,18 +836,53 @@ async function main() {
       },
       daysAgo(60),
     );
+    // A second Documentation & DX submission — pairwise comparison needs
+    // at least two submissions in the same track to compare at all
+    // (PairwiseService.getNextPair), and OnboardKit was the only one here
+    // before this event moved to pairwise scoring.
+    const subDocDrift = await createTeamWithSubmission(
+      event.id,
+      trackDX.id,
+      "Team Ferrous",
+      p(2),
+      p(10),
+      {
+        name: "DocDrift",
+        tagline: "Flags README instructions that no longer match the code they describe",
+        description:
+          "DocDrift diffs a repo's documented setup/usage steps against its actual CLI flags, config keys, and exported functions on every PR, flagging exactly which doc lines drifted out of sync with the code — the specific, narrow thing a full doc-site generator doesn't check for.",
+        techTags: ["python", "ast"],
+        imageSeed: "ferrous-docdrift",
+        repoSeed: "docdrift",
+      },
+      daysAgo(60),
+    );
 
     await addJudge(event.id, j(5), [trackTooling.id, trackDX.id]);
     await addJudge(event.id, j(6), [trackTooling.id, trackDX.id]);
-    for (const [sub, valuesA, valuesB] of [
-      [subLint, [5, 4, 4], [4, 4, 4]],
-      [subOnboard, [4, 5, 5], [4, 4, 5]],
-      [subSchema, [5, 5, 3], [4, 5, 4]],
-    ] as const) {
-      await assignAndScore(event.id, sub, rubric, j(5), org2, [...valuesA]);
-      await assignAndScore(event.id, sub, rubric, j(6), org2, [...valuesB]);
-    }
-    await computeNormalization(rubric.id);
+    // Both judges prefer the same side of each pair — a clean, easy-to-read
+    // 2-0 record either way, not because real judges always agree but
+    // because this is seed data meant to demonstrate the ranking clearly,
+    // not model realistic disagreement (that's what Cascade Hacks'
+    // z-score example is for).
+    await seedPairwiseTrack(
+      event.id,
+      trackTooling.id,
+      [subLint.id, subSchema.id],
+      [
+        { judgeUserId: j(5).id, a: subSchema.id, b: subLint.id, winner: "a" },
+        { judgeUserId: j(6).id, a: subSchema.id, b: subLint.id, winner: "a" },
+      ],
+    );
+    await seedPairwiseTrack(
+      event.id,
+      trackDX.id,
+      [subOnboard.id, subDocDrift.id],
+      [
+        { judgeUserId: j(5).id, a: subOnboard.id, b: subDocDrift.id, winner: "a" },
+        { judgeUserId: j(6).id, a: subOnboard.id, b: subDocDrift.id, winner: "a" },
+      ],
+    );
   }
 
   // --- Event 4: Spring Builders 2026 — upcoming, registration open -------

@@ -46,8 +46,8 @@ No external services, no cloud account, no API keys — the whole stack runs off
 - No email delivery of any kind (judge "invites" grant a role to an existing account; there's no password-reset email flow) — a deliberate consequence of the no-external-service constraint, not an oversight.
 - The BullMQ workers (webhook delivery, certificate rendering) run in-process with the API rather than as a separate `worker` container — functionally correct and verified live, but doesn't isolate slow external HTTP calls from the request-serving event loop under heavy load. `ARCHITECTURE.md` ADR-007 has the detail.
 - No automated judge-collusion detection beyond the zero-variance case normalization already handles automatically (`THREAT-MODEL.md` §4).
-- The web UI is deliberately plain — functional Tailwind styling, not a design pass. It covers the golden path (see above), not every edge case the API supports (e.g. pairwise-mode judging, certificate download, webhook management, and bulk import/export all exist and are tested via the API but don't yet have a UI page).
-- `docs/openapi.yaml` documents the originally-designed route shape; several endpoints evolved during implementation (most notably `/auth/*`, which is owned entirely by Better Auth's native routes — see `API-DESIGN.md`). Treat the actual controllers under `apps/api/src/` as the source of truth.
+- The web UI is deliberately plain — functional Tailwind styling, not a design pass. It covers the golden path (see above) and pairwise-mode judging, not every edge case the API supports (e.g. certificate download, webhook management, and bulk import/export all exist and are tested via the API but don't yet have a UI page).
+- `docs/openapi.yaml` is generated (`pnpm --filter api run openapi:export`), not hand-written — see `API-DESIGN.md` §4 for how, and note that `/auth/*` is owned entirely by Better Auth's own routes (not a Nest controller), so it doesn't appear here even though it's real and documented separately in `API-DESIGN.md`.
 
 ## Documentation
 
@@ -58,9 +58,11 @@ No external services, no cloud account, no API keys — the whole stack runs off
 | [`DATA-MODEL.md`](DATA-MODEL.md)           | Schema, ERD, import/export paths                                                        |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md)       | System design, module boundaries, request flows, build roadmap, ADRs                    |
 | [`API-DESIGN.md`](API-DESIGN.md)           | API conventions and route map                                                           |
-| [`docs/openapi.yaml`](docs/openapi.yaml)   | The original design-time OpenAPI 3.1 draft                                              |
+| [`docs/openapi.yaml`](docs/openapi.yaml)   | The real, generated OpenAPI 3.0 spec — same document served live at `/api/v1/docs-json` |
 | [`JUDGING.md`](JUDGING.md)                 | Assignment strategy, scoring maths, normalization — defended with a real worked example |
 | [`THREAT-MODEL.md`](THREAT-MODEL.md)       | Named attacks, what stops each one (with code references), and what honestly doesn't    |
+
+`docs/openapi.yaml` regenerates with `pnpm --filter api run openapi:export` (builds first, then runs the compiled export — see the comment at the top of `apps/api/src/openapi/export.ts` for why it can't run directly via `tsx`); it's committed for browsability, but the live server's own `/api/v1/docs-json` (and a Swagger UI at `/api/v1/docs`) is never out of date regardless of whether anyone remembered to re-run it.
 
 ## Stack
 
