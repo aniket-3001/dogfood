@@ -14,6 +14,8 @@ interface InstanceStats {
   eventCount: number;
   submissionCount: number;
   judgeCount: number;
+  teamCount: number;
+  participantCount: number;
 }
 
 interface EventListItem extends Event {
@@ -190,37 +192,33 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Real, live stats — not aspirational numbers */}
+      {/* Real, live stats — not aspirational numbers. Instance-wide across
+          every event regardless of phase (active or archived — see
+          EventsService.getInstanceStats), not just what's active right
+          now: a completed hackathon's history is exactly the kind of
+          evidence a prospective organizer or judge is looking for. */}
       {stats && (stats.eventCount > 0 || stats.submissionCount > 0) && (
         <section
           ref={stats_.ref}
           data-testid="instance-stats"
-          className={`grid grid-cols-3 gap-4 border-y border-line py-8 text-center ${revealClass(stats_.revealed)}`}
+          className={`grid grid-cols-3 gap-4 border-y border-line py-8 text-center sm:grid-cols-5 ${revealClass(stats_.revealed)}`}
         >
-          <div>
-            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">
-              {stats.eventCount}
+          {(
+            [
+              [stats.eventCount, `Event${stats.eventCount === 1 ? "" : "s"} hosted`],
+              [stats.submissionCount, "Submissions"],
+              [stats.teamCount, `Team${stats.teamCount === 1 ? "" : "s"} formed`],
+              [stats.participantCount, `Participant${stats.participantCount === 1 ? "" : "s"}`],
+              [stats.judgeCount, `Judge${stats.judgeCount === 1 ? "" : "s"}`],
+            ] as const
+          ).map(([value, label]) => (
+            <div key={label}>
+              <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">{value}</div>
+              <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">
+                {label}
+              </div>
             </div>
-            <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">
-              Event{stats.eventCount === 1 ? "" : "s"} hosted
-            </div>
-          </div>
-          <div>
-            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">
-              {stats.submissionCount}
-            </div>
-            <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">
-              Submissions
-            </div>
-          </div>
-          <div>
-            <div className="font-mono text-3xl font-semibold text-ink sm:text-4xl">
-              {stats.judgeCount}
-            </div>
-            <div className="mt-1.5 text-xs font-medium uppercase tracking-wide text-muted">
-              Judge{stats.judgeCount === 1 ? "" : "s"}
-            </div>
-          </div>
+          ))}
         </section>
       )}
 

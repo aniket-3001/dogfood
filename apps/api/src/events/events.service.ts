@@ -224,25 +224,48 @@ export class EventsService {
   }
 
   // Backs the homepage's real-data stat block — deliberately public and
-  // deliberately just three aggregate counts, nothing that could leak
-  // anything about a specific event, submission, or user. Draft events
-  // are excluded from the count for the same reason the public event
-  // list excludes them: an organizer's not-yet-announced event isn't
-  // "instance activity" a visitor should see evidence of.
+  // deliberately just aggregate counts, nothing that could leak anything
+  // about a specific event, submission, or user. Draft events are
+  // excluded from every count for the same reason the public event list
+  // excludes them: an organizer's not-yet-announced event isn't
+  // "instance activity" a visitor should see evidence of. Every count
+  // here is instance-wide — every event regardless of phase, active or
+  // archived, not just the currently-active ones — since a completed
+  // hackathon's history is exactly the kind of evidence a prospective
+  // organizer or judge is looking for.
   async getInstanceStats() {
-    const [[{ value: eventCount }], [{ value: submissionCount }], [{ value: judgeCount }]] =
-      await Promise.all([
-        this.db.select({ value: count() }).from(events).where(ne(events.status, "draft")),
-        this.db
-          .select({ value: count() })
-          .from(submissions)
-          .where(eq(submissions.status, "submitted")),
-        this.db
-          .select({ value: countDistinct(eventRoles.userId) })
-          .from(eventRoles)
-          .where(eq(eventRoles.role, "judge")),
-      ]);
-    return { eventCount, submissionCount, judgeCount };
+    const [
+      [{ value: eventCount }],
+      [{ value: submissionCount }],
+      [{ value: judgeCount }],
+      [{ value: teamCount }],
+      [{ value: participantCount }],
+    ] = await Promise.all([
+      this.db.select({ value: count() }).from(events).where(ne(events.status, "draft")),
+      this.db
+        .select({ value: count() })
+        .from(submissions)
+        .innerJoin(teams, eq(teams.id, submissions.teamId))
+        .innerJoin(events, eq(events.id, teams.eventId))
+        .where(and(eq(submissions.status, "submitted"), ne(events.status, "draft"))),
+      this.db
+        .select({ value: countDistinct(eventRoles.userId) })
+        .from(eventRoles)
+        .innerJoin(events, eq(events.id, eventRoles.eventId))
+        .where(and(eq(eventRoles.role, "judge"), ne(events.status, "draft"))),
+      this.db
+        .select({ value: count() })
+        .from(teams)
+        .innerJoin(events, eq(events.id, teams.eventId))
+        .where(ne(events.status, "draft")),
+      this.db
+        .select({ value: countDistinct(teamMembers.userId) })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+        .innerJoin(events, eq(events.id, teams.eventId))
+        .where(ne(events.status, "draft")),
+    ]);
+    return { eventCount, submissionCount, judgeCount, teamCount, participantCount };
   }
 
   async findOne(eventId: string, currentUser: CurrentUser | null) {
