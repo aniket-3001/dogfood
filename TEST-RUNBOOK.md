@@ -132,6 +132,9 @@ Voting, comments, a results-publish gate, and the anti-abuse layer underneath al
 - [ ] **Results hidden until published** — `Browser`
       `/events/:id/results` before the organizer clicks **Publish results** — should say so, not show scores.
 
+- [ ] **Publish blocked while a submission is unjudged (FR-RESULT-04)** — `Browser`
+      On the organizer dashboard's Results tab, a submitted project with no completed score/comparison shows a warning banner naming it and disables **Publish results**. Score it (or delete/withdraw it), and the banner clears and the button re-enables. Direct API: `POST .../results/publish` returns `409` with `error.code: "UNJUDGED_SUBMISSIONS"` while any are outstanding; `GET .../results/unjudged` lists them by id and name.
+
 - [ ] **Randomized ballot order** — `Browser`
       Open the vote page in two different browser profiles (or an incognito window) — project order differs per voter, but stays the same for one voter across reloads.
 

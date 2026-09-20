@@ -206,6 +206,7 @@ export default function OrganizerPage() {
   const [organizers, setOrganizers] = useState<EventRoleListEntry[]>([]);
   const [rubrics, setRubrics] = useState<Rubric[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [unjudged, setUnjudged] = useState<{ id: string; name: string }[]>([]);
   const [trackName, setTrackName] = useState("");
   const [prizeName, setPrizeName] = useState("");
   const [prizeTrackId, setPrizeTrackId] = useState("");
@@ -320,6 +321,11 @@ export default function OrganizerPage() {
       .get<Progress>(`/events/${eventId}/judging/progress`)
       .then(setProgress)
       .catch(() => {});
+  const loadUnjudged = () =>
+    api
+      .get<{ id: string; name: string }[]>(`/events/${eventId}/results/unjudged`)
+      .then(setUnjudged)
+      .catch(() => {});
   const loadEvent = () =>
     api
       .get<Event>(`/events/${eventId}`)
@@ -342,6 +348,7 @@ export default function OrganizerPage() {
     loadOrganizers();
     loadRubrics();
     loadProgress();
+    loadUnjudged();
     loadEvent();
     loadManualSubmissions();
     loadAuditLog();
@@ -363,8 +370,13 @@ export default function OrganizerPage() {
   // don't otherwise touch this page in any way that would trigger a
   // refetch, so without a poll the organizer would only ever see stale
   // counts from whenever they last loaded or acted on this page themselves.
+  // unjudged is on the same poll for the same reason — it's just as
+  // derived from judges' own scoring activity as progress is.
   useEffect(() => {
-    const id = setInterval(loadProgress, 30_000);
+    const id = setInterval(() => {
+      loadProgress();
+      loadUnjudged();
+    }, 30_000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
@@ -385,6 +397,7 @@ export default function OrganizerPage() {
       loadOrganizers();
       loadRubrics();
       loadProgress();
+      loadUnjudged();
       loadEvent();
       return true;
     } catch (err) {
@@ -1631,13 +1644,29 @@ export default function OrganizerPage() {
         <>
           <section>
             <h2 className="text-h2 font-semibold text-ink">Results</h2>
+            {unjudged.length > 0 && (
+              <div
+                data-testid="unjudged-warning"
+                className="mt-3 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-sm leading-relaxed text-ink"
+              >
+                {unjudged.length} submitted project{unjudged.length === 1 ? " hasn't" : "s haven't"}{" "}
+                been judged yet — publishing is blocked until every submission has at least one
+                completed score or comparison.
+                <ul className="mt-1.5 list-inside list-disc">
+                  {unjudged.map((s) => (
+                    <li key={s.id}>{s.name}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="mt-3 flex gap-3">
               <button
                 data-testid="publish-results"
+                disabled={unjudged.length > 0}
                 onClick={() =>
                   run(() => api.post(`/events/${eventId}/results/publish`), "Results published.")
                 }
-                className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark"
+                className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Publish results
               </button>

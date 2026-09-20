@@ -522,6 +522,67 @@ async function main() {
     `HTTP ${tallyBeforePublish.status}`,
   );
 
+  // --- T3: FR-RESULT publish gate — no submission gets through unjudged -----
+  // The event's one existing submission (`submissionId`) already has a
+  // completed score from T2's scoring flow above. Add a second, deliberately
+  // unscored one to prove the gate actually blocks on it, then score that
+  // one too and confirm the gate lifts — both directions, not just one.
+  const participant8 = makeClient();
+  await participant8.login("participant8@hackpulse.local");
+  await participant8.post(`/events/${eventId}/teams`, { name: "Gate Test Team" });
+  const gateSub = await participant8.post(`/events/${eventId}/submissions`, {
+    trackId,
+    name: "Deliberately Unjudged Project",
+  });
+  // Same required custom question as T1's submission above — found live,
+  // the first version of this check skipped it and the submission silently
+  // stayed in "draft" (never actually became "submitted"), which made
+  // every assertion below pass for the wrong reason.
+  await participant8.put(`/submissions/${gateSub.body.id}/custom-answers`, {
+    answers: [{ customQuestionId: customQuestion.body?.id, value: "Ship it." }],
+  });
+  await participant8.post(`/submissions/${gateSub.body.id}/submit`);
+
+  const unjudgedList = await organizer.get(`/events/${eventId}/results/unjudged`);
+  record(
+    "T3",
+    "FR-RESULT: GET results/unjudged lists the unscored submission",
+    unjudgedList.status === 200 && unjudgedList.body?.some((s) => s.id === gateSub.body.id),
+    `HTTP ${unjudgedList.status}, ${JSON.stringify(unjudgedList.body)}`,
+  );
+
+  const blockedPublish = await organizer.post(`/events/${eventId}/results/publish`);
+  record(
+    "T3",
+    "FR-RESULT: publish is blocked (409) while a submission is unjudged",
+    blockedPublish.status === 409 && blockedPublish.body?.error?.code === "UNJUDGED_SUBMISSIONS",
+    `HTTP ${blockedPublish.status}, ${JSON.stringify(blockedPublish.body)}`,
+  );
+
+  // Assign + score the gate submission too, then confirm publish succeeds.
+  await organizer.post(`/events/${eventId}/judging/assignments`, {
+    strategy: "manual",
+    submissionIds: [gateSub.body.id],
+    judgeUserIds: [(await judge1.get("/users/me")).body.id],
+  });
+  const gateQueue = await judge1.get(`/events/${eventId}/judging/queue`);
+  const gateEntry = gateQueue.body?.find((q) => q.submission.id === gateSub.body.id);
+  if (gateEntry) {
+    // Every criterion, not just one — the rubric has two (Technical,
+    // Presentation, created in T2 above) and submit rejects a partial score.
+    await judge1.put(`/judging/scores/${gateEntry.assignment.id}`, {
+      criterionScores: rubric.body.criteria.map((c) => ({ rubricCriterionId: c.id, value: 4 })),
+    });
+    await judge1.post(`/judging/scores/${gateEntry.assignment.id}/submit`);
+  }
+  const publishAfterScoring = await organizer.post(`/events/${eventId}/results/publish`);
+  record(
+    "T3",
+    "FR-RESULT: publish succeeds once every submission has been judged",
+    publishAfterScoring.status < 300,
+    `HTTP ${publishAfterScoring.status}`,
+  );
+
   const auditVerify = await fetch(`${BASE}/events/${eventId}/audit-log/verify`).then((r) =>
     r.json(),
   );

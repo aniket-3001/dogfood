@@ -131,6 +131,7 @@ A single user account may hold different roles on different events (e.g., organi
 - **FR-RESULT-01**: Judge scores, normalized scores, and rankings are visible only to organizers/admins until the organizer explicitly publishes results.
 - **FR-RESULT-02**: Community vote tallies are hidden from all non-organizer roles during the voting window, regardless of authentication.
 - **FR-RESULT-03**: Once published, results visibility (public / participants-only) is organizer-configurable per event.
+- **FR-RESULT-04**: Publishing is blocked while any submitted project has zero judging input (no completed score, no pairwise comparison) — added live, after a user asked "how do we make sure no submission gets through without a judge?" and the honest answer was that the dashboard's unassigned-submission nudge was a nudge, not a guarantee. `POST .../results/publish` returns `409 UNJUDGED_SUBMISSIONS` naming the unjudged submissions; `GET .../results/unjudged` lets the dashboard surface the same list before the organizer even tries to publish.
 
 ### 3.16 Anti-Abuse (FR-ABUSE)
 

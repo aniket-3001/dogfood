@@ -1,11 +1,25 @@
 import type { CurrentUser } from "@hackpulse/shared";
-import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { eq } from "drizzle-orm";
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { and, eq } from "drizzle-orm";
 
 import { AuditService } from "../audit/audit.service";
 import { isEventOrganizer } from "../common/auth/is-event-organizer";
 import type { Database } from "../db/client";
-import { events, rubrics, tracks } from "../db/schema";
+import {
+  events,
+  judgeAssignments,
+  pairwiseComparisons,
+  rubrics,
+  submissions,
+  teams,
+  tracks,
+} from "../db/schema";
 import { DB } from "../db/tokens";
 import { NormalizationService } from "../judging/normalization.service";
 import { PairwiseService } from "../judging/pairwise/pairwise.service";
@@ -78,10 +92,78 @@ export class ResultsService {
     return this.assemble(eventId);
   }
 
+  // Scoring-mode aware, not a single query: a pairwise event never
+  // creates judgeAssignments rows at all (PairwiseService works directly
+  // off pairwise_comparisons, no assignment step), so "has this submission
+  // been judged at all" is a different question depending on which mode
+  // the event actually uses. "Judged" means at least one completed score
+  // / at least one comparison it appeared in — not that every assigned
+  // judge finished, which could block a publish indefinitely on one
+  // unresponsive judge when the submission already has real judging data.
+  async findUnjudgedSubmissions(eventId: string) {
+    const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
+    if (!event) {
+      throw new NotFoundException();
+    }
+
+    const submitted = await this.db
+      .select({ id: submissions.id, name: submissions.name })
+      .from(submissions)
+      .innerJoin(teams, eq(teams.id, submissions.teamId))
+      .where(and(eq(teams.eventId, eventId), eq(submissions.status, "submitted")));
+    if (submitted.length === 0) {
+      return [];
+    }
+
+    const judgedIds = new Set<string>();
+    if (event.scoringMode === "pairwise") {
+      const rows = await this.db
+        .select({ a: pairwiseComparisons.submissionAId, b: pairwiseComparisons.submissionBId })
+        .from(pairwiseComparisons)
+        .where(eq(pairwiseComparisons.eventId, eventId));
+      for (const r of rows) {
+        judgedIds.add(r.a);
+        judgedIds.add(r.b);
+      }
+    } else {
+      const rows = await this.db
+        .select({ submissionId: judgeAssignments.submissionId })
+        .from(judgeAssignments)
+        .where(
+          and(eq(judgeAssignments.eventId, eventId), eq(judgeAssignments.status, "completed")),
+        );
+      for (const r of rows) {
+        judgedIds.add(r.submissionId);
+      }
+    }
+
+    return submitted.filter((s) => !judgedIds.has(s.id));
+  }
+
+  // FR-RESULT — publishing with an unjudged submission would show a blank
+  // or missing ranking for it, silently, to every visitor — the exact
+  // "looks done but isn't" failure this project's honesty-first posture
+  // (.dogfood.toml) is built to avoid. Checked here rather than only in
+  // the UI, since FR-API-01 means this has to hold for a direct API call
+  // too, not just the organizer dashboard's own "Publish" button.
   async publish(eventId: string, currentUser: CurrentUser) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
       throw new NotFoundException();
+    }
+
+    const unjudged = await this.findUnjudgedSubmissions(eventId);
+    if (unjudged.length > 0) {
+      throw new ConflictException({
+        error: {
+          code: "UNJUDGED_SUBMISSIONS",
+          message:
+            unjudged.length === 1
+              ? `"${unjudged[0].name}" hasn't been judged yet — results can't publish until every submitted project has at least one completed score or comparison.`
+              : `${unjudged.length} submitted projects haven't been judged yet — results can't publish until every submitted project has at least one completed score or comparison.`,
+          submissionIds: unjudged.map((s) => s.id),
+        },
+      });
     }
 
     const [updated] = await this.db
