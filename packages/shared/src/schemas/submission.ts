@@ -3,7 +3,7 @@ import { z } from "zod";
 export const SubmissionStatus = z.enum(["draft", "submitted"]);
 export type SubmissionStatus = z.infer<typeof SubmissionStatus>;
 
-// FR-SUB — the stable submission field set (HACKATHON-BRIEF.md's reference
+// FR-SUB: the stable submission field set (HACKATHON-BRIEF.md's reference
 // list: name, tagline, long description, thumbnail, gallery, demo video,
 // repo, live link, tech tags, track, plus custom questions).
 export const Submission = z.object({
@@ -41,16 +41,15 @@ export const CreateSubmissionInput = Submission.omit({
 });
 export type CreateSubmissionInput = z.infer<typeof CreateSubmissionInput>;
 
-// FR-SUB-02: draft edits — everything but the track is mutable up to the
+// FR-SUB-02: draft edits, everything but the track is mutable up to the
 // deadline; the track is fixed at creation since it determines the rubric.
 export const UpdateSubmissionInput = CreateSubmissionInput.omit({ trackId: true }).partial();
 export type UpdateSubmissionInput = z.infer<typeof UpdateSubmissionInput>;
 
-// FR-SUB-01 — answers to the event's/track's custom questions. `value`'s
+// FR-SUB-01: answers to the event's/track's custom questions. `value`'s
 // shape depends on the question's type (string for text/url, number for
-// number, string[] for multi_select) — left unvalidated here and checked
-// against the question's declared type server-side, since that type lives
-// in the DB, not in this static input schema.
+// number, string[] for multi_select), left unvalidated here and checked
+// server-side, since the question's type lives in the DB, not this schema.
 export const SetCustomAnswersInput = z.object({
   answers: z.array(
     z.object({

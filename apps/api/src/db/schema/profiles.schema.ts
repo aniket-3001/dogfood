@@ -3,13 +3,12 @@ import { jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { user } from "./auth.schema";
 
-// One row per user, created lazily on first PATCH (not at registration —
-// most users may never fill one in, and there's nothing to show until
-// they do). `visibleFields` is a list of keys from PROFILE_FIELDS opted
-// into public view; everything not listed stays visible only to the
-// owner and admins. Defaults to fully visible on first write — this is
-// portfolio-style content (bio, workplace, skills, links) people
-// generally want seen, not private data opt-in by default.
+// One row per user, created lazily on first PATCH, not at registration,
+// since most users may never fill one in. `visibleFields` lists which
+// PROFILE_FIELDS keys are public; everything not listed stays visible only
+// to the owner and admins. Defaults to fully visible, since this is
+// portfolio-style content people generally want seen, not opt-in-by-default
+// private data.
 export const profiles = pgTable("profiles", {
   userId: text("user_id")
     .primaryKey()

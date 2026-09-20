@@ -22,9 +22,7 @@ export class ResultsController {
     return this.results.getPreview(eventId);
   }
 
-  // Lets the dashboard show "N submissions aren't judged yet" proactively
-  // — same idea as the assignment-progress unassignedCount banner — rather
-  // than an organizer only discovering it as a 409 on the Publish button.
+  // Allows the organizer dashboard to display unjudged submissions before publish.
   @Get("unjudged")
   @Roles("organizer")
   unjudged(@Param("eventId") eventId: string) {

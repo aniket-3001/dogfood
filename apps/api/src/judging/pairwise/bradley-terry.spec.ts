@@ -46,12 +46,9 @@ describe("fitBradleyTerry", () => {
   });
 
   it("stays finite and bounded for a perfect record on sparse data (regression: numeric(10,6) overflow found live)", () => {
-    // A single 1-0 record is exactly the scenario that made unregularized
-    // Bradley-Terry's MLE diverge in production — the very first two
-    // pairwise comparisons ever cast for a track. It overflowed the
-    // pairwise_rankings.bt_strength column (numeric(10,6), max ~9999.999999)
-    // with values like 999999999999995136. Regularization must keep this
-    // comfortably within that range regardless of iteration count.
+    // A single 1-0 record diverges without regularization: production saw
+    // values like 999999999999995136, blowing past bt_strength's
+    // numeric(10,6) column limit (~9999.999999).
     const items = ["A", "B", "C"];
     const comparisons: Comparison[] = [
       { a: "A", b: "B", winner: "a" },
@@ -122,10 +119,8 @@ describe("bootstrapConfidenceIntervals", () => {
     const ci = bootstrapConfidenceIntervals(items, comparisons, { iterations: 30, samples: 50 });
     const a = ci.get("A")!;
     const b = ci.get("B")!;
-    // With one comparison, resampling always reproduces the same single
-    // observation, so intervals collapse to a point rather than spreading —
-    // the meaningful assertion is just that it runs and returns sane,
-    // finite numbers for both items.
+    // One comparison means every resample reproduces the same observation,
+    // so the interval collapses to a point; just check it's finite.
     expect(Number.isFinite(a.low)).toBe(true);
     expect(Number.isFinite(b.high)).toBe(true);
   });

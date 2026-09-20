@@ -18,7 +18,7 @@ export const certificates = pgTable("certificates", {
   issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// FR-CERT-02 — Ed25519-signed, publicly verifiable without authentication.
+// FR-CERT-02: Ed25519-signed, publicly verifiable without authentication.
 export const judgeParticipationRecords = pgTable("judge_participation_records", {
   id: uuid("id").primaryKey().defaultRandom(),
   eventId: uuid("event_id")

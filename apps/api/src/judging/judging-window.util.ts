@@ -6,15 +6,14 @@ import type { Database } from "../db/client";
 import { events } from "../db/schema";
 
 // FR-EVT-01 names "judging window" as a real, organizer-set field
-// alongside registration/submission windows — found live, unlike those
-// two, it was never actually enforced anywhere: a judge could score or
-// compare before judgingOpenAt or after judgingCloseAt with nothing
-// stopping them. Shared by ScoringService (rubric mode) and
-// PairwiseService (pairwise mode) — both are "judging" write paths and
-// should be held to the same rule. Mirrors submissions.service.ts's
-// deadline pattern: checked on every mutating action, and the rejection
-// itself is logged (FR-ABUSE-04 reasoning) so an organizer can see a
-// late attempt happened.
+// alongside registration/submission windows, but unlike those two it was
+// never enforced: a judge could score or compare before judgingOpenAt or
+// after judgingCloseAt with nothing stopping them. Shared by
+// ScoringService (rubric mode) and PairwiseService (pairwise mode), both
+// "judging" write paths held to the same rule. Mirrors
+// submissions.service.ts's deadline pattern: checked on every mutating
+// action, with the rejection itself logged (FR-ABUSE-04 reasoning) so an
+// organizer can see a late attempt happened.
 export async function assertJudgingWindowOpen(
   db: Database,
   audit: AuditService,

@@ -48,7 +48,7 @@ export class ResultsService {
       })),
     );
 
-    // FR-PAIR — a track using pairwise mode has no rubric at all, so its
+    // FR-PAIR: a track using pairwise mode has no rubric at all, so its
     // standings live here instead, keyed by track rather than rubric.
     const eventTracks = await this.db.select().from(tracks).where(eq(tracks.eventId, eventId));
     const pairwiseResults = await Promise.all(
@@ -63,12 +63,10 @@ export class ResultsService {
     return { rubricResults, pairwiseResults, voteTally };
   }
 
-  // FR-RESULT-01/02 — hidden from everyone but organizers until published.
-  // FR-RESULT-01 specifically says "organizers/admins" (not just this
-  // event's organizer) — same oversight posture as the audit log's
-  // FR-ABUSE-05 wording: admin gets a read-only exception here too, same
-  // as AuditController's, additive to (not a replacement for)
-  // isEventOrganizer.
+  // FR-RESULT-01/02: hidden from everyone but organizers until published.
+  // FR-RESULT-01 says "organizers/admins" specifically, so admin gets a
+  // read-only exception here too, additive to (not a replacement for)
+  // isEventOrganizer, same oversight posture as the audit log's FR-ABUSE-05.
   async getResults(eventId: string, currentUser: CurrentUser | null) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
@@ -92,14 +90,11 @@ export class ResultsService {
     return this.assemble(eventId);
   }
 
-  // Scoring-mode aware, not a single query: a pairwise event never
-  // creates judgeAssignments rows at all (PairwiseService works directly
-  // off pairwise_comparisons, no assignment step), so "has this submission
-  // been judged at all" is a different question depending on which mode
-  // the event actually uses. "Judged" means at least one completed score
-  // / at least one comparison it appeared in — not that every assigned
-  // judge finished, which could block a publish indefinitely on one
-  // unresponsive judge when the submission already has real judging data.
+  // Scoring-mode aware, not a single query: a pairwise event never creates
+  // judgeAssignments rows at all, so "judged" means different things per
+  // mode. Here it means at least one completed score or comparison, not
+  // that every assigned judge finished, which could block a publish
+  // indefinitely on one unresponsive judge.
   async findUnjudgedSubmissions(eventId: string) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
@@ -140,12 +135,11 @@ export class ResultsService {
     return submitted.filter((s) => !judgedIds.has(s.id));
   }
 
-  // FR-RESULT — publishing with an unjudged submission would show a blank
-  // or missing ranking for it, silently, to every visitor — the exact
-  // "looks done but isn't" failure this project's honesty-first posture
-  // (.dogfood.toml) is built to avoid. Checked here rather than only in
-  // the UI, since FR-API-01 means this has to hold for a direct API call
-  // too, not just the organizer dashboard's own "Publish" button.
+  // FR-RESULT: publishing with an unjudged submission would silently show
+  // a blank ranking for it, the exact "looks done but isn't" failure
+  // .dogfood.toml's honesty-first posture exists to avoid. Checked here,
+  // not just the UI, since FR-API-01 means it has to hold for a direct
+  // API call too.
   async publish(eventId: string, currentUser: CurrentUser) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {

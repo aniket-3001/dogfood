@@ -48,7 +48,7 @@ export class EventsController {
     });
   }
 
-  // Declared before the parameterized :eventId route below — Fastify's
+  // Declared before the parameterized :eventId route below: Fastify's
   // router prioritizes the static segment regardless, but this keeps the
   // intent obvious on read (same convention as the bulk-export
   // controller's :resourceWithExt route).

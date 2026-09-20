@@ -15,9 +15,9 @@ interface DeliverJobData {
 
 /**
  * FR-API-03 — signs each payload with the webhook's own secret
- * (X-HackPulse-Signature: HMAC-SHA256 of the raw body) and lets BullMQ's
- * configured attempts/backoff (webhooks.service.ts) handle retry —
- * throwing here is what tells BullMQ to reschedule.
+ * (X-HackPulse-Signature: HMAC-SHA256 of the raw body). Throwing on
+ * failure is what tells BullMQ to reschedule via its configured
+ * attempts/backoff (webhooks.service.ts).
  */
 @Processor("webhooks")
 export class WebhookProcessor extends WorkerHost {

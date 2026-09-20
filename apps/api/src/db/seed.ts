@@ -33,19 +33,12 @@ import {
   user,
 } from "./schema";
 
-// Found live: every seeded banner/thumbnail previously pointed at
-// picsum.photos (an external image CDN) — a network dependency for the
-// very first thing a judge sees, quietly contradicting this project's own
-// "no external service required to function" promise (ARCHITECTURE.md
-// §1/NFR-OPS-01). A judge on a firewalled or offline network, or just an
-// unlucky moment with a flaky third-party CDN, would see a banner that
-// silently fails to load. Fixed by downloading the same images once and
-// committing them as static files under apps/web/public/ — real, varied
-// photos (not a generated placeholder), served by `web` itself, so
-// rendering them needs no network call beyond the page load itself.
-// Origin-relative paths (`/banners/...`, `/thumbnails/...`) resolve
-// against whatever origin `web` is actually served from, so this works
-// unmodified in dev, Docker, or any other deployment.
+// Real photos served as static files under apps/web/public/, not an
+// external image CDN, so rendering a banner needs no network call and
+// doesn't contradict this project's own no-external-service promise
+// (ARCHITECTURE.md §1/NFR-OPS-01). Origin-relative paths resolve against
+// whatever origin `web` is served from, so this works unmodified in dev,
+// Docker, or any other deployment.
 const BANNER = (slug: string) => `/banners/${slug}.jpg`;
 const THUMBNAIL = (slug: string) => `/thumbnails/${slug}.jpg`;
 

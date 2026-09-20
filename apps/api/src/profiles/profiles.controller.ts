@@ -27,10 +27,9 @@ export class ProfilesController {
     return this.profiles.update(user.id, body);
   }
 
-  // Public so a submission's gallery card or team roster can link a
-  // participant's name to their profile without requiring the visitor to
-  // be signed in — visibility is enforced field-by-field in the service,
-  // not by gating the whole route.
+  // Public so a gallery card or team roster can link to a profile without
+  // requiring sign-in; visibility is enforced field-by-field in the
+  // service, not by gating the whole route.
   @Get("users/:userId/profile")
   @Public()
   getPublic(@Param("userId") userId: string, @CurrentUser() currentUser: CurrentUserType | null) {
@@ -38,12 +37,10 @@ export class ProfilesController {
     return this.profiles.getPublic(userId, isPrivileged, !!currentUser?.isAdmin);
   }
 
-  // Admin-only — this is the only place a user's site-wide organizer
-  // capability can be granted/revoked; there's no separate admin panel
-  // anywhere in the app. Deliberately not @Roles()-guarded (that decorator
-  // checks a *per-event* role against an :eventId route param, which
-  // doesn't exist here) — a plain isAdmin check, same posture as
-  // EventsService.create()'s own inline gate.
+  // Admin-only, the only place a user's site-wide organizer capability can
+  // be granted or revoked. Not @Roles()-guarded: that decorator checks a
+  // per-event role against an :eventId route param, which doesn't exist
+  // here, so this is a plain isAdmin check instead.
   @Patch("users/:userId/organizer-status")
   setOrganizerStatus(
     @Param("userId") userId: string,

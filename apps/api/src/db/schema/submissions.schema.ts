@@ -33,15 +33,13 @@ export const submissions = pgTable(
   (table) => [
     // FR-TEAM-03: one submission per team per track.
     unique().on(table.teamId, table.trackId),
-    // Found live: documented in DATA-MODEL.md's "Indexing Notes" for the
-    // gallery listing and judging-pool queries (both filter by track and
-    // status together) but never actually added to the schema — the doc
-    // was describing an index that didn't exist.
+    // Backs the gallery listing and judging-pool queries, both of which
+    // filter by track and status together.
     index("submissions_track_status_idx").on(table.trackId, table.status),
   ],
 );
 
-// FR-SUB-04 — audit trail of draft edits, independent of the judged version.
+// FR-SUB-04: audit trail of draft edits, independent of the judged version.
 export const submissionRevisions = pgTable("submission_revisions", {
   id: uuid("id").primaryKey().defaultRandom(),
   submissionId: uuid("submission_id")

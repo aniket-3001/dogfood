@@ -1,10 +1,10 @@
 /**
  * Bradley-Terry pairwise ranking, fit by minorization-maximization (Hunter,
- * 2004 — "MM algorithms for generalized Bradley-Terry models"). This is
+ * 2004, "MM algorithms for generalized Bradley-Terry models"). This is
  * the Gavel/HackMIT approach (FR-PAIR, Pairwise Mode bonus): instead of
  * asking a judge for an absolute score, ask which of two projects is
  * better, and recover a global strength/ranking from the accumulated
- * comparisons. It sidesteps cross-judge calibration entirely — there is no
+ * comparisons. It sidesteps cross-judge calibration entirely: there is no
  * "judge's personal scale" to normalize, because no judge ever produces an
  * absolute number.
  *
@@ -14,27 +14,26 @@
  *   π_i ← W_i / Σ_j n_ij / (π_i + π_j)
  *
  * Ties are not part of classical Bradley-Terry; the common, defensible
- * simplification used here is to award each side half a win — a tie
+ * simplification used here is to award each side half a win: a tie
  * neither helps nor hurts either item's relative strength on net, which is
  * the property you want from "the judge couldn't distinguish them."
  *
  * The model is identified only up to a multiplicative constant (doubling
  * every π_i changes nothing about the predicted win probabilities), so
- * each iteration renormalizes to a geometric mean of 1 — an arbitrary but
+ * each iteration renormalizes to a geometric mean of 1, an arbitrary but
  * stable choice of scale, purely for display; only the *ranking* and the
  * *ratios* between strengths are meaningful.
  *
  * Regularization: unregularized Bradley-Terry is degenerate for an item
- * with a *perfect* record (all wins or all losses) — its maximum-likelihood
+ * with a *perfect* record (all wins or all losses): its maximum-likelihood
  * strength is unbounded, and on sparse early-event data (a project's first
  * comparison or two) that is the common case, not an edge case. Each item
  * gets one fictional win and one fictional loss against a phantom opponent
  * pinned at strength 1 (REGULARIZATION below controls how many). This is a
  * weak empirical-Bayes prior centered on "average" that only meaningfully
  * moves an estimate when real data is thin, and is what keeps a 1-0 record
- * from being stored as a strength of 10^18 (the actual failure this
- * fixes — caught by a live end-to-end test, not a unit test with tidy
- * numbers).
+ * from being stored as a strength of 10^18, the actual failure this fixes,
+ * caught by a live end-to-end test rather than a unit test with tidy numbers.
  */
 const REGULARIZATION = 1;
 
@@ -72,7 +71,7 @@ function buildModel(items: string[], comparisons: Comparison[]) {
 }
 
 /** Fits Bradley-Terry strengths for `items` given `comparisons` between
- * them. Items with zero comparisons keep strength 1 (the prior) — there is
+ * them. Items with zero comparisons keep strength 1 (the prior): there is
  * no information to move them, and they should not be reported as tied
  * for first by default sort order alone; callers should treat
  * zero-comparison items as "not yet rankable." */
@@ -91,13 +90,12 @@ export function fitBradleyTerry(
     for (const i of items) {
       const oppMap = opponents.get(i)!;
       if (oppMap.size === 0) {
-        // No data at all — pinned at the prior, and deliberately excluded
-        // from the rescaling below so it can never drift. An earlier
-        // version divided every item (including unjudged ones) by the
-        // geometric mean of *all* items; since only judged items actually
-        // move, that mean drifts away from 1 as they do, and an unjudged
-        // item's constant "1" numerator divided by a shrinking denominator
-        // grew without bound over iterations. Caught by a unit test
+        // No data at all: pinned at the prior, excluded from the rescaling
+        // below so it can never drift. An earlier version rescaled every
+        // item, judged or not, by the geometric mean of all of them; since
+        // only judged items actually move, that mean drifted from 1 as they
+        // did, and an unjudged item's constant "1" numerator divided by a
+        // shrinking denominator grew without bound. Caught by a unit test
         // asserting an unjudged item stays exactly at the prior.
         next.set(i, 1);
         continue;

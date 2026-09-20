@@ -19,13 +19,9 @@ import { generateInviteCode } from "./invite-code";
 export class TeamsService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  // FR-EVT-01 — registrationOpenAt/registrationCloseAt existed as
-  // organizer-configurable fields but were never actually checked
-  // anywhere; a participant could create or join a team at any time
-  // regardless of them. "Registering" for this event has always meant
-  // creating or joining a team (there's no separate signup step), so this
-  // is where the window belongs. Server clock only, never trusting the
-  // client's — same posture as the submission deadline.
+  // FR-EVT-01: "registering" for this event means creating or joining a
+  // team (there's no separate signup step), so this is where the window
+  // belongs. Server clock only, never the client's.
   private assertRegistrationOpen(event: typeof events.$inferSelect) {
     const now = new Date();
     if (now < event.registrationOpenAt) {
@@ -41,10 +37,9 @@ export class TeamsService {
   }
 
   // Organizing/judging and participating in the same event are mutually
-  // exclusive — the most severe possible conflict of interest, and a
-  // structural one rather than a "declared" one. Checked against
-  // currentUser.eventRoles, which is computed fresh per-request
-  // server-side (unlike the frontend's cached copy) — free, no extra query.
+  // exclusive: the most severe conflict of interest, structural rather
+  // than declared. Checked against currentUser.eventRoles, computed fresh
+  // per-request server-side, so no extra query needed here.
   private assertNotOrganizerOrJudge(currentUser: CurrentUser, eventId: string): void {
     if (
       currentUser.eventRoles.some(
@@ -60,12 +55,9 @@ export class TeamsService {
     }
   }
 
-  // Found live: neither create() nor join() checked whether the caller
-  // was already on a *different* team for this event — TeamsService.findMine
-  // (below) has always assumed at most one row back, silently showing
-  // whichever team happened to sort first and hiding the other membership
-  // entirely. CSV registration import (bulk/csv-import.service.ts) had the
-  // same gap, so it's fixed there too rather than just here.
+  // findMine (below) assumes at most one team per event; without this
+  // check, joining a second team would silently hide the first
+  // membership. CSV registration import has the same check.
   private async assertNotAlreadyOnATeam(eventId: string, userId: string): Promise<void> {
     const [existing] = await this.db
       .select({ teamName: teams.name })
@@ -109,11 +101,9 @@ export class TeamsService {
     });
   }
 
-  // Found live: the web team page had nothing but the bare userId to
-  // display ("A3ZIcGJ45m8o5dXoGKkoBARIXdpt0221 (owner)") because this
-  // never joined to the user table for a name. A teammate's display name
-  // is not sensitive the way an email address is — every member of a team
-  // already knows who's on it — so it's safe to include unconditionally.
+  // Joined to the user table for a display name, not just the bare userId.
+  // A teammate's name isn't sensitive like an email: every member of a
+  // team already knows who's on it.
   private async getMembers(teamId: string) {
     return this.db
       .select({
@@ -128,10 +118,8 @@ export class TeamsService {
       .where(eq(teamMembers.teamId, teamId));
   }
 
-  // Backs the web UI's "my team" view — there is no way to navigate to a
-  // team page without first knowing its id, and a participant coming back
-  // to the event after creating/joining a team has no reason to have kept
-  // that id around.
+  // Backs the web UI's "my team" view: a participant returning to the
+  // event has no other way to find their team's id.
   async findMine(eventId: string, userId: string) {
     const [row] = await this.db
       .select({ team: teams })
@@ -146,10 +134,8 @@ export class TeamsService {
     return { ...row.team, members };
   }
 
-  // Backs the nav's "My teams" link — a signed-in user otherwise has no
-  // way to find their way back to a team on an event they aren't
-  // currently looking at (each event's own "my team" view only knows
-  // about that one event).
+  // Backs the nav's "My teams" link, for finding a team on an event the
+  // user isn't currently viewing.
   async findAllMine(userId: string) {
     const rows = await this.db
       .select({
@@ -194,8 +180,7 @@ export class TeamsService {
     return { ...team, members };
   }
 
-  // Organizer-only roster view — backs the certificate recipient picker,
-  // which otherwise has no way to enumerate an event's participants.
+  // Organizer-only roster view, backs the certificate recipient picker.
   async listForEvent(eventId: string) {
     const eventTeams = await this.db.select().from(teams).where(eq(teams.eventId, eventId));
     return Promise.all(

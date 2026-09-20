@@ -103,9 +103,8 @@ export default function JudgePage() {
     return <LoadingState />;
   }
 
-  // scoringMode is event-wide (packages/shared/src/schemas/event.ts), not
-  // per-track — an event either uses rubric scoring for every track or
-  // pairwise comparison for every track, never a mix.
+  // scoringMode is event-wide, not per-track: every track uses either
+  // rubric scoring or pairwise comparison, never a mix.
   if (event.scoringMode === "pairwise") {
     return <PairwiseJudging eventId={eventId} tracks={tracks} />;
   }
@@ -117,9 +116,9 @@ export default function JudgePage() {
         <button onClick={() => setActive(null)} className="text-sm text-accent hover:underline">
           ← Back to queue
         </button>
-        {/* Found live: a judge could only ever see name + description here
-            — no repo/live/demo links, tags, or images, so they had no way
-            to actually evaluate the project they were scoring. */}
+        {/* Previously showed only name + description, with no repo/live/demo
+            links, tags, or images: a judge had no real way to evaluate the
+            project they were scoring. */}
         <div className="mt-3 h-40 overflow-hidden rounded-xl border border-line">
           <ThumbnailOrInitials
             thumbnailUrl={active.submission.thumbnailUrl}

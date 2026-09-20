@@ -63,9 +63,9 @@ export default function EventPage() {
       .get<{ items: Submission[] }>(`/events/${eventId}/gallery${qs ? `?${qs}` : ""}`)
       .then((r) => {
         setSubmissions(r.items);
-        // Only widen the known tag set, never shrink it as a filter
-        // narrows the visible results — otherwise picking a tag would
-        // make every other tag option disappear from the dropdown.
+        // Only widen the known tag set, never shrink it when a filter narrows
+        // the visible results, or picking a tag would make every other tag
+        // option disappear from the dropdown.
         setAllTags((prev) => [...new Set([...prev, ...r.items.flatMap((s) => s.techTags)])].sort());
       })
       .catch(() => {
@@ -79,7 +79,7 @@ export default function EventPage() {
       .then((e) => {
         setEvent(e);
         // Vote tallies stay hidden from the public until results are
-        // published (FR-RESULT-02) — only ask once we know that's true,
+        // published (FR-RESULT-02): only ask once we know that's true,
         // rather than relying on the API's 403 to hide the UI reactively.
         if (e.status === "results_published") {
           api
@@ -116,16 +116,11 @@ export default function EventPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, trackFilter, tagFilter]);
 
-  // Found requested live: there's no explicit "winner" record anywhere in
-  // the data model — a prize is just a name/description, never linked to
-  // a submission (certificate generation asks the organizer to type in
-  // recipient ids by hand). The only thing that unambiguously means "won"
-  // is rank 1 in a published result set, so that's what this derives from
-  // — no backend change. Kept as its own effect keyed on [eventId, event,
-  // user]: the auth session resolves asynchronously, often after the
-  // initial event fetch, so folding this into that effect (keyed only on
-  // [eventId]) would silently skip it whenever user was still null on
-  // that first run and never get a second chance to fire.
+  // No prize is ever linked to a submission in the data model, so "won"
+  // is derived here as rank 1 in a published result set. A separate effect
+  // keyed on [eventId, event, user]: the auth session resolves async,
+  // often after the event fetch, so folding this into that effect would
+  // silently skip it whenever user was still null on the first run.
   useEffect(() => {
     if (!user || !event || event.status !== "results_published") {
       setWonIn([]);
@@ -156,9 +151,9 @@ export default function EventPage() {
   }, [eventId, event, user]);
 
   const role = user?.eventRoles.find((r) => r.eventId === eventId)?.role;
-  // isAdmin deliberately does not satisfy this anymore — an admin only
-  // gets the organizer dashboard link for events they actually organize,
-  // same as anyone else. See apps/api/src/common/auth/is-event-organizer.ts.
+  // isAdmin doesn't satisfy this: an admin only gets the organizer
+  // dashboard link for events they actually organize, same as anyone else.
+  // See apps/api/src/common/auth/is-event-organizer.ts.
   const isOrganizer = role === "organizer";
   const isJudge = role === "judge";
 
@@ -249,13 +244,9 @@ export default function EventPage() {
       {prizes.length > 0 && (
         <div className="mt-8">
           <h2 className="text-h2 font-semibold text-ink">Prizes</h2>
-          {/* Found live: this used to render just PrizeChip's name (+
-              description if set) and nothing else — a prize scoped to a
-              specific track was visually indistinguishable from an
-              event-wide one, and a prize with no description looked like
-              a single bare word with no other context at all. Every
-              prize now shows which track it's for (or "Overall"), plus
-              its description when there is one. */}
+          {/* Every prize shows which track it's for (or "Overall") plus its
+              description, so a track-scoped prize doesn't look identical
+              to an event-wide one. */}
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {prizes.map((p) => {
               const track = p.trackId ? tracks.find((t) => t.id === p.trackId) : null;

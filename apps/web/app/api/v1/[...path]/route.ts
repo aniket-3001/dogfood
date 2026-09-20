@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
 /**
- * ADR-002 — web is a client of @hackpulse/api like any other, never the
- * database. This proxies every /api/v1/* call to the real API, reading
- * HACKPULSE_API_URL fresh on every request (not next.config.js's
- * `rewrites()`, whose destinations are resolved once at build time and so
- * cannot see a runtime-only value like Docker Compose's `api` service
- * hostname).
+ * ADR-002: web is a client of @hackpulse/api, never the database directly.
+ * Proxies every /api/v1/* call, reading HACKPULSE_API_URL fresh per request
+ * rather than via next.config.js's `rewrites()`, which resolves its
+ * destinations once at build time and can't see a runtime-only value like
+ * Docker Compose's `api` service hostname.
  */
 async function proxy(request: NextRequest, { params }: { params: { path: string[] } }) {
   const apiUrl = process.env.HACKPULSE_API_URL ?? "http://localhost:3001";

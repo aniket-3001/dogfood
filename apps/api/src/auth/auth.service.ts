@@ -22,7 +22,7 @@ export class AuthService {
 
   /**
    * Resolves the full CurrentUser shape (shared/schemas/user.ts) from a
-   * Better Auth session user by attaching this user's event-scoped roles —
+   * Better Auth session user by attaching this user's event-scoped roles,
    * the piece RolesGuard actually authorizes against.
    */
   async toCurrentUser(sessionUser: BetterAuthSessionUser): Promise<CurrentUser> {

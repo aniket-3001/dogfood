@@ -25,8 +25,8 @@ const WEIGHT_SUM_TOLERANCE = 0.001;
 export class RubricsService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  // FR-SCORE-01 — weights need not be equal but must sum to 1.0. Checked
-  // here, at write time, not left for the scoring math to silently absorb.
+  // FR-SCORE-01: weights must sum to 1.0, checked here at write time
+  // rather than left for the scoring math to silently absorb.
   async create(eventId: string, input: CreateRubricInput) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
@@ -72,15 +72,11 @@ export class RubricsService {
     });
   }
 
-  // Backs the judge scoring UI: given a submission's track, find which
-  // rubric applies (mirrors ScoringService's own track-specific-wins-over-
-  // event-wide resolution, kept in sync manually since it's simple enough
-  // not to warrant sharing code across two very different call shapes).
-  //
-  // Defaults to active rubrics only — the judge scoring page calls this
-  // same endpoint with no params and must never be offered an archived
-  // rubric to score against. The organizer dashboard passes
-  // includeArchived to also see (and unarchive) retired ones.
+  // Mirrors ScoringService's track-specific-wins-over-event-wide resolution
+  // (kept in sync manually, not shared, given how different the two call
+  // shapes are). Defaults to active rubrics only, since the judge scoring
+  // page must never be offered an archived one; the organizer dashboard
+  // passes includeArchived to see and unarchive retired ones.
   async listForEvent(eventId: string, includeArchived = false) {
     const eventRubrics = await this.db
       .select()
@@ -113,10 +109,9 @@ export class RubricsService {
     return { ...rubric, criteria };
   }
 
-  // Shared by delete/deleteCriterion/archive/unarchive below — each needs
-  // the same "does this rubric exist under this event" check before doing
-  // anything else, scoped by eventId (not just rubricId) so an organizer
-  // can't act on another event's rubric by guessing its id.
+  // Shared by delete/deleteCriterion/archive/unarchive below: scoped by
+  // eventId (not just rubricId) so an organizer can't act on another
+  // event's rubric by guessing its id.
   private async findRubricOrThrow(eventId: string, rubricId: string) {
     const [rubric] = await this.db
       .select()
@@ -128,7 +123,7 @@ export class RubricsService {
     return rubric;
   }
 
-  // Blocked once any judge has scored against the rubric — scores.rubricId
+  // Blocked once any judge has scored against the rubric: scores.rubricId
   // has no cascade, so this would otherwise fail as a raw FK violation
   // anyway; checking first gives a clear 409 instead.
   async delete(eventId: string, rubricId: string) {
@@ -148,40 +143,23 @@ export class RubricsService {
       });
     }
 
-    // Found live: ScoringService recomputes and stores a normalized_results
-    // row the moment a judge submits a score (independent of the
-    // publish-results gate — that only gates *visibility*, not
-    // computation), and normalized_results.rubric_id has no cascade. A
-    // rubric whose only score was later removed by deleting the judge who
-    // gave it (see JudgesService.remove) would pass the check above with
-    // zero live scores, yet still 500 as a raw FK violation on delete —
-    // because the cached normalization row from before the judge was
-    // removed still pointed at it. Safe to clear here: we've already
-    // confirmed above that no live score justifies keeping it, so any
-    // normalized_results rows are just stale computed history at this
-    // point, not source-of-truth data.
+    // Found live: normalized_results.rubric_id has no cascade, and
+    // ScoringService writes a row there on every score submission
+    // regardless of whether results are published. A rubric whose only
+    // score was later removed by deleting the judge who gave it (see
+    // JudgesService.remove) would pass the check above with zero live
+    // scores yet still 500 as a raw FK violation, because a stale
+    // normalized_results row from before the judge was removed still
+    // pointed at it. Safe to clear: no live score means it's stale
+    // computed history, not source-of-truth data.
     await this.db.transaction(async (tx) => {
       await tx.delete(normalizedResults).where(eq(normalizedResults.rubricId, rubricId));
       await tx.delete(rubrics).where(eq(rubrics.id, rubricId));
     });
   }
 
-  // Blocked once any judge has scored this specific criterion —
-  // criterionScores cascades from rubricCriteria, so without this check the
-  // delete would silently destroy already-recorded scoring data.
-  //
-  // Also blocked as the rubric's last remaining criterion (a rubric with
-  // zero criteria can't be created — CreateRubricInput requires min 1 — so
-  // it can't be reduced to one by deletion either), and, critically,
-  // rebalances the *remaining* criteria's weights back to summing to 1.0
-  // after the delete. Found live: computeRawWeighted() in
-  // scoring.service.ts multiplies each score by its criterion's raw weight
-  // and sums, with no normalization step — so simply removing a criterion
-  // without touching the others (e.g. deleting the 0.3 of [0.5, 0.3, 0.2])
-  // would leave every future score on this rubric silently computed
-  // against a total weight of 0.7, not 1.0, with no error anywhere. The
-  // remaining weights are rescaled proportionally so their *relative*
-  // weighting is preserved and they sum back to exactly 1.0.
+  // Blocked if already scored (to prevent cascade loss) or if it is the last criterion.
+  // Proportionally rebalances remaining criteria weights so they still sum to 1.0.
   async deleteCriterion(eventId: string, rubricId: string, criterionId: string) {
     await this.findRubricOrThrow(eventId, rubricId);
 
@@ -223,8 +201,7 @@ export class RubricsService {
     await this.db.transaction(async (tx) => {
       await tx.delete(rubricCriteria).where(eq(rubricCriteria.id, criterionId));
       for (const c of remaining) {
-        // weight is numeric(5,4) — rounded explicitly rather than relying
-        // on Postgres's implicit truncation of a long float string.
+        // weight is numeric(5,4): round explicitly to avoid float string truncation in Postgres.
         const rebalanced =
           remainingSum > 0 ? Number(c.weight) / remainingSum : 1 / remaining.length;
         await tx
@@ -235,10 +212,7 @@ export class RubricsService {
     });
   }
 
-  // The non-destructive alternative to delete() once scores exist: stops
-  // the rubric being offered for new scoring (listForEvent excludes it by
-  // default, and scoring.service.ts's resolveRubric skips it too) without
-  // touching any existing score data.
+  // Non-destructive alternative to delete() when scores exist: hides from new scoring without deleting data.
   async archive(eventId: string, rubricId: string) {
     await this.findRubricOrThrow(eventId, rubricId);
     const [updated] = await this.db

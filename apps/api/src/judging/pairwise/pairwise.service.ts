@@ -17,12 +17,8 @@ export class PairwiseService {
     private readonly audit: AuditService,
   ) {}
 
-  // FR-PAIR-03 — prefers pairs this judge hasn't seen, weighted toward the
-  // submissions they've compared least, rather than pure random sampling.
-  // Track scope is enforced by TrackScopeGuard before this ever runs
-  // (guards/track-scope.guard.ts) — same trust boundary as
-  // AssignmentOwnershipGuard/ScoringService elsewhere in this module:
-  // authorization lives in the guard, not duplicated here.
+  // FR-PAIR-03: prefers unseen pairs weighted toward least-compared submissions.
+  // Track scope is enforced upstream by TrackScopeGuard.
   async getNextPair(eventId: string, trackId: string, judgeUserId: string) {
     const subs = await this.db
       .select()
@@ -68,12 +64,10 @@ export class PairwiseService {
       }
     }
 
-    // This judge has already compared every possible pair at least once —
-    // fall back to the least-compared pair rather than refusing to serve one.
+    // Fall back to least-compared pair if all pairs have been compared at least once.
     return { submissionA: sorted[0], submissionB: sorted[1] };
   }
 
-  // Track scope enforced by TrackScopeGuard, same as getNextPair above.
   async compare(eventId: string, input: PairwiseCompareInput, judgeUserId: string) {
     await assertJudgingWindowOpen(this.db, this.audit, eventId, judgeUserId, "pairwise_compare");
 

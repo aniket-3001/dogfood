@@ -11,10 +11,10 @@ import { auth } from "./auth/auth.config";
 import { setupOpenApi } from "./openapi/setup";
 
 /**
- * Only the handful of fields toWebRequest actually reads — avoids importing
- * FastifyRequest's full generic type, which duplicate-installs across
- * @nestjs/platform-fastify's internal fastify version and our own and then
- * fails to structurally match.
+ * Only the fields toWebRequest actually reads, to avoid importing
+ * FastifyRequest's full generic type: it duplicate-installs across
+ * @nestjs/platform-fastify's internal fastify version and ours, then fails
+ * to structurally match.
  */
 interface MinimalRequest {
   protocol: string;
@@ -27,7 +27,7 @@ interface MinimalRequest {
 
 /**
  * Fastify always drains the request stream itself before a route handler
- * runs — there is no unconsumed stream left for Better Auth's Node adapter
+ * runs, so there is no unconsumed stream left for Better Auth's Node adapter
  * (toNodeHandler) to read from `request.raw`. Building a standard Web
  * Request from the already-buffered body sidesteps that entirely, and is
  * the same shape Better Auth expects from any fetch-based runtime (Hono,
@@ -50,14 +50,13 @@ function toWebRequest(request: MinimalRequest): Request {
   });
 }
 
-// FR-ABUSE-05 "auth" — Better Auth owns /api/v1/auth/* directly (see
+// FR-ABUSE-05 "auth": Better Auth owns /api/v1/auth/* directly (see
 // bootstrap() below), so there is no Nest controller layer to log these
-// from; this handler is the only place a sign-in/sign-up can be observed
-// at all. (sign-out is handled inline in bootstrap() instead — it needs
-// the session read *before* auth.handler runs, since sign-out invalidates
-// it, which doesn't fit this response-body-driven shape.) Best-effort by
-// design: a logging failure here must never turn a successful auth
-// response into a failed one for the user, so every step is swallowed.
+// from; this handler is the only place a sign-in/sign-up can be observed.
+// (sign-out is handled inline in bootstrap() instead, since it needs the
+// session read before auth.handler runs, which invalidates it.) Best-effort
+// by design: a logging failure here must never turn a successful auth
+// response into a failed one for the user.
 async function logSignInOrSignUp(
   auditService: AuditService,
   path: string,
@@ -81,7 +80,7 @@ async function logSignInOrSignUp(
       });
     }
   } catch {
-    // Best-effort — see doc comment above.
+    // Best-effort, see doc comment above.
   }
 }
 
@@ -92,8 +91,8 @@ async function bootstrap() {
   );
   const auditService = app.get(AuditService);
 
-  // Better Auth owns /api/v1/auth/* directly on the raw Fastify instance —
-  // not a Nest controller — since its route surface (sign-up/email,
+  // Better Auth owns /api/v1/auth/* directly on the raw Fastify instance,
+  // not a Nest controller, since its route surface (sign-up/email,
   // sign-in/email, get-session, ...) is generated from its own config
   // rather than declared as our own DTOs. The passthrough buffer parser is
   // scoped to this plugin's encapsulation context only, so it never affects
@@ -101,8 +100,7 @@ async function bootstrap() {
   const fastify = app.getHttpAdapter().getInstance();
   await fastify.register(async (instance) => {
     // Fastify's built-in application/json parser takes priority over a "*"
-    // wildcard, so it has to be overridden by name here, not just added to.
-    // Scoped to this plugin's encapsulation context only.
+    // wildcard, so it has to be overridden by name here, not just added.
     const passthrough = (_req: unknown, payload: Buffer, done: (err: null, body: Buffer) => void) =>
       done(null, payload);
     instance.addContentTypeParser("application/json", { parseAs: "buffer" }, passthrough);
@@ -110,7 +108,7 @@ async function bootstrap() {
     instance.all("/api/v1/auth/*", async (request, reply) => {
       const webRequest = toWebRequest(request);
       const path = request.url.split("?")[0];
-      // Read before auth.handler runs — sign-out invalidates the very
+      // Read before auth.handler runs: sign-out invalidates the very
       // session logAuthEvent would otherwise need to look up afterward.
       const preSignOutSession = path.endsWith("/sign-out")
         ? await auth.api.getSession({ headers: fromNodeHeaders(request.headers) }).catch(() => null)

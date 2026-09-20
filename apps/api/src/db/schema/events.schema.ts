@@ -18,8 +18,8 @@ export const events = pgTable("events", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   // Same posture as a submission's thumbnailUrl/galleryImageUrls: a URL an
-  // organizer supplies, not a file upload — this app has no object
-  // storage for user-supplied binaries anywhere else either.
+  // organizer supplies, not a file upload; this app has no object storage
+  // for user-supplied binaries anywhere else either.
   bannerImageUrl: text("banner_image_url"),
   ownerUserId: text("owner_user_id")
     .notNull()

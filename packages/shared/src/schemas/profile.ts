@@ -14,7 +14,7 @@ export const PROFILE_FIELDS = [
 export const ProfileField = z.enum(PROFILE_FIELDS);
 export type ProfileField = z.infer<typeof ProfileField>;
 
-// The owner's (or an admin's) full view — every field, regardless of
+// The owner's (or an admin's) full view: every field, regardless of
 // visibility settings.
 export const Profile = z.object({
   userId: z.string(),
@@ -40,7 +40,7 @@ export const UpdateProfileInput = z.object({
 export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;
 
 // What a non-owner, non-admin caller gets back: name is always present
-// (needed just to identify whose profile this is — same posture as a
+// (needed just to identify whose profile this is, same posture as a
 // team member's name elsewhere in this app), every other field is
 // present only if its owner opted it into visibleFields.
 export const PublicProfile = z.object({
@@ -53,7 +53,7 @@ export const PublicProfile = z.object({
   linkedinUrl: z.string().url().nullable().optional(),
   websiteUrl: z.string().url().nullable().optional(),
   // Only ever populated when the *requester* is an admin viewing someone
-  // else's profile — this is where an admin sees/grants organizer access,
+  // else's profile: this is where an admin sees/grants organizer access,
   // never returned to a non-admin viewer (including the profile's own owner).
   isAdmin: z.boolean().optional(),
   canOrganizeEvents: z.boolean().optional(),

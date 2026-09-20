@@ -14,7 +14,7 @@ interface RequestLike {
 
 /**
  * Populates request.user from the Better Auth session cookie. Applied
- * globally (see app.module.ts) so every route is authenticated by default —
+ * globally (see app.module.ts) so every route is authenticated by default;
  * @Public() is an explicit, auditable opt-out, never the default.
  */
 @Injectable()

@@ -29,7 +29,7 @@ export class GalleryController {
     );
   }
 
-  // FR-WIDGET-01 — a standalone, iframe-able HTML snapshot. No auth, no
+  // FR-WIDGET-01: a standalone, iframe-able HTML snapshot. No auth, no
   // JSON: something an organizer can drop into an <iframe src="..."> on
   // their own event site without writing any client-side code themselves.
   @Get("widget")

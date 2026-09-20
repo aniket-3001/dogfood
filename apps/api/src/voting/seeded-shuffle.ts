@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-/** mulberry32 — small, fast, deterministic PRNG from a 32-bit seed. */
+/** mulberry32: small, fast, deterministic PRNG from a 32-bit seed. */
 function mulberry32(seed: number) {
   let a = seed;
   return () => {
@@ -17,8 +17,8 @@ function seedFrom(key: string): number {
   return hash.readUInt32BE(0);
 }
 
-/** FR-VOTE-03 — randomizes ballot order to kill position bias, but
- * deterministically per (eventId, voterId): the same voter reloading the
+/** FR-VOTE-03: randomizes ballot order to kill position bias, but
+ * deterministically per (eventId, voterId), so the same voter reloading the
  * ballot sees the same order rather than a confusing re-shuffle. */
 export function seededShuffle<T>(items: T[], seedKey: string): T[] {
   const rng = mulberry32(seedFrom(seedKey));

@@ -1,35 +1,13 @@
-// A fixed, viewport-relative scatter of the app's own shapes — rings,
-// filled dots, rotated squares — built from tokens already in the
-// palette (accent, pulse, ink), never a new color. Lives in
-// the wide-screen margins outside the max-w-5xl content column, so it
-// never competes with anything a person actually reads or clicks:
-// pointer-events-none, fixed (doesn't scroll, doesn't shift per-page),
-// and painted behind everything else via -z-10. Only appears from `lg:`
-// up — below that the margins are too narrow for a shape to sit in
-// without drifting into the content column.
+// A fixed scatter of shapes in the wide-screen margins outside the
+// content column: pointer-events-none and fixed so it never competes
+// with anything clickable. Hidden below `lg:`, where the margins get too
+// narrow for a shape to sit without drifting into the content column.
+// Uses the base accent/pulse/ink colors at low opacity rather than the
+// `-soft` badge tokens, which are tuned to sit invisibly behind badge
+// text and read too pale against a light background. `motion-safe:`
+// gives prefers-reduced-motion visitors the static scatter automatically.
 //
-// Found live: these used to pull the `-soft` badge tokens (accent-soft,
-// pulse-soft, line) at full opacity. Those tokens are tuned to sit
-// almost invisibly behind badge text, and in light mode they're pale
-// enough (e.g. accent-soft `238 236 251` vs. a paper background of
-// `250 250 248`) that the shapes nearly vanished — while in dark mode
-// the same tokens happen to be dark, saturated tints against a
-// near-black paper, so they read fine there. Using the base accent/
-// pulse/ink colors at low opacity instead gives a visible tint in both
-// themes from the same classes, no theme-conditional styling needed.
-//
-// Motion (decorative-drift/-spin keyframes, globals.css): rings and dots
-// drift up and down; squares rotate continuously instead of sitting at a
-// fixed tilt. Duration is roughly tied to size — bigger shapes move
-// slower, smaller ones livelier — same idea as real mass/inertia, not a
-// strict formula. `motion-safe:` means a visitor with
-// prefers-reduced-motion set sees the exact static scatter this
-// component used to render, no separate reduced-motion rule needed.
-// First pass at these durations (7-46s) was too subtle to notice without
-// staring; sped up so the motion reads at a glance.
-//
-// Rendered once, in the root layout, so every route gets it for free
-// rather than each page carrying its own copy.
+// Rendered once in the root layout so every route gets it for free.
 export function DecorativeBackground() {
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">

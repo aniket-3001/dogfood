@@ -42,25 +42,18 @@ interface InviteItem {
 }
 type NotificationItem = PendingItem | WinItem | InviteItem;
 
-// Consolidates two signals that used to live as page-specific banners
-// (the homepage's "pending judging" card, the event page's "you won"
-// banner) into one place reachable from every page — same data, same
-// endpoints, just no longer dependent on being on the right page to see
-// it. Nothing here is a new backend capability.
+// Consolidates "pending judging" and "you won" into one place reachable
+// from every page, instead of each living as a page-specific banner a
+// user only sees by being on the right page.
 export function NotificationsBell() {
   const { user } = useAuth();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // Found live: a judge scored their last pending submission, but the bell
-  // kept saying "1 submission waiting" — this only ever fetched once, on
-  // mount, keyed off the user object's identity. Nothing after that (not
-  // scoring, not navigating, not even reopening the dropdown) triggered a
-  // re-fetch, so the count could go stale for the rest of the session.
-  // Re-fetching on an interval, and whenever the dropdown is opened, keeps
-  // it honest without needing every action that could affect it (scoring,
-  // results publishing, ...) to know about the bell and push an update.
+  // Re-fetches on an interval and whenever the dropdown opens, rather than
+  // just once on mount, so the count doesn't go stale after an action
+  // elsewhere (scoring, results publishing) changes it.
   useEffect(() => {
     if (!user) {
       return;
@@ -167,15 +160,12 @@ export function NotificationsBell() {
     return () => {
       cancelled = true;
     };
-    // refreshKey is a deliberate re-fetch trigger (interval tick, dropdown
-    // opened), not itself part of the query — see the effects above.
+    // refreshKey is a re-fetch trigger, not part of the query itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, refreshKey]);
 
-  // Optimistic removal is what makes an invite "disappear... whenever
-  // the judge selects an option" immediately, rather than waiting for the
-  // next 30s poll or dropdown reopen. If the request actually failed, the
-  // next refresh cycle re-adds it — the bell isn't the system of record.
+  // Removes the invite from state immediately rather than waiting for the
+  // next poll; a failed request just gets re-added on the next refresh.
   async function respondToInvite(
     inviteId: string,
     eventId: string,
