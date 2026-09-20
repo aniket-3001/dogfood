@@ -377,6 +377,117 @@ async function main() {
   const csvExport = await organizer.get(`/events/${eventId}/export/scores.csv`);
   record("T2", "CSV export (scores)", csvExport.status === 200);
 
+  // --- T2: FR-JASSIGN-02 conflict-of-interest exclusion -----------------------
+  // A real bug once, fixed then, otherwise uncovered by anything above:
+  // same-workplace judge vs. team member. Self-contained throwaway event,
+  // same reasoning as the pairwise bonus block below — this shouldn't
+  // interfere with the T1/T2 event's own assignment/scoring state above.
+  const coiEvent = await organizer.post("/events", {
+    slug: `${slug}-coi`,
+    name: "COI Exclusion Test Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysAgo(1),
+    submissionCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysAgo(1),
+    judgingCloseAt: isoDaysFromNow(5),
+    status: "judging",
+  });
+  const coiTrack = await organizer.post(`/events/${coiEvent.body.id}/tracks`, {
+    name: "General",
+    description: "",
+  });
+  const conflictedJudge = makeClient();
+  await conflictedJudge.login("judge3@hackpulse.local");
+  const cleanJudge = makeClient();
+  await cleanJudge.login("judge4@hackpulse.local");
+  const coiP1 = makeClient();
+  await coiP1.login("participant3@hackpulse.local");
+  const coiP2 = makeClient();
+  await coiP2.login("participant4@hackpulse.local");
+
+  await conflictedJudge.patch("/users/me/profile", { workplace: "Acme Robotics" });
+  await coiP1.patch("/users/me/profile", { workplace: "Acme Robotics" });
+  await cleanJudge.patch("/users/me/profile", { workplace: "Totally Unrelated Inc" });
+
+  const coiTeam = await coiP1.post(`/events/${coiEvent.body.id}/teams`, { name: "Conflict Team" });
+  await coiP2.post("/teams/join", { inviteCode: coiTeam.body.inviteCode });
+  const coiSub = await coiP1.post(`/events/${coiEvent.body.id}/submissions`, {
+    trackId: coiTrack.body.id,
+    name: "Conflict Test Project",
+  });
+  await coiP1.post(`/submissions/${coiSub.body.id}/submit`);
+
+  const conflictedJudgeUser = await conflictedJudge.get("/users/me");
+  const cleanJudgeUser = await cleanJudge.get("/users/me");
+  for (const [client, email] of [
+    [conflictedJudge, "judge3@hackpulse.local"],
+    [cleanJudge, "judge4@hackpulse.local"],
+  ]) {
+    const coiInvite = await organizer.post(`/events/${coiEvent.body.id}/judges`, {
+      email,
+      trackIds: [coiTrack.body.id],
+    });
+    await client.post(
+      `/events/${coiEvent.body.id}/judge-invites/${coiInvite.body.inviteId}/accept`,
+    );
+  }
+
+  const coiAlgo = await organizer.post(`/events/${coiEvent.body.id}/judging/assignments`, {
+    strategy: "algorithmic",
+    trackId: coiTrack.body.id,
+    minJudgesPerSubmission: 2,
+  });
+  const coiAlgoJudgeIds = (coiAlgo.body?.created ?? []).map((a) => a.judgeUserId);
+  record(
+    "T2",
+    "FR-JASSIGN-02: algorithmic assignment excludes a same-workplace judge",
+    !coiAlgoJudgeIds.includes(conflictedJudgeUser.body.id) &&
+      coiAlgoJudgeIds.includes(cleanJudgeUser.body.id),
+    `conflicted excluded: ${!coiAlgoJudgeIds.includes(conflictedJudgeUser.body.id)}, clean included: ${coiAlgoJudgeIds.includes(cleanJudgeUser.body.id)}`,
+  );
+
+  const coiManual = await organizer.post(`/events/${coiEvent.body.id}/judging/assignments`, {
+    strategy: "manual",
+    submissionIds: [coiSub.body.id],
+    judgeUserIds: [conflictedJudgeUser.body.id],
+    force: false,
+  });
+  const coiSkipped = coiManual.body?.skipped?.[0];
+  record(
+    "T2",
+    "FR-JASSIGN-02: manual assignment reports the conflict, doesn't block force override",
+    coiManual.body?.created?.length === 0 &&
+      !!coiSkipped &&
+      coiSkipped.reason.includes("conflict of interest"),
+    JSON.stringify(coiSkipped),
+  );
+
+  const coiForced = await organizer.post(`/events/${coiEvent.body.id}/judging/assignments`, {
+    strategy: "manual",
+    submissionIds: [coiSub.body.id],
+    judgeUserIds: [conflictedJudgeUser.body.id],
+    force: true,
+  });
+  record(
+    "T2",
+    "FR-JASSIGN-02: force:true overrides the conflict for that pair",
+    coiForced.body?.created?.length === 1,
+    JSON.stringify(coiForced.body),
+  );
+
+  // Unlike every other check above, this block set profile.workplace on
+  // real seeded accounts (judge3, judge4, participant3), not just
+  // throwaway event data — profiles aren't event-scoped, so that would
+  // otherwise persist and pollute the documented pristine-seed state for
+  // any *other* event a person tests conflict-of-interest logic against
+  // afterward. Reset it back rather than leaving that for someone to
+  // notice and clean up by hand.
+  await conflictedJudge.patch("/users/me/profile", { workplace: "" });
+  await cleanJudge.patch("/users/me/profile", { workplace: "" });
+  await coiP1.patch("/users/me/profile", { workplace: "" });
+
   // --- T3: Voting, comments, results gate, rate limits, audit log -----------
   // votingAccess is "authenticated" for this event, so voting needs a
   // signed-in caller, not an anonymous X-Voter-Token — a distinct
@@ -503,6 +614,13 @@ async function main() {
     name: "General",
     description: "",
   });
+  // A second track nobody is scoped to yet — used below to prove
+  // TrackScopeGuard specifically, not just "you need a judge role
+  // somewhere on this event" (RolesGuard already covers that elsewhere).
+  const pwOffLimitsTrack = await organizer.post(`/events/${pairwiseEvent.body.id}/tracks`, {
+    name: "Off-Limits",
+    description: "",
+  });
   // next-pair is @Roles("judge") — an organizer isn't automatically one,
   // so self-judge first (the same "organizer judging their own event" path
   // T2's rubric flow uses judges/self for, just for this event instead).
@@ -560,6 +678,30 @@ async function main() {
   } else {
     record("Bonus", "Pairwise mode: comparison recorded", false, "skipped, no pair returned");
   }
+
+  // TrackScopeGuard's actual job: a judge who genuinely holds the judge
+  // role on *this event* (so RolesGuard's own check already passes) but
+  // is scoped only to the *other* track must still be denied here — a
+  // stronger proof than "some rando gets 403" (RolesGuard alone would
+  // already cover that case, before TrackScopeGuard ever runs).
+  const otherTrackJudge = makeClient();
+  await otherTrackJudge.login("judge9@hackpulse.local");
+  const otherTrackInvite = await organizer.post(`/events/${pairwiseEvent.body.id}/judges`, {
+    email: "judge9@hackpulse.local",
+    trackIds: [pwOffLimitsTrack.body.id],
+  });
+  await otherTrackJudge.post(
+    `/events/${pairwiseEvent.body.id}/judge-invites/${otherTrackInvite.body.inviteId}/accept`,
+  );
+  const deniedNextPair = await otherTrackJudge.get(
+    `/events/${pairwiseEvent.body.id}/pairwise/next?trackId=${pwTrack.body.id}`,
+  );
+  record(
+    "Bonus",
+    "Pairwise mode: TrackScopeGuard denies a judge scoped to a different track on this same event",
+    deniedNextPair.status === 403,
+    `HTTP ${deniedNextPair.status}`,
+  );
 
   // --- Bonus: API First — the OpenAPI spec is live, public, and complete -----
   // Not just "the route exists" — checks the actual content, since a spec

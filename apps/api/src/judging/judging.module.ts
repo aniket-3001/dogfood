@@ -7,6 +7,7 @@ import { WebhooksModule } from "../webhooks/webhooks.module";
 import { AssignmentsController } from "./assignments.controller";
 import { AssignmentsService } from "./assignments.service";
 import { AssignmentOwnershipGuard } from "./guards/assignment-ownership.guard";
+import { TrackScopeGuard } from "./guards/track-scope.guard";
 import { JudgesController } from "./judges.controller";
 import { JudgesService } from "./judges.service";
 import { NormalizationService } from "./normalization.service";
@@ -35,6 +36,7 @@ import { ScoringService } from "./scoring.service";
     ScoringService,
     NormalizationService,
     AssignmentOwnershipGuard,
+    TrackScopeGuard,
     PairwiseService,
   ],
   exports: [NormalizationService, PairwiseService],
