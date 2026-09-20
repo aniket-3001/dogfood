@@ -3,6 +3,7 @@
   "private": true,
   "description": "Self-hosted, API-first hackathon submission-and-judging portal.",
   "license": "MIT",
+  "packageManager": "pnpm@12.4.1",
   "engines": {
     "node": ">=20"
   },
