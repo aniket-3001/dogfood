@@ -28,7 +28,7 @@ A single user account may hold different roles on different events (e.g., organi
 
 ### 3.1 Authentication & Session (FR-AUTH)
 
-- **FR-AUTH-01**: Users register with email + password. Passwords are hashed with a memory-hard algorithm (argon2id); plaintext is never persisted or logged.
+- **FR-AUTH-01**: Users register with email + password. Passwords are hashed with a memory-hard algorithm; plaintext is never persisted or logged. (Found live: this named argon2id specifically — the actual algorithm, read from Better Auth's own installed source `dist/crypto/password.mjs`, is `node:crypto scrypt`, also memory-hard and also the right kind of algorithm for this job, just not the one named here. See ARCHITECTURE.md §5.1.)
 - **FR-AUTH-02**: Sessions are server-side, opaque tokens stored in an httpOnly, secure, sameSite cookie. No sensitive claims are stored client-side.
 - **FR-AUTH-03**: Sessions are revocable server-side (logout, "log out everywhere", admin-forced revocation) and expire after a configurable idle timeout.
 - **FR-AUTH-04**: All mutating requests are protected against CSRF (double-submit token or equivalent).
