@@ -21,6 +21,7 @@ import {
 } from "../db/schema";
 import { DB } from "../db/tokens";
 import { WebhooksService } from "../webhooks/webhooks.service";
+import { assertJudgingWindowOpen } from "./judging-window.util";
 import { NormalizationService } from "./normalization.service";
 
 @Injectable()
@@ -106,6 +107,7 @@ export class ScoringService {
   // the controller, not re-checked here.
   async save(assignmentId: string, input: SaveScoreInput, currentUser: CurrentUser) {
     const { assignment, submission } = await this.loadAssignmentAndSubmission(assignmentId);
+    await assertJudgingWindowOpen(this.db, this.audit, assignment.eventId, currentUser.id, "save");
     const rubric = await this.resolveRubric(assignment.eventId, submission.trackId);
     if (!rubric) {
       throw new BadRequestException({
@@ -216,6 +218,13 @@ export class ScoringService {
     if (!assignment) {
       throw new NotFoundException();
     }
+    await assertJudgingWindowOpen(
+      this.db,
+      this.audit,
+      assignment.eventId,
+      currentUser.id,
+      "submit",
+    );
 
     const [score] = await this.db
       .select()

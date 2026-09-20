@@ -121,7 +121,11 @@ async function main() {
     registrationCloseAt: isoDaysFromNow(5),
     submissionOpenAt: isoDaysAgo(1),
     submissionCloseAt: isoDaysFromNow(5),
-    judgingOpenAt: isoDaysFromNow(5),
+    // Judging window found live to matter now (FR-EVT-01/02 — previously
+    // unenforced): must already be open, not just declared, since this
+    // event's submissions get scored immediately below, not after a real
+    // deadline passes.
+    judgingOpenAt: isoDaysAgo(1),
     judgingCloseAt: isoDaysFromNow(6),
     status: "submissions_open",
     galleryVisibility: "open",
@@ -487,6 +491,66 @@ async function main() {
   await conflictedJudge.patch("/users/me/profile", { workplace: "" });
   await cleanJudge.patch("/users/me/profile", { workplace: "" });
   await coiP1.patch("/users/me/profile", { workplace: "" });
+
+  // --- T2: FR-EVT-01/02 judging window — found live, never enforced ----------
+  // An organizer-set field that looked like it mattered but didn't: a judge
+  // could score before judgingOpenAt or after judgingCloseAt with nothing
+  // stopping them. Only the "not open yet" side is exercised here — the
+  // "already closed" side runs the exact same shared check
+  // (assertJudgingWindowOpen), already verified live by hand.
+  const windowEvent = await organizer.post("/events", {
+    slug: `${slug}-window`,
+    name: "Judging Window Test Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysAgo(1),
+    submissionCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysFromNow(5),
+    judgingCloseAt: isoDaysFromNow(6),
+    status: "submissions_open",
+  });
+  const windowTrack = await organizer.post(`/events/${windowEvent.body.id}/tracks`, {
+    name: "General",
+    description: "",
+  });
+  const windowRubric = await organizer.post(`/events/${windowEvent.body.id}/judging/rubrics`, {
+    name: "Main",
+    trackId: null,
+    scaleMin: 1,
+    scaleMax: 5,
+    criteria: [{ name: "Overall", description: "", weight: 1 }],
+  });
+  await organizer.post(`/events/${windowEvent.body.id}/judges/self`, {
+    trackIds: [windowTrack.body.id],
+  });
+  const participant9 = makeClient();
+  await participant9.login("participant9@hackpulse.local");
+  await participant9.post(`/events/${windowEvent.body.id}/teams`, { name: "Window Team" });
+  const windowSub = await participant9.post(`/events/${windowEvent.body.id}/submissions`, {
+    trackId: windowTrack.body.id,
+    name: "Window Project",
+  });
+  await participant9.post(`/submissions/${windowSub.body.id}/submit`);
+  await organizer.post(`/events/${windowEvent.body.id}/judging/assignments`, {
+    strategy: "manual",
+    submissionIds: [windowSub.body.id],
+    judgeUserIds: [organizerLogin.body?.user?.id ?? (await organizer.get("/users/me")).body.id],
+  });
+  const windowQueue = await organizer.get(`/events/${windowEvent.body.id}/judging/queue`);
+  const windowEntry = windowQueue.body?.[0];
+  const windowScoreAttempt = windowEntry
+    ? await organizer.put(`/judging/scores/${windowEntry.assignment.id}`, {
+        criterionScores: [{ rubricCriterionId: windowRubric.body.criteria[0].id, value: 4 }],
+      })
+    : { status: 0 };
+  record(
+    "T2",
+    "FR-EVT-01/02: scoring blocked before the judging window opens",
+    windowScoreAttempt.status === 409 &&
+      windowScoreAttempt.body?.error?.code === "JUDGING_NOT_OPEN",
+    `HTTP ${windowScoreAttempt.status}, ${JSON.stringify(windowScoreAttempt.body)}`,
+  );
 
   // --- T3: Voting, comments, results gate, rate limits, audit log -----------
   // votingAccess is "authenticated" for this event, so voting needs a
