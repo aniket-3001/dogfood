@@ -113,7 +113,7 @@ Vision
 
 **Organizer:** organizer2@hackpulse.local
 **Status:** archived. Ran roughly 2 months ago, results published.
-**Scoring mode:** **pairwise** (Bradley-Terry), not rubric — deliberately
+**Scoring mode:** **pairwise** (Bradley-Terry), not rubric, deliberately
 the one event that uses it, so the Pairwise Mode bonus feature is actually
 demonstrated by the default seed data instead of only reachable by
 building a test event yourself. The other three events all use rubric
@@ -137,29 +137,29 @@ prizes)
 | Team Ferrous | participant2, participant10 | DocDrift    | Documentation & DX |
 
 (Team Ferrous/DocDrift exists only because pairwise comparison needs at
-least two submissions in the same track to compare at all — Documentation
+least two submissions in the same track to compare at all: Documentation
 & DX had just one before this event moved to pairwise scoring.)
 
 **Who's judging what:** judge5 and judge6 each compared the one pair
 available in each track (Tooling: LintFlow vs. SchemaGuard; Documentation
-& DX: OnboardKit vs. DocDrift) and agreed both times — a clean 2-0 record
+& DX: OnboardKit vs. DocDrift) and agreed both times: a clean 2-0 record
 either way, not a claim that real judges always agree, just seed data
 built to make the resulting ranking easy to read. See `JUDGING.md` §4 for
 what a genuinely close, low-confidence pairwise ranking looks like instead.
 
 **Final ranking** (Bradley-Terry strength, from real `pairwise_comparisons`
-rows run through the actual solver in `bradley-terry.ts` — not hand-typed):
+rows run through the actual solver in `bradley-terry.ts`, not hand-typed):
 
 - Tooling: 1. SchemaGuard (strength 2.13) 2. LintFlow (strength 0.47)
 - Documentation & DX: 1. OnboardKit (strength 2.13) 2. DocDrift (strength 0.47)
 
 Both tracks' confidence intervals are degenerate (`ciLow == ciHigh == strength`)
-in this seed data specifically — with only two unanimous comparisons per
+in this seed data specifically: with only two unanimous comparisons per
 track, every bootstrap resample reproduces the same result, so a zero-width
 interval is the mathematically correct output here, not a bug. Cast one
 real comparison yourself (`POST .../pairwise/compare`) and re-fetch
 `GET .../pairwise/rankings` to see the interval widen once there's genuine
-disagreement to resample from — confirmed live while building this.
+disagreement to resample from (confirmed live while building this).
 
 ---
 

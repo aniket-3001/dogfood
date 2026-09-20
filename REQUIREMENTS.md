@@ -1,4 +1,4 @@
-# HackPulse — Requirements Specification
+# HackPulse: Requirements Specification
 
 HackPulse is a self-hosted submission-and-judging portal for hackathons: registration through certificates, in one product. This document is the authoritative requirement set the design (`ARCHITECTURE.md`), data model (`DATA-MODEL.md`), and API contract (`API-DESIGN.md` / `docs/openapi.yaml`) are all derived from. Every requirement has a stable ID so later documents, code, and tests can reference it directly instead of re-describing it.
 
@@ -6,7 +6,7 @@ Source of truth for _why_ these requirements exist: `HACKATHON-BRIEF.md`.
 
 ## 1. Purpose & Scope
 
-Build one product — not a gallery and a separate judging tool — that takes a hackathon through its full lifecycle:
+Build one product (not a gallery and a separate judging tool) that takes a hackathon through its full lifecycle:
 
 registration → teams → submissions → eligibility → judge assignment → scoring → normalization → results → certificates → archive.
 
@@ -22,18 +22,18 @@ The system must run entirely on a single machine with no external cloud dependen
 | **Organizer**   | Authenticated user who administers one or more events: configuration, judge assignment, rubric design, publishing results. |
 | **Admin**       | Superuser across all events on the instance: user management, instance configuration, full audit access.                   |
 
-A single user account may hold different roles on different events (e.g., organizer of Event A, judge on Event B) — role is **scoped to an event**, not global, except `admin`.
+A single user account may hold different roles on different events (e.g., organizer of Event A, judge on Event B): role is **scoped to an event**, not global, except `admin`.
 
 ## 3. Functional Requirements
 
 ### 3.1 Authentication & Session (FR-AUTH)
 
-- **FR-AUTH-01**: Users register with email + password. Passwords are hashed with a memory-hard algorithm; plaintext is never persisted or logged. (Found live: this named argon2id specifically — the actual algorithm, read from Better Auth's own installed source `dist/crypto/password.mjs`, is `node:crypto scrypt`, also memory-hard and also the right kind of algorithm for this job, just not the one named here. See ARCHITECTURE.md §5.1.)
+- **FR-AUTH-01**: Users register with email + password. Passwords are hashed with a memory-hard algorithm; plaintext is never persisted or logged. (Found live: this named argon2id specifically, but the actual algorithm, read from Better Auth's own installed source `dist/crypto/password.mjs`, is `node:crypto scrypt`, also memory-hard and also the right kind of algorithm for this job, just not the one named here. See ARCHITECTURE.md §5.1.)
 - **FR-AUTH-02**: Sessions are server-side, opaque tokens stored in an httpOnly, secure, sameSite cookie. No sensitive claims are stored client-side.
 - **FR-AUTH-03**: Sessions are revocable server-side (logout, "log out everywhere", admin-forced revocation) and expire after a configurable idle timeout.
 - **FR-AUTH-04**: All mutating requests are protected against CSRF (double-submit token or equivalent).
 - **FR-AUTH-05**: Failed login attempts are rate-limited per account and per IP.
-- **FR-AUTH-06**: Password reset via a single-use, time-limited token. No third-party email delivery is required to operate offline — reset links may also be surfaced organizer-side for local/offline use.
+- **FR-AUTH-06**: Password reset via a single-use, time-limited token. No third-party email delivery is required to operate offline; reset links may also be surfaced organizer-side for local/offline use.
 
 ### 3.2 Roles & Authorization (FR-ROLE)
 
@@ -41,16 +41,16 @@ A single user account may hold different roles on different events (e.g., organi
 - **FR-ROLE-02**: A judge can only read/write their own scores. Attempting to read another judge's scores for the same submission returns `403`, not a filtered/empty result (which would leak existence).
 - **FR-ROLE-03**: A judge scoped to track A cannot read submissions, assignments, or scores belonging to track B.
 - **FR-ROLE-04**: Organizers and admins can read everything within their event(s); admins can read across all events.
-- **FR-ROLE-05**: Role-isolation rules must be enforced identically regardless of client — verifiable by direct HTTP calls (`curl`), not just through the shipped UI. See the isolation matrix in `HACKATHON-BRIEF.md` §Role Isolation.
+- **FR-ROLE-05**: Role-isolation rules must be enforced identically regardless of client: verifiable by direct HTTP calls (`curl`), not just through the shipped UI. See the isolation matrix in `HACKATHON-BRIEF.md` §Role Isolation.
 - **FR-ROLE-06**: Every authorization decision (permit or deny) on a sensitive resource (scores, PII, audit log) is attributable to an actor and is auditable (see FR-ABUSE-05).
 
 ### 3.3 Event Management (FR-EVT)
 
 - **FR-EVT-01**: An organizer can create an event with: name, description, timezone, registration open/close, submission open/close (deadline), judging window, results-publish time, one or more tracks, one or more prizes.
-- **FR-EVT-02**: Deadlines are stored in UTC and enforced server-side; a request arriving after a deadline is rejected regardless of client-reported time. The judging window (`judgingOpenAt`/`judgingCloseAt`) is enforced too — a judge attempting to save/submit a score, or record a pairwise comparison, outside it gets `409 JUDGING_NOT_OPEN` / `JUDGING_WINDOW_CLOSED` — and `judgingOpenAt` can never be set (on create or update) earlier than `submissionCloseAt`, so judging can't be configured to start before submissions are actually done.
+- **FR-EVT-02**: Deadlines are stored in UTC and enforced server-side; a request arriving after a deadline is rejected regardless of client-reported time. The judging window (`judgingOpenAt`/`judgingCloseAt`) is enforced too: a judge attempting to save/submit a score, or record a pairwise comparison, outside it gets `409 JUDGING_NOT_OPEN` / `JUDGING_WINDOW_CLOSED`, and `judgingOpenAt` can never be set (on create or update) earlier than `submissionCloseAt`, so judging can't be configured to start before submissions are actually done.
 - **FR-EVT-03**: An organizer can edit event configuration before and, for non-structural fields, during the event; structural changes (e.g., shortening a deadline that has passed) are constrained to prevent retroactively invalidating existing submissions.
 - **FR-EVT-04**: An event can define custom submission questions (text, long text, single-select, multi-select, URL, number) that apply per-track or globally.
-- **FR-EVT-05**: An event has an explicit lifecycle status (`draft → registration_open → submissions_open → judging → results_published → archived`) shown throughout the UI as a label for where the event stands. It gates two things specifically: `draft` hides the event from the public list, and `results_published` reveals results to non-organizers. It does not gate registration, submissions, or judging — those are each controlled by their own timestamp (`registrationOpenAt`/`CloseAt`, `submissionOpenAt`/`CloseAt`, `judgingOpenAt`/`CloseAt`), checked directly against server time regardless of what the status currently says. This is deliberate, not a gap: layering status-based gating on top would let an organizer who moves the status to `judging` a little early accidentally lock out participants who, by the declared deadline, should still have time to submit — a manual, unrecoverable-until-someone-notices failure mode the timestamp-only design avoids entirely. Since `status` itself is only ever organizer-set (draft/results_published/archived, genuinely manual) or left as whatever the organizer last picked for the three in-between values, every `Event` response also carries a `displayStatus` — the same enum, but for the three in-between values, computed fresh on every read from the current time and the window timestamps rather than trusting a label nobody may have updated. The UI renders `displayStatus`, not `status`, everywhere it shows this badge.
+- **FR-EVT-05**: An event has an explicit lifecycle status (`draft → registration_open → submissions_open → judging → results_published → archived`) shown throughout the UI as a label for where the event stands. It gates two things specifically: `draft` hides the event from the public list, and `results_published` reveals results to non-organizers. It does not gate registration, submissions, or judging: those are each controlled by their own timestamp (`registrationOpenAt`/`CloseAt`, `submissionOpenAt`/`CloseAt`, `judgingOpenAt`/`CloseAt`), checked directly against server time regardless of what the status currently says. This is deliberate, not a gap: layering status-based gating on top would let an organizer who moves the status to `judging` a little early accidentally lock out participants who, by the declared deadline, should still have time to submit, a manual, unrecoverable-until-someone-notices failure mode the timestamp-only design avoids entirely. Since `status` itself is only ever organizer-set (draft/results_published/archived, genuinely manual) or left as whatever the organizer last picked for the three in-between values, every `Event` response also carries a `displayStatus`, the same enum but for the three in-between values, computed fresh on every read from the current time and the window timestamps rather than trusting a label nobody may have updated. The UI renders `displayStatus`, not `status`, everywhere it shows this badge.
 
 ### 3.4 Team Formation (FR-TEAM)
 
@@ -94,9 +94,9 @@ A single user account may hold different roles on different events (e.g., organi
 - **FR-NORM-01**: The system computes a per-judge z-score normalization of raw scores to correct for judges who score systematically high, low, or with low variance ("everything's a 3").
 - **FR-NORM-02**: The normalization method is documented, deterministic, and reproducible from raw data (see `JUDGING.md`, produced in a later phase).
 - **FR-NORM-03**: Both raw and normalized scores are retained and independently exportable.
-- **FR-NORM-04**: The organizer dashboard flags judges whose score distribution is a statistical outlier (near-zero variance, or systematically divergent from peer consensus on the same submissions) for organizer review — it does not silently discard their scores.
+- **FR-NORM-04**: The organizer dashboard flags judges whose score distribution is a statistical outlier (near-zero variance, or systematically divergent from peer consensus on the same submissions) for organizer review; it does not silently discard their scores.
 
-### 3.10 Pairwise Judging Mode (FR-PAIR) — alternative to FR-SCORE
+### 3.10 Pairwise Judging Mode (FR-PAIR, alternative to FR-SCORE)
 
 - **FR-PAIR-01**: As an alternative scoring mode selectable per event/track, judges are shown two submissions at a time and asked which is better (ties allowed).
 - **FR-PAIR-02**: A global ranking is recovered from pairwise comparisons via a Bradley-Terry maximum-likelihood estimator.
@@ -112,7 +112,7 @@ A single user account may hold different roles on different events (e.g., organi
 ### 3.12 Data Export (FR-EXP)
 
 - **FR-EXP-01**: CSV export is available at every stage: registrations, teams, submissions, judge assignments, raw scores, normalized scores, final rankings, votes, audit log.
-- **FR-EXP-02**: Exports respect the requester's role — an export never contains data the requester could not otherwise see via the API.
+- **FR-EXP-02**: Exports respect the requester's role: an export never contains data the requester could not otherwise see via the API.
 
 ### 3.13 Community Voting (FR-VOTE)
 
@@ -131,7 +131,7 @@ A single user account may hold different roles on different events (e.g., organi
 - **FR-RESULT-01**: Judge scores, normalized scores, and rankings are visible only to organizers/admins until the organizer explicitly publishes results.
 - **FR-RESULT-02**: Community vote tallies are hidden from all non-organizer roles during the voting window, regardless of authentication.
 - **FR-RESULT-03**: Once published, results visibility (public / participants-only) is organizer-configurable per event.
-- **FR-RESULT-04**: Publishing is blocked while any submitted project has zero judging input (no completed score, no pairwise comparison) — added live, after a user asked "how do we make sure no submission gets through without a judge?" and the honest answer was that the dashboard's unassigned-submission nudge was a nudge, not a guarantee. `POST .../results/publish` returns `409 UNJUDGED_SUBMISSIONS` naming the unjudged submissions; `GET .../results/unjudged` lets the dashboard surface the same list before the organizer even tries to publish.
+- **FR-RESULT-04**: Publishing is blocked while any submitted project has zero judging input (no completed score, no pairwise comparison). Added live, after a user asked "how do we make sure no submission gets through without a judge?" and the honest answer was that the dashboard's unassigned-submission nudge was a nudge, not a guarantee. `POST .../results/publish` returns `409 UNJUDGED_SUBMISSIONS` naming the unjudged submissions; `GET .../results/unjudged` lets the dashboard surface the same list before the organizer even tries to publish.
 
 ### 3.16 Anti-Abuse (FR-ABUSE)
 
@@ -159,7 +159,7 @@ A single user account may hold different roles on different events (e.g., organi
 ### 3.20 Bulk Import / Export (FR-BULK)
 
 - **FR-BULK-01**: An organizer can bulk-import registrations/teams/submissions via CSV with a documented column schema and per-row validation errors reported back (not an all-or-nothing failure).
-- **FR-BULK-02**: An organizer can export a full event (all entities, relationships intact) as a single archive sufficient to reconstruct the event on another instance — the migration path off the platform.
+- **FR-BULK-02**: An organizer can export a full event (all entities, relationships intact) as a single archive sufficient to reconstruct the event on another instance: the migration path off the platform.
 
 ## 4. Non-Functional Requirements
 
@@ -180,7 +180,7 @@ A single user account may hold different roles on different events (e.g., organi
 ### 4.3 Performance (NFR-PERF)
 
 - **NFR-PERF-01**: Gallery search/filter and dashboard queries return in well under 1s against the seeded fixture dataset on commodity laptop hardware.
-- **NFR-PERF-02**: Concurrent judge scoring (multiple judges submitting scores for the same submission simultaneously) does not corrupt aggregate computation — verified under concurrent load.
+- **NFR-PERF-02**: Concurrent judge scoring (multiple judges submitting scores for the same submission simultaneously) does not corrupt aggregate computation (verified under concurrent load).
 
 ### 4.4 Data Integrity & Auditability (NFR-AUDIT)
 
