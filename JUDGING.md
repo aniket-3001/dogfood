@@ -39,22 +39,47 @@ z = (r − μ_j) / σ_j
 
 **`FR-NORM-04` — outlier judges, surfaced for organizer review** (`NormalizationService.getOutlierJudges`, `GET .../results/outlier-judges`): two independent signals, either of which flags a judge without discarding their scores. (1) _Near-zero variance_ — σ_j below 0.001 with at least 2 submitted scores, i.e. the degenerate case above, made visible rather than just silently corrected for. (2) _Diverges from peer consensus_ — for every submission this judge scored that at least one other judge also scored, compare this judge's z-score against the mean z-score of everyone else who scored it; a Pearson correlation below −0.3 across at least 3 shared submissions means this judge's _relative ranking_ of submissions runs opposite to their peers', which calibration correction (the z-score itself) doesn't touch — a judge who's simply pickier still ranks submissions the same way as everyone else and would never trip this. Verified against constructed data with a known answer: two judges scoring in the same relative order, a third scoring in the exact opposite order (r = −1, flagged), and a fourth scoring every submission identically (flagged for variance, not correlation — an all-identical series has no ordering signal, so its correlation is reported as 0, not spuriously negative).
 
-### Worked example (real numbers from a live test run, not synthetic)
+### Worked example (real numbers from a live run, reproducible on demand)
 
-Two judges, two submissions, one rubric (Technical 60% / Presentation 40%):
+An earlier version of this section hand-waved the arithmetic — the printed μ/σ didn't actually reconcile with the printed raw scores if you multiplied it out. Found doing exactly the "would a statistician wince" check this document asks for. Replaced with a minimal scenario built and scored through the real HTTP API (not seeded, not hand-typed into this file), with the arithmetic checked independently before it went in.
 
-|       | Judge 1 (generous)                                            | Judge 2 (harsh, but relatively favors the other project) |
-| ----- | ------------------------------------------------------------- | -------------------------------------------------------- |
-| Alpha | 5 → raw 5.0 (then revised to 3.0 in the same test, see below) | 1.4                                                      |
-| Beta  | 4.0                                                           | 3.4                                                      |
+**Setup**: one throwaway event, one track, one rubric (single criterion "Overall", weight 1.0, scale 1–5), two submissions, two judges — created via `POST /events`, `POST .../tracks`, `POST .../judging/rubrics`, `POST .../judges/self` (organizer1 self-judging) and the real invite→accept flow (`judge1`), `POST .../submissions` + `POST .../submissions/:id/submit`, then `POST .../judging/assignments` (manual, both judges to both submissions). Deleted immediately after capturing the output below.
 
-Judge 1: μ=4.3, σ=0.7 → z(Alpha)=+1.0, z(Beta)=−1.0
-Judge 2: μ=2.4, σ=1.0 → z(Alpha)=−1.0, z(Beta)=+1.0
+|       | Judge 1 (organizer1, generous) | Judge 2 (judge1, harsh, but relatively favors Beta) |
+| ----- | ------------------------------ | --------------------------------------------------- |
+| Alpha | 5                              | 1                                                   |
+| Beta  | 4                              | 3                                                   |
 
-**Raw means**: Alpha = 3.2, Beta = 3.7 — naive averaging picks **Beta**.
-**Normalized means**: Alpha = 0.0, Beta = 0.0 — a **dead heat** once each judge's personal scale is accounted for.
+Judge 1: μ = (5+4)/2 = 4.5, σ = √(((5−4.5)² + (4−4.5)²)/2) = 0.5 → z(Alpha) = (5−4.5)/0.5 = **+1.0**, z(Beta) = (4−4.5)/0.5 = **−1.0**
+Judge 2: μ = (1+3)/2 = 2.0, σ = √(((1−2)² + (3−2)²)/2) = 1.0 → z(Alpha) = (1−2)/1.0 = **−1.0**, z(Beta) = (3−2)/1.0 = **+1.0**
 
-This is the actual output of `GET /events/:eventId/judging/results/normalization-proof` against real submitted scores (see the live-verification log from the T2 build session): `rankByRawAlone` and `rankByNormalized` disagree, and `rankChanged: true` is reported explicitly for both submissions. That endpoint's whole purpose is to make this comparison — raw score, normalized score, and the resulting rank delta — visible on real data, not just asserted in a document.
+**Raw means**: Alpha = (5+1)/2 = **3.0**, Beta = (4+3)/2 = **3.5** — naive averaging picks **Beta**.
+**Normalized means**: Alpha = (+1.0 + −1.0)/2 = **0.0**, Beta = (−1.0 + +1.0)/2 = **0.0** — a **dead heat** once each judge's personal scale is accounted for.
+
+Actual, unedited response from `GET /events/:eventId/judging/results/normalization-proof?rubricId=...` for this exact scenario:
+
+```json
+[
+  {
+    "submissionId": "<Alpha>",
+    "rawMean": 3,
+    "normalizedMean": 0,
+    "rankByRawAlone": 2,
+    "rankByNormalized": 1,
+    "rankChanged": true
+  },
+  {
+    "submissionId": "<Beta>",
+    "rawMean": 3.5,
+    "normalizedMean": 0,
+    "rankByRawAlone": 1,
+    "rankByNormalized": 2,
+    "rankChanged": true
+  }
+]
+```
+
+Every number above was independently computed by hand first, then matched exactly against this live response — nothing here was reverse-engineered from the output. One honest wrinkle worth naming rather than glossing over: normalization correctly reports both submissions as tied at `0`, but `rank` still has to pick an order (1 and 2, not "tied") — `getResults`' sort is stable, so on an exact tie the rank is decided by insertion order (effectively, database read order), not by any further quality signal. A true tie in `normalizedMean` should be read as "these are statistically indistinguishable under this method," regardless of which one the `rank` field happens to list first.
 
 ## 4. Pairwise mode: Bradley-Terry (the Gavel/HackMIT approach)
 

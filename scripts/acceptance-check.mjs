@@ -561,6 +561,21 @@ async function main() {
     record("Bonus", "Pairwise mode: comparison recorded", false, "skipped, no pair returned");
   }
 
+  // --- Bonus: API First — the OpenAPI spec is live, public, and complete -----
+  // Not just "the route exists" — checks the actual content, since a spec
+  // that serves 200 with an empty document would technically pass a
+  // status-code-only check while failing the actual claim.
+  const openapi = await fetch(`${BASE}/docs-json`).then((r) =>
+    r.json().then((body) => ({ status: r.status, body })),
+  );
+  const pathCount = Object.keys(openapi.body?.paths ?? {}).length;
+  record(
+    "Bonus",
+    "API First: OpenAPI spec served live with real paths",
+    openapi.status === 200 && pathCount >= 50,
+    `HTTP ${openapi.status}, ${pathCount} paths`,
+  );
+
   // --- Web app reachability (smoke, not a substitute for the browser rows) ---
   const webRoot = await fetch(WEB).catch(() => null);
   record(

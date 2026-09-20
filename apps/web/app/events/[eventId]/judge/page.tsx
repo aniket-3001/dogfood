@@ -1,9 +1,10 @@
 "use client";
 
-import type { Rubric, RubricCriterion, Submission } from "@hackpulse/shared";
+import type { Event, Rubric, RubricCriterion, Submission, Track } from "@hackpulse/shared";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { PairwiseJudging } from "../../../../components/pairwise-judging";
 import { LoadingState, TagPill, ThumbnailOrInitials } from "../../../../components/ui";
 import { api, ApiError } from "../../../../lib/api";
 
@@ -16,6 +17,8 @@ type RubricWithCriteria = Rubric & { criteria: RubricCriterion[] };
 
 export default function JudgePage() {
   const { eventId } = useParams<{ eventId: string }>();
+  const [event, setEvent] = useState<Event | null>(null);
+  const [tracks, setTracks] = useState<Track[]>([]);
   const [queue, setQueue] = useState<QueueEntry[] | null>(null);
   const [rubrics, setRubrics] = useState<RubricWithCriteria[]>([]);
   const [active, setActive] = useState<QueueEntry | null>(null);
@@ -33,6 +36,14 @@ export default function JudgePage() {
   };
 
   useEffect(() => {
+    api
+      .get<Event>(`/events/${eventId}`)
+      .then(setEvent)
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load event"));
+    api
+      .get<Track[]>(`/events/${eventId}/tracks`)
+      .then(setTracks)
+      .catch(() => {});
     loadQueue();
     api
       .get<RubricWithCriteria[]>(`/events/${eventId}/judging/rubrics`)
@@ -88,8 +99,15 @@ export default function JudgePage() {
   if (error && !queue) {
     return <p className="text-sm text-danger">{error}</p>;
   }
-  if (!queue) {
+  if (!queue || !event) {
     return <LoadingState />;
+  }
+
+  // scoringMode is event-wide (packages/shared/src/schemas/event.ts), not
+  // per-track — an event either uses rubric scoring for every track or
+  // pairwise comparison for every track, never a mix.
+  if (event.scoringMode === "pairwise") {
+    return <PairwiseJudging eventId={eventId} tracks={tracks} />;
   }
 
   if (active) {

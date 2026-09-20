@@ -27,7 +27,7 @@ differ; the relationships described below stay the same.
 | --------------------- | ----------------------- | ---------- | -------------------------- | ------------- |
 | Cascade Hacks 2026    | `cascade-hacks-2026`    | organizer1 | judging (active)           | 4             |
 | Winter AI Sprint 2025 | `winter-ai-sprint-2025` | organizer2 | archived (past)            | 3             |
-| Open Source Weekend   | `open-source-weekend`   | organizer2 | archived (past)            | 3             |
+| Open Source Weekend   | `open-source-weekend`   | organizer2 | archived (past)            | 4             |
 | Spring Builders 2026  | `spring-builders-2026`  | organizer1 | registration_open (active) | 0 (too early) |
 
 organizer1 and organizer2 are each used twice, deliberately, showing that
@@ -113,6 +113,11 @@ Vision
 
 **Organizer:** organizer2@hackpulse.local
 **Status:** archived. Ran roughly 2 months ago, results published.
+**Scoring mode:** **pairwise** (Bradley-Terry), not rubric — deliberately
+the one event that uses it, so the Pairwise Mode bonus feature is actually
+demonstrated by the default seed data instead of only reachable by
+building a test event yourself. The other three events all use rubric
+scoring; `event.scoringMode` is event-wide, never mixed per track.
 **Tracks:** Tooling · Documentation & DX
 **Prizes:** Grand Prize (overall only; this event didn't run per-track
 prizes)
@@ -124,20 +129,37 @@ prizes)
 
 **Teams, participants, and submissions:**
 
-| Team        | Participants               | Submission  | Track              |
-| ----------- | -------------------------- | ----------- | ------------------ |
-| Team Anchor | participant5, participant7 | LintFlow    | Tooling            |
-| Byte Size   | participant6, participant8 | OnboardKit  | Documentation & DX |
-| Nullable    | participant9, participant1 | SchemaGuard | Tooling            |
+| Team         | Participants                | Submission  | Track              |
+| ------------ | --------------------------- | ----------- | ------------------ |
+| Team Anchor  | participant5, participant7  | LintFlow    | Tooling            |
+| Byte Size    | participant6, participant8  | OnboardKit  | Documentation & DX |
+| Nullable     | participant9, participant1  | SchemaGuard | Tooling            |
+| Team Ferrous | participant2, participant10 | DocDrift    | Documentation & DX |
 
-**Who's judging what:** judge5 and judge6 each judged all 3 submissions
-(LintFlow, OnboardKit, SchemaGuard), fully scored with nothing pending.
+(Team Ferrous/DocDrift exists only because pairwise comparison needs at
+least two submissions in the same track to compare at all — Documentation
+& DX had just one before this event moved to pairwise scoring.)
 
-**Final ranking:**
+**Who's judging what:** judge5 and judge6 each compared the one pair
+available in each track (Tooling: LintFlow vs. SchemaGuard; Documentation
+& DX: OnboardKit vs. DocDrift) and agreed both times — a clean 2-0 record
+either way, not a claim that real judges always agree, just seed data
+built to make the resulting ranking easy to read. See `JUDGING.md` §4 for
+what a genuinely close, low-confidence pairwise ranking looks like instead.
 
-1. SchemaGuard (raw 4.45, normalized +1.24)
-2. OnboardKit (raw 4.35, normalized −0.22)
-3. LintFlow (raw 4.25, normalized −1.02)
+**Final ranking** (Bradley-Terry strength, from real `pairwise_comparisons`
+rows run through the actual solver in `bradley-terry.ts` — not hand-typed):
+
+- Tooling: 1. SchemaGuard (strength 2.13) 2. LintFlow (strength 0.47)
+- Documentation & DX: 1. OnboardKit (strength 2.13) 2. DocDrift (strength 0.47)
+
+Both tracks' confidence intervals are degenerate (`ciLow == ciHigh == strength`)
+in this seed data specifically — with only two unanimous comparisons per
+track, every bootstrap resample reproduces the same result, so a zero-width
+interval is the mathematically correct output here, not a bug. Cast one
+real comparison yourself (`POST .../pairwise/compare`) and re-fetch
+`GET .../pairwise/rankings` to see the interval widen once there's genuine
+disagreement to resample from — confirmed live while building this.
 
 ---
 
@@ -171,7 +193,7 @@ participant is tied to only one event:
 | Participant   | Events (as a team member)                                        |
 | ------------- | ---------------------------------------------------------------- |
 | participant1  | Cascade Hacks 2026, Winter AI Sprint 2025, Open Source Weekend   |
-| participant2  | Cascade Hacks 2026, Winter AI Sprint 2025                        |
+| participant2  | Cascade Hacks 2026, Winter AI Sprint 2025, Open Source Weekend   |
 | participant3  | Cascade Hacks 2026, Winter AI Sprint 2025, Spring Builders 2026  |
 | participant4  | Cascade Hacks 2026, Winter AI Sprint 2025, Spring Builders 2026  |
 | participant5  | Cascade Hacks 2026, Open Source Weekend                          |
@@ -179,7 +201,7 @@ participant is tied to only one event:
 | participant7  | Cascade Hacks 2026, Open Source Weekend                          |
 | participant8  | Cascade Hacks 2026, Open Source Weekend                          |
 | participant9  | Winter AI Sprint 2025, Open Source Weekend, Spring Builders 2026 |
-| participant10 | Winter AI Sprint 2025, Spring Builders 2026                      |
+| participant10 | Winter AI Sprint 2025, Open Source Weekend, Spring Builders 2026 |
 
 Judges 1–6 are each scoped to exactly one event apiece (judge1/judge2 →
 Cascade Hacks, judge3/judge4 → Winter AI Sprint, judge5/judge6 → Open
