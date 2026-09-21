@@ -154,33 +154,76 @@ export class SubmissionsService {
     return { submission, team, event };
   }
 
+  // The submission window has a start as well as an end — found live,
+  // only submissionCloseAt was ever checked, so a team could submit before
+  // submissionOpenAt (e.g. during registration, before the organizer meant
+  // submissions to begin at all). Checked alongside the existing deadline
+  // check at every mutating call site, same FR-ABUSE-04 audit-log pattern.
+  // Automatic mode (submissionOpenAt set): the timestamps are the truth.
+  // Manual mode (null): submissions are allowed only while status is
+  // exactly "submissions_open" — the organizer-driven equivalent.
+  private async assertSubmissionWindowOpen(
+    event: {
+      id: string;
+      status: string;
+      submissionOpenAt: Date | null;
+      submissionCloseAt: Date | null;
+    },
+    actorUserId: string,
+    attemptedAction: string,
+    resource: { resourceType: "event" | "submission"; resourceId: string },
+  ) {
+    if (event.submissionOpenAt === null) {
+      if (event.status === "submissions_open") {
+        return;
+      }
+      await this.audit.log({
+        eventId: event.id,
+        actorUserId,
+        action: "submission.deadline_rejected",
+        resourceType: resource.resourceType,
+        resourceId: resource.resourceId,
+        metadata: { attemptedAction, reason: "not_open" },
+      });
+      throw new ConflictException({
+        error: { code: "SUBMISSIONS_NOT_OPEN", message: "Submissions aren't open right now" },
+      });
+    }
+    const now = new Date();
+    if (now >= event.submissionOpenAt && now <= event.submissionCloseAt!) {
+      return;
+    }
+    const code = now < event.submissionOpenAt ? "SUBMISSIONS_NOT_OPEN" : "DEADLINE_PASSED";
+    const message =
+      now < event.submissionOpenAt
+        ? "Submissions haven't opened yet for this event"
+        : "The submission deadline has passed";
+    await this.audit.log({
+      eventId: event.id,
+      actorUserId,
+      action: "submission.deadline_rejected",
+      resourceType: resource.resourceType,
+      resourceId: resource.resourceId,
+      metadata: { attemptedAction, reason: now < event.submissionOpenAt ? "not_open" : "closed" },
+    });
+    throw new ConflictException({ error: { code, message } });
+  }
+
   // FR-SUB-01/02
   async create(eventId: string, input: CreateSubmissionInput, userId: string) {
     const team = await this.findCallerTeam(eventId, userId);
 
     // Found live: create() had no deadline check at all (unlike
     // update()/submit(), which do) — a team could start a brand-new draft
-    // after the submission window closed.
+    // after the submission window closed, or before it opened.
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
       throw new NotFoundException();
     }
-    if (new Date() > event.submissionCloseAt) {
-      // FR-ABUSE-04 — the rejection itself is the point; this is what
-      // makes a deadline-gaming attempt visible to an organizer
-      // afterward, not just silently blocked in the moment.
-      await this.audit.log({
-        eventId,
-        actorUserId: userId,
-        action: "submission.deadline_rejected",
-        resourceType: "event",
-        resourceId: eventId,
-        metadata: { attemptedAction: "create" },
-      });
-      throw new ConflictException({
-        error: { code: "DEADLINE_PASSED", message: "The submission deadline passed" },
-      });
-    }
+    await this.assertSubmissionWindowOpen(event, userId, "create", {
+      resourceType: "event",
+      resourceId: eventId,
+    });
 
     const contentHash = computeContentHash({
       name: input.name,
@@ -271,19 +314,10 @@ export class SubmissionsService {
   async update(submissionId: string, input: UpdateSubmissionInput, currentUser: CurrentUser) {
     const { submission, event } = await this.assertCanEdit(submissionId, currentUser);
 
-    if (new Date() > event.submissionCloseAt) {
-      await this.audit.log({
-        eventId: event.id,
-        actorUserId: currentUser.id,
-        action: "submission.deadline_rejected",
-        resourceType: "submission",
-        resourceId: submissionId,
-        metadata: { attemptedAction: "edit" },
-      });
-      throw new ConflictException({
-        error: { code: "DEADLINE_PASSED", message: "The submission deadline has passed" },
-      });
-    }
+    await this.assertSubmissionWindowOpen(event, currentUser.id, "edit", {
+      resourceType: "submission",
+      resourceId: submissionId,
+    });
 
     if (!this.rateLimiter.consume("submission-edit", currentUser.id, 60_000, 20)) {
       throw new HttpException(
@@ -338,19 +372,10 @@ export class SubmissionsService {
       });
     }
 
-    if (new Date() > event.submissionCloseAt) {
-      await this.audit.log({
-        eventId: event.id,
-        actorUserId: currentUser.id,
-        action: "submission.deadline_rejected",
-        resourceType: "submission",
-        resourceId: submissionId,
-        metadata: { attemptedAction: "submit" },
-      });
-      throw new ConflictException({
-        error: { code: "DEADLINE_PASSED", message: "The submission deadline has passed" },
-      });
-    }
+    await this.assertSubmissionWindowOpen(event, currentUser.id, "submit", {
+      resourceType: "submission",
+      resourceId: submissionId,
+    });
 
     const requiredQuestions = await this.db
       .select()

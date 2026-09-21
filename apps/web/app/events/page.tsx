@@ -161,7 +161,7 @@ function EventsPageInner() {
                       </span>
                     )}
                   </div>
-                  {event.status === "submissions_open" && (
+                  {event.displayStatus === "submissions_open" && event.submissionCloseAt && (
                     <CountdownChip deadline={event.submissionCloseAt} />
                   )}
                 </div>

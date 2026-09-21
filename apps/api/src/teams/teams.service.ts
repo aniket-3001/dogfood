@@ -22,14 +22,26 @@ export class TeamsService {
   // FR-EVT-01: "registering" for this event means creating or joining a
   // team (there's no separate signup step), so this is where the window
   // belongs. Server clock only, never the client's.
+  // Automatic mode (registrationOpenAt set): the timestamp is the truth.
+  // Manual mode (null): the organizer-driven status is, since there's no
+  // clock to check against — team formation is allowed only while status
+  // is exactly "registration_open", the manual equivalent of the window.
   private assertRegistrationOpen(event: typeof events.$inferSelect) {
+    if (event.registrationOpenAt === null) {
+      if (event.status !== "registration_open") {
+        throw new ConflictException({
+          error: { code: "REGISTRATION_NOT_OPEN", message: "Registration isn't open right now" },
+        });
+      }
+      return;
+    }
     const now = new Date();
     if (now < event.registrationOpenAt) {
       throw new ConflictException({
         error: { code: "REGISTRATION_NOT_OPEN", message: "Registration hasn't opened yet" },
       });
     }
-    if (now > event.registrationCloseAt) {
+    if (now > event.registrationCloseAt!) {
       throw new ConflictException({
         error: { code: "REGISTRATION_CLOSED", message: "Registration has closed" },
       });
@@ -144,6 +156,7 @@ export class TeamsService {
         eventId: events.id,
         eventName: events.name,
         eventStatus: events.status,
+        registrationOpenAt: events.registrationOpenAt,
         submissionOpenAt: events.submissionOpenAt,
         judgingOpenAt: events.judgingOpenAt,
       })
@@ -152,10 +165,11 @@ export class TeamsService {
       .innerJoin(events, eq(events.id, teams.eventId))
       .where(eq(teamMembers.userId, userId));
 
-    return rows.map(({ submissionOpenAt, judgingOpenAt, ...r }) => ({
+    return rows.map(({ registrationOpenAt, submissionOpenAt, judgingOpenAt, ...r }) => ({
       ...r,
       eventDisplayStatus: computeDisplayStatus({
         status: r.eventStatus,
+        registrationOpenAt,
         submissionOpenAt,
         judgingOpenAt,
       }),

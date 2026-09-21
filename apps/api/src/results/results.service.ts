@@ -160,6 +160,31 @@ export class ResultsService {
       });
     }
 
+    // Requested explicitly, on top of the "everyone judged" check above:
+    // every submission having a score isn't the same as the judging window
+    // actually being over, and publishing early would cut off a submission
+    // that could still legitimately pick up a second opinion before the
+    // declared deadline. Automatic mode checks the timestamp; manual mode
+    // has no judgingCloseAt to check, so it requires status to actually be
+    // "judging" instead — the organizer-driven equivalent.
+    if (event.judgingCloseAt === null) {
+      if (event.status !== "judging") {
+        throw new ConflictException({
+          error: {
+            code: "JUDGING_STILL_OPEN",
+            message: "Results can't publish until the event is in judging",
+          },
+        });
+      }
+    } else if (new Date() < event.judgingCloseAt) {
+      throw new ConflictException({
+        error: {
+          code: "JUDGING_STILL_OPEN",
+          message: "Results can't publish until the judging deadline has passed",
+        },
+      });
+    }
+
     const [updated] = await this.db
       .update(events)
       .set({

@@ -1,10 +1,24 @@
 import type { CreateAssignmentsInput } from "@hackpulse/shared";
-import { BadRequestException, Inject, Injectable } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { JudgeTrackScopeService } from "../common/judge-track-scope.service";
 import type { Database } from "../db/client";
-import { judgeAssignments, profiles, submissions, teamMembers, tracks, user } from "../db/schema";
+import {
+  events,
+  judgeAssignments,
+  profiles,
+  submissions,
+  teamMembers,
+  tracks,
+  user,
+} from "../db/schema";
 import { DB } from "../db/tokens";
 
 @Injectable()
@@ -65,7 +79,47 @@ export class AssignmentsService {
   // FR-JASSIGN-02: a pair is only ever created if the judge is scoped to
   // the submission's track (ARCHITECTURE.md §6's structural half of track
   // isolation).
+  // Found live, requested explicitly: nothing stopped an organizer from
+  // assigning judges while submissions were still coming in. Beyond being
+  // premature, createAlgorithmic doesn't "top up" an existing assignment
+  // (it always adds minJudgesPerSubmission more), so an early run followed
+  // by a second one after more submissions arrive risks over-assigning the
+  // ones already covered. Gating on submissionCloseAt, not judgingOpenAt
+  // (which is guaranteed >= submissionCloseAt anyway): organizers still get
+  // the gap between "submissions are final" and "judging opens" to actually
+  // do the assignment before scoring starts.
+  // Automatic mode (submissionCloseAt set): the timestamp is the truth.
+  // Manual mode (null): there's no separate "assignment window" between
+  // submissions closing and judging opening — assignment is allowed once
+  // status has moved to "judging", same as scoring itself.
+  private async assertSubmissionsClosed(eventId: string) {
+    const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
+    if (!event) {
+      throw new NotFoundException();
+    }
+    if (event.submissionCloseAt === null) {
+      if (event.status !== "judging") {
+        throw new ConflictException({
+          error: {
+            code: "SUBMISSIONS_STILL_OPEN",
+            message: "Judges can't be assigned until the event moves to judging",
+          },
+        });
+      }
+      return;
+    }
+    if (new Date() < event.submissionCloseAt) {
+      throw new ConflictException({
+        error: {
+          code: "SUBMISSIONS_STILL_OPEN",
+          message: "Judges can't be assigned until the submission deadline has passed",
+        },
+      });
+    }
+  }
+
   async create(eventId: string, input: CreateAssignmentsInput, assignedByUserId: string) {
+    await this.assertSubmissionsClosed(eventId);
     if (input.strategy === "manual") {
       return this.createManual(
         eventId,
