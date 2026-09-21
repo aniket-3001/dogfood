@@ -42,6 +42,9 @@ The required gate: unscored if missed. Auth, roles, events, teams, submissions, 
 - [ ] **Lifecycle mode is permanent (FR-EVT-06)**: `API only`
       `PATCH` an automatic-mode event nulling out any of the six dates, or a manual-mode event setting any of them: both return `409 LIFECYCLE_MODE_LOCKED`. The three date pairs are all-or-none at creation too: supplying some but not all six returns `400 VALIDATION_ERROR`.
 
+- [ ] **Automatic mode: a date already in the past is locked (FR-EVT-06)**: `Browser`
+      Once registration has genuinely started (`registrationOpenAt` has passed), the organizer dashboard's `Registration opens` field greys out and can't be edited; `Registration closes` onward stay editable. As each phase's own opening time passes, that field locks too, in order. Direct API: `PATCH` with a _different_ value for a field whose existing stored value is already `<= now()` returns `409 LIFECYCLE_DATE_LOCKED`; re-sending the same unchanged value is a no-op, not an error.
+
 - [ ] **Manual mode: forward-only status once real data exists (FR-EVT-06)**: `API only`
       Team formation, submissions, judge assignment, and scoring are each gated on the event's current `status` (`registration_open`, `submissions_open`, `judging` respectively), not on any timestamp. Reverting `status` backward is allowed only while there's nothing to lose: once a submission exists, reverting to `draft`/`registration_open` returns `409 SUBMISSIONS_EXIST`; once a score or pairwise comparison exists, reverting past `submissions_open` returns `409 JUDGING_STARTED`.
 

@@ -1149,6 +1149,30 @@ async function main() {
     `HTTP ${setAfterPublic.status}`,
   );
 
+  // autoLifecycle was created with registrationOpenAt/CloseAt only a
+  // couple seconds out (isoSecondsFromNow) so this block can prove the
+  // past-date lock without a day-scale wait — make sure they've actually
+  // passed regardless of how fast the calls above ran.
+  await new Promise((r) => setTimeout(r, 2500));
+  const changePastDate = await organizer.patch(`/events/${autoLifecycleId}`, {
+    registrationOpenAt: isoDaysFromNow(1),
+  });
+  record(
+    "T5",
+    "Automatic mode: a date already in the past can't be changed",
+    changePastDate.status === 409 && changePastDate.body?.error?.code === "LIFECYCLE_DATE_LOCKED",
+    `HTTP ${changePastDate.status}, ${JSON.stringify(changePastDate.body)}`,
+  );
+  const changeFutureDate = await organizer.patch(`/events/${autoLifecycleId}`, {
+    judgingCloseAt: isoDaysFromNow(11),
+  });
+  record(
+    "T5",
+    "Automatic mode: a date still in the future stays editable",
+    changeFutureDate.status === 200,
+    `HTTP ${changeFutureDate.status}`,
+  );
+
   const manualLifecycle = await organizer.post("/events", {
     name: "Manual Lifecycle Test",
     slug: `${slug}-manual-lifecycle`,
