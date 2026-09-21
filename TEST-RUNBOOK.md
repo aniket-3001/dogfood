@@ -73,6 +73,9 @@ The required gate: unscored if missed. Auth, roles, events, teams, submissions, 
 - [ ] **Team formation by invite link**: `Browser`
       As a participant, `/events/:id/team` → create a team, copy the invite code. In another account, join with that code.
 
+- [ ] **Organizer/judge can't also register (FR-TEAM-05)**: `Browser`
+      As an organizer or an accepted judge for an event, visit `/events/:id/team`: shows a blocking message ("you organize or judge this event...") instead of the create/join forms. Direct API: `POST /events/:id/teams` or `/teams/join` as that same user returns `409 CONFLICT`, at any event status. Reverse direction: a participant already on a team can't accept a judge/co-organizer invite for the same event either (`409 CONFLICT` on accept). Found live: accepting an invite granted the role immediately server-side, but the notifications bell didn't refresh the client's cached role list afterward, so a check like this page's could read stale state (no role yet) right after acceptance until some unrelated later reload.
+
 - [ ] **Team size limit (4)**: `Browser`
       Join a 5th distinct account to a team that already has 4 members: should be rejected, not silently accepted.
 
@@ -115,6 +118,12 @@ Weighted rubrics, backend-enforced assignment isolation, and cross-judge normali
 
 - [ ] **Algorithmic assignment**: `Browser`
       Organizer dashboard → **Assign judges (algorithmic)**, pick a track and minimum judges per submission.
+
+- [ ] **Algorithmic assignment is load-balanced (FR-JASSIGN-02)**: `Browser`
+      Set up 2+ judges with different track scopes (one scoped narrowly, one scoped to everything) and one submission per track. Run assignment per track: the narrowly-scoped judge should be picked for the track they're eligible for, not passed over in favor of the broadly-scoped judge every time. Found live, reported directly: a plain rotating offset reset on every call, so a judge scoped to only one track could end up with zero assignments while a judge scoped to every track collected several. Now genuinely load-balanced (least-loaded eligible judge first, event-wide, updated as the run proceeds) with a fewest-track-scopes tie-break for judges tied on load.
+
+- [ ] **Assignment gated on the judging phase, not just submission close (FR-JASSIGN-02)**: `API only`
+      In automatic mode, `submissionCloseAt` passing isn't enough on its own — assignment is rejected (`409 JUDGING_NOT_STARTED`) until `judgingOpenAt` has also passed. In manual mode, until `status` is `judging`. Found live: this used to check only `submissionCloseAt`, so an organizer could assign judges the moment submissions closed even when `judgingOpenAt` was deliberately later still.
 
 - [ ] **Role isolation, backend-enforced**: `API only`
       As a participant (not a judge), try hitting a judging route directly, e.g. `GET /events/:id/judging/queue`. Should be 403, regardless of what the UI shows.

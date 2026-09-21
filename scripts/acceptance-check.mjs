@@ -390,8 +390,8 @@ async function main() {
   });
   record(
     "T1",
-    "FR-JASSIGN: assignment rejected while submissions are still open",
-    earlyAssign.status === 409 && earlyAssign.body?.error?.code === "SUBMISSIONS_STILL_OPEN",
+    "FR-JASSIGN: assignment rejected before the judging phase starts",
+    earlyAssign.status === 409 && earlyAssign.body?.error?.code === "JUDGING_NOT_STARTED",
     `HTTP ${earlyAssign.status}, ${JSON.stringify(earlyAssign.body)}`,
   );
 
@@ -729,6 +729,217 @@ async function main() {
   const csvExport = await organizer.get(`/events/${eventId}/export/scores.csv`);
   record("T2", "CSV export (scores)", csvExport.status === 200);
 
+  // --- T2: Algorithmic assignment is load-balanced, not blind rotation ------
+  // Found live, reported directly: 3 judges scoped narrow -> broad (1, 2,
+  // and all 3 tracks), 1 submission per track, minJudgesPerSubmission=2.
+  // The old round-robin `offset` reset to 0 on every call (i.e. every
+  // track), so the narrowest-scoped judge could end up with 0 assignments
+  // while the broadest got 3. Mirrors that shape with 2 tracks/2 judges:
+  // judgeNarrow scoped only to trackNarrow, judgeBroad scoped to both.
+  // With load-balancing plus the fewest-scopes tie-break (both start tied
+  // at 0 load), judgeNarrow must be picked for trackNarrow's one seat, or
+  // they'd never get used at all.
+  const lbEvent = await createAutomaticEvent(organizer, {
+    slug: `${slug}-loadbalance`,
+    name: "Load Balance Test Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysFromNow(5),
+    submissionCloseAt: isoDaysFromNow(6),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
+  });
+  const lbTrackNarrow = await organizer.post(`/events/${lbEvent.body.id}/tracks`, {
+    name: "Narrow",
+    description: "",
+  });
+  const lbTrackBroad = await organizer.post(`/events/${lbEvent.body.id}/tracks`, {
+    name: "Broad",
+    description: "",
+  });
+  const judgeNarrow = makeClient();
+  await judgeNarrow.login("judge6@hackpulse.local");
+  const judgeBroad = makeClient();
+  await judgeBroad.login("judge7@hackpulse.local");
+  for (const [email, trackIds] of [
+    ["judge6@hackpulse.local", [lbTrackNarrow.body.id]],
+    ["judge7@hackpulse.local", [lbTrackNarrow.body.id, lbTrackBroad.body.id]],
+  ]) {
+    await organizer.post(`/events/${lbEvent.body.id}/judges`, { email, trackIds });
+  }
+  const lbInvites = await organizer.get(`/events/${lbEvent.body.id}/judges`);
+  const narrowInvite = lbInvites.body?.find((x) => x.email === "judge6@hackpulse.local");
+  const broadInvite = lbInvites.body?.find((x) => x.email === "judge7@hackpulse.local");
+  await judgeNarrow.post(
+    `/events/${lbEvent.body.id}/judge-invites/${narrowInvite.inviteId}/accept`,
+  );
+  await judgeBroad.post(`/events/${lbEvent.body.id}/judge-invites/${broadInvite.inviteId}/accept`);
+
+  const lbParticipant1 = makeClient();
+  await lbParticipant1.login("participant4@hackpulse.local");
+  await lbParticipant1.post(`/events/${lbEvent.body.id}/teams`, { name: "LB Team Narrow" });
+  const lbParticipant2 = makeClient();
+  await lbParticipant2.login("participant5@hackpulse.local");
+  await lbParticipant2.post(`/events/${lbEvent.body.id}/teams`, { name: "LB Team Broad" });
+  await clearRace();
+  await organizer.patch(`/events/${lbEvent.body.id}`, {
+    registrationCloseAt: new Date().toISOString(),
+    submissionOpenAt: new Date().toISOString(),
+  });
+  await clearRace();
+  const lbSubNarrow = await lbParticipant1.post(`/events/${lbEvent.body.id}/submissions`, {
+    trackId: lbTrackNarrow.body.id,
+    name: "Narrow Project",
+  });
+  await lbParticipant1.post(`/submissions/${lbSubNarrow.body.id}/submit`);
+  const lbSubBroad = await lbParticipant2.post(`/events/${lbEvent.body.id}/submissions`, {
+    trackId: lbTrackBroad.body.id,
+    name: "Broad Project",
+  });
+  await lbParticipant2.post(`/submissions/${lbSubBroad.body.id}/submit`);
+
+  await clearRace();
+  await organizer.patch(`/events/${lbEvent.body.id}`, {
+    submissionCloseAt: new Date().toISOString(),
+    judgingOpenAt: new Date().toISOString(),
+  });
+  await clearRace();
+  const lbAssignNarrow = await organizer.post(`/events/${lbEvent.body.id}/judging/assignments`, {
+    strategy: "algorithmic",
+    trackId: lbTrackNarrow.body.id,
+    minJudgesPerSubmission: 1,
+  });
+  const lbAssignBroad = await organizer.post(`/events/${lbEvent.body.id}/judging/assignments`, {
+    strategy: "algorithmic",
+    trackId: lbTrackBroad.body.id,
+    minJudgesPerSubmission: 1,
+  });
+  const narrowGotPicked = lbAssignNarrow.body?.created?.some(
+    (a) => a.judgeUserId === narrowInvite.userId,
+  );
+  record(
+    "T2",
+    "Load-balanced assignment: narrowly-scoped judge isn't starved out",
+    narrowGotPicked === true,
+    `narrow track assigned: ${JSON.stringify(lbAssignNarrow.body?.created?.map((a) => a.judgeUserId))}, broad track assigned: ${JSON.stringify(lbAssignBroad.body?.created?.map((a) => a.judgeUserId))}`,
+  );
+
+  // --- T2: assignment gated on the judging phase, not just submission close --
+  // Requested explicitly: an organizer shouldn't be able to assign judges
+  // the moment submissions close if judgingOpenAt is still a deliberate
+  // gap later. Found live: this used to check submissionCloseAt instead
+  // of judgingOpenAt, so it fired the moment submissions closed even when
+  // judgingOpenAt was still comfortably in the future.
+  const phaseGateEvent = await createAutomaticEvent(organizer, {
+    slug: `${slug}-phase-gate`,
+    name: "Judging Phase Gate Test Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysFromNow(5),
+    submissionCloseAt: isoDaysFromNow(6),
+    // Deliberately still far in the future — the point of this check.
+    judgingOpenAt: isoDaysFromNow(10),
+    judgingCloseAt: isoDaysFromNow(11),
+  });
+  const phaseGateTrack = await organizer.post(`/events/${phaseGateEvent.body.id}/tracks`, {
+    name: "General",
+    description: "",
+  });
+  // Only submissionCloseAt/registrationCloseAt/submissionOpenAt pulled to
+  // "now" — judgingOpenAt stays isoDaysFromNow(10), untouched.
+  await organizer.patch(`/events/${phaseGateEvent.body.id}`, {
+    registrationCloseAt: new Date().toISOString(),
+    submissionOpenAt: new Date().toISOString(),
+  });
+  await organizer.patch(`/events/${phaseGateEvent.body.id}`, {
+    submissionCloseAt: new Date().toISOString(),
+  });
+  const phaseGateAssign = await organizer.post(
+    `/events/${phaseGateEvent.body.id}/judging/assignments`,
+    {
+      strategy: "algorithmic",
+      trackId: phaseGateTrack.body.id,
+      minJudgesPerSubmission: 1,
+    },
+  );
+  record(
+    "T2",
+    "Assignment blocked once submissions close but before judgingOpenAt",
+    phaseGateAssign.status === 409 && phaseGateAssign.body?.error?.code === "JUDGING_NOT_STARTED",
+    `HTTP ${phaseGateAssign.status}, ${JSON.stringify(phaseGateAssign.body)}`,
+  );
+
+  // --- T2: organizer/judge can't also register as a participant --------------
+  // Found live: a judge who'd accepted an invite could still create a
+  // team on the same event. TeamsService.assertNotOrganizerOrJudge should
+  // block this at all times (draft/registration_open/etc. don't matter —
+  // the conflict is structural, not window-gated).
+  const registrationBlockEvent = await createAutomaticEvent(organizer, {
+    slug: `${slug}-reg-block`,
+    name: "Registration Block Test Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysFromNow(5),
+    submissionCloseAt: isoDaysFromNow(6),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
+  });
+  await organizer.patch(`/events/${registrationBlockEvent.body.id}`, {
+    status: "registration_open",
+  });
+  const regBlockTrack = await organizer.post(`/events/${registrationBlockEvent.body.id}/tracks`, {
+    name: "General",
+    description: "",
+  });
+  const regBlockJudge = makeClient();
+  await regBlockJudge.login("judge8@hackpulse.local");
+  const regBlockInvite = await organizer.post(`/events/${registrationBlockEvent.body.id}/judges`, {
+    email: "judge8@hackpulse.local",
+    trackIds: [regBlockTrack.body.id],
+  });
+  const regBlockInvites = await organizer.get(`/events/${registrationBlockEvent.body.id}/judges`);
+  const regBlockInv = regBlockInvites.body?.find((x) => x.email === "judge8@hackpulse.local");
+  await regBlockJudge.post(
+    `/events/${registrationBlockEvent.body.id}/judge-invites/${regBlockInv.inviteId}/accept`,
+  );
+  const regBlockAttempt = await regBlockJudge.post(
+    `/events/${registrationBlockEvent.body.id}/teams`,
+    { name: "Sneaky Judge Team" },
+  );
+  record(
+    "T2",
+    "A judge who accepted an invite can't also form a team on the same event",
+    regBlockAttempt.status === 409,
+    `HTTP ${regBlockAttempt.status}, ${JSON.stringify(regBlockAttempt.body)}, invite=${regBlockInvite.status}`,
+  );
+  // Reverse direction: a participant already on a team can't accept an
+  // invite to organize/judge the same event either.
+  const regBlockParticipant = makeClient();
+  await regBlockParticipant.login("participant6@hackpulse.local");
+  await regBlockParticipant.post(`/events/${registrationBlockEvent.body.id}/teams`, {
+    name: "Real Participant Team",
+  });
+  await organizer.post(`/events/${registrationBlockEvent.body.id}/judges`, {
+    email: "participant6@hackpulse.local",
+    trackIds: [regBlockTrack.body.id],
+  });
+  const regBlockInvites2 = await organizer.get(`/events/${registrationBlockEvent.body.id}/judges`);
+  const regBlockInv2 = regBlockInvites2.body?.find(
+    (x) => x.email === "participant6@hackpulse.local",
+  );
+  const regBlockAcceptAttempt = await regBlockParticipant.post(
+    `/events/${registrationBlockEvent.body.id}/judge-invites/${regBlockInv2.inviteId}/accept`,
+  );
+  record(
+    "T2",
+    "A participant already on a team can't accept a judge invite for the same event",
+    regBlockAcceptAttempt.status === 409,
+    `HTTP ${regBlockAcceptAttempt.status}, ${JSON.stringify(regBlockAcceptAttempt.body)}`,
+  );
+
   // --- T2: FR-JASSIGN-02 conflict-of-interest exclusion -----------------------
   // A real bug once, fixed then, otherwise uncovered by anything above:
   // same-workplace judge vs. team member. Self-contained throwaway event,
@@ -746,10 +957,11 @@ async function main() {
     registrationCloseAt: isoDaysFromNow(5),
     submissionOpenAt: isoDaysFromNow(5),
     submissionCloseAt: isoDaysFromNow(6),
-    // This event only exercises assignment (algorithmic/manual/force), never
-    // actual scoring — assignment isn't judging-window-gated (an organizer
-    // can reasonably pre-assign before judging opens), so judgingOpenAt just
-    // needs to satisfy FR-EVT-02's ordering rule, not already be open.
+    // This event only exercises assignment (algorithmic/manual/force),
+    // never actual scoring, but assignment itself now requires
+    // judgingOpenAt to have passed too (FR-JASSIGN-02) — pulled to "now"
+    // alongside submissionCloseAt below, right before the assignment
+    // calls that need it.
     judgingOpenAt: isoDaysFromNow(6),
     judgingCloseAt: isoDaysFromNow(7),
   });
@@ -786,14 +998,16 @@ async function main() {
     name: "Conflict Test Project",
   });
   await coiP1.post(`/submissions/${coiSub.body.id}/submit`);
-  // Assignment now requires submissionCloseAt to have passed — pull it to
-  // "now" only after the submission above is safely in, same PATCH-to-now
-  // mechanism used elsewhere in this script. clearRace avoids racing
-  // FR-EVT-03's submissionCloseAt-vs-submittedAt check (see the main
-  // event's identical patch above for the full explanation).
+  // Assignment now requires submissionCloseAt *and* judgingOpenAt to have
+  // passed — pull both to "now" only after the submission above is safely
+  // in, same PATCH-to-now mechanism used elsewhere in this script.
+  // clearRace avoids racing FR-EVT-03's submissionCloseAt-vs-submittedAt
+  // check (see the main event's identical patch above for the full
+  // explanation).
   await clearRace();
   await organizer.patch(`/events/${coiEvent.body.id}`, {
     submissionCloseAt: new Date().toISOString(),
+    judgingOpenAt: new Date().toISOString(),
   });
 
   const conflictedJudgeUser = await conflictedJudge.get("/users/me");
@@ -888,6 +1102,15 @@ async function main() {
     registrationCloseAt: isoDaysFromNow(5),
     submissionOpenAt: isoDaysFromNow(5),
     submissionCloseAt: isoDaysFromNow(6),
+    // Kept close together deliberately — both get pulled to "now" so
+    // assignment succeeds (FR-JASSIGN-02's own judgingOpenAt gate), then
+    // this short gap is waited out so judgingCloseAt genuinely passes
+    // too, to test scoring rejected as *closed* rather than *not yet
+    // open* (that case is no longer independently reachable: assignment
+    // itself now requires judgingOpenAt to have already passed, so an
+    // assignment can never exist while judging genuinely hasn't opened).
+    // Both get overridden by the later PATCH below anyway; only needs to
+    // satisfy ordering here.
     judgingOpenAt: isoDaysFromNow(6),
     judgingCloseAt: isoDaysFromNow(7),
   });
@@ -929,17 +1152,24 @@ async function main() {
   // check (see the main event's identical patch above for the full
   // explanation).
   await clearRace();
+  // submissionCloseAt and judgingOpenAt pulled to "now" together —
+  // assignment requires judgingOpenAt to have passed too now (FR-JASSIGN-02).
+  // judgingCloseAt gets a short future buffer here (a few seconds), not
+  // "now", so there's a real window to assign and check the queue in
+  // before it closes too.
   const windowClosePatch = await organizer.patch(`/events/${windowEvent.body.id}`, {
     submissionCloseAt: new Date().toISOString(),
+    judgingOpenAt: new Date().toISOString(),
+    judgingCloseAt: isoSecondsFromNow(3),
   });
   record(
     "T2",
-    "Pull windowEvent's submission window to now",
+    "Pull windowEvent's submission window to now, open a short judging window",
     windowClosePatch.status < 300,
     `HTTP ${windowClosePatch.status}, ${JSON.stringify(windowClosePatch.body)}`,
   );
-  // Same race, opposite direction: assertSubmissionsClosed checks real
-  // wall-clock "now" against the submissionCloseAt just stored above, and
+  // Same race, opposite direction: assertJudgingPhaseStarted checks real
+  // wall-clock "now" against the judgingOpenAt just stored above, and
   // firing the very next request immediately can arrive before the clock
   // has actually moved past it. clearRace again here, not just before the
   // patch, closes that gap too.
@@ -957,6 +1187,11 @@ async function main() {
   );
   const windowQueue = await organizer.get(`/events/${windowEvent.body.id}/judging/queue`);
   const windowEntry = windowQueue.body?.[0];
+  // Wait out the short judgingCloseAt buffer set above, so scoring is
+  // rejected for being *closed*, not (no longer reachable via this path,
+  // now that assignment itself requires judgingOpenAt to have passed)
+  // "not yet open".
+  await new Promise((r) => setTimeout(r, 3500));
   const windowScoreAttempt = windowEntry
     ? await organizer.put(`/judging/scores/${windowEntry.assignment.id}`, {
         criterionScores: [{ rubricCriterionId: windowRubric.body.criteria[0].id, value: 4 }],
@@ -964,9 +1199,9 @@ async function main() {
     : { status: 0 };
   record(
     "T2",
-    "FR-EVT-01/02: scoring blocked before the judging window opens",
+    "FR-EVT-01/02: scoring blocked once the judging window has closed",
     windowScoreAttempt.status === 409 &&
-      windowScoreAttempt.body?.error?.code === "JUDGING_NOT_OPEN",
+      windowScoreAttempt.body?.error?.code === "JUDGING_WINDOW_CLOSED",
     `HTTP ${windowScoreAttempt.status}, ${JSON.stringify(windowScoreAttempt.body)}`,
   );
 
@@ -1443,7 +1678,7 @@ async function main() {
     "T5",
     "Manual mode: assignment blocked before status=judging",
     earlyManualAssign.status === 409 &&
-      earlyManualAssign.body?.error?.code === "SUBMISSIONS_STILL_OPEN",
+      earlyManualAssign.body?.error?.code === "JUDGING_NOT_STARTED",
     `HTTP ${earlyManualAssign.status}, ${JSON.stringify(earlyManualAssign.body)}`,
   );
 
