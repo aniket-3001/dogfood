@@ -149,9 +149,23 @@ Weighted rubrics, backend-enforced assignment isolation, and cross-judge normali
 
 - [ ] **CSV export at every stage**: `API only`
       Resources: `registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log`.
+
   ```bash
   curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/export/scores.csv" -o scores.csv
   ```
+
+- [ ] **JSON export, same resources (FR-EXP-01)**: `API only`
+      Every resource above also exports as JSON — `.json` instead of `.csv` on the same URL, exact same rows. Added on request as an equivalent alternative to CSV.
+
+  ```bash
+  curl -b cookies.txt "http://localhost:3001/api/v1/events/EVENT_ID/export/scores.json" -o scores.json
+  ```
+
+- [ ] **Bulk import, CSV or JSON (FR-BULK-01)**: `Browser`
+      Organizer dashboard → Data tab → **Import**: pick a resource (teams/registrations/submissions), upload either a `.csv` file (documented columns) or a `.json` file (an array of row objects with the same column names) — the format is detected from the file. Each row is validated independently; a bad row is reported, the rest still import. Direct API: `POST .../import/:resource` with a `csv` field (CSV text) or a `json` field (an array), never both required.
+
+- [ ] **Full event archive: export from the event, import from the events list (FR-BULK-02)**: `Browser`
+      Export lives on the event's own organizer dashboard (Data tab → **Download full event archive**) since it's naturally about _that_ event. Import lives on the events list page instead, next to **Create event** — importing an archive always creates a brand-new event (the importer becomes its organizer), never touches an existing one, so it doesn't belong inside any single event's dashboard. Found live: it used to sit inside an existing event's dashboard, which made retrying an import look like "nothing happened" (a new, unrelated event was created each time, but the page you were looking at never changed). Stays JSON-only — no CSV form, since it's a relational graph, not a flat resource.
 
 ---
 

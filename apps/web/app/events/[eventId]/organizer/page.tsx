@@ -254,7 +254,6 @@ export default function OrganizerPage() {
   const [certType, setCertType] = useState<"participation" | "winner" | "judge">("participation");
   const [certRecipients, setCertRecipients] = useState<string[]>([]);
   const [generatedCertificates, setGeneratedCertificates] = useState<GeneratedCertificate[]>([]);
-  const [importWarnings, setImportWarnings] = useState<string[] | null>(null);
   const [csvImportResource, setCsvImportResource] = useState<CsvImportResource>("teams");
   const [csvImportReport, setCsvImportReport] = useState<CsvImportReport | null>(null);
   const [widgetTrackId, setWidgetTrackId] = useState("");
@@ -1875,21 +1874,33 @@ export default function OrganizerPage() {
       {tab === "data" && (
         <>
           <section>
-            <h2 className="text-h2 font-semibold text-ink">CSV export</h2>
+            <h2 className="text-h2 font-semibold text-ink">Export</h2>
             <p className="mt-1 text-xs leading-normal text-muted">
               Every export respects your organizer access, so nothing here contains data you
-              couldn&rsquo;t otherwise see through the API.
+              couldn&rsquo;t otherwise see through the API. CSV and JSON carry the same rows — pick
+              whichever fits what you&rsquo;re doing with it.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {EXPORTABLE_RESOURCES.map((resource) => (
-                <a
+                <span
                   key={resource}
-                  href={`/api/v1/events/${eventId}/export/${resource}.csv`}
-                  data-testid={`export-${resource}`}
-                  className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:border-accent hover:text-accent"
+                  className="inline-flex overflow-hidden rounded-full border border-line"
                 >
-                  {resource}.csv
-                </a>
+                  <a
+                    href={`/api/v1/events/${eventId}/export/${resource}.csv`}
+                    data-testid={`export-${resource}`}
+                    className="bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-alt hover:text-accent"
+                  >
+                    {resource}.csv
+                  </a>
+                  <a
+                    href={`/api/v1/events/${eventId}/export/${resource}.json`}
+                    data-testid={`export-${resource}-json`}
+                    className="border-l border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-alt hover:text-accent"
+                  >
+                    .json
+                  </a>
+                </span>
               ))}
             </div>
           </section>
@@ -2069,10 +2080,11 @@ export default function OrganizerPage() {
           </section>
 
           <section>
-            <h2 className="text-h2 font-semibold text-ink">Bulk import / export</h2>
+            <h2 className="text-h2 font-semibold text-ink">Bulk export</h2>
             <p className="mt-1 text-xs leading-normal text-muted">
-              Export this event as a full archive to migrate it to another HackPulse instance, or
-              import one to recreate an event here.
+              Export this event as a full archive to migrate it to another HackPulse instance. (To
+              import an archive, go to the events list — importing always creates a brand-new event,
+              never affects this one.)
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <a
@@ -2082,53 +2094,16 @@ export default function OrganizerPage() {
               >
                 Download full event archive
               </a>
-              <label className="rounded-md border border-line bg-paper px-4 py-2 text-sm font-medium hover:bg-surface-alt cursor-pointer">
-                Import archive…
-                <input
-                  type="file"
-                  accept="application/json"
-                  data-testid="import-archive-input"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!file) {
-                      return;
-                    }
-                    setError(null);
-                    setStatus(null);
-                    setImportWarnings(null);
-                    try {
-                      const text = await file.text();
-                      const parsed = JSON.parse(text);
-                      const result = await api.post<{
-                        event: { id: string; name: string };
-                        warnings: string[];
-                      }>("/import/archive", parsed);
-                      setStatus(`Imported "${result.event.name}" as a new event.`);
-                      setImportWarnings(result.warnings.length > 0 ? result.warnings : null);
-                    } catch (err) {
-                      setError(err instanceof ApiError ? err.message : "Failed to import archive");
-                    }
-                  }}
-                />
-              </label>
             </div>
-            {importWarnings && (
-              <ul className="mt-3 space-y-1 text-xs text-warning" data-testid="import-warnings">
-                {importWarnings.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            )}
 
             <hr className="my-4 border-line" />
 
-            <h3 className="text-sm font-semibold text-ink">CSV import</h3>
+            <h3 className="text-sm font-semibold text-ink">Import</h3>
             <p className="mt-1 text-xs leading-normal text-muted">
-              Bulk-add teams, registrations, or submissions to <em>this</em> event via CSV. Each row
-              is validated independently, so a bad row is reported instead of rejecting the whole
-              file.
+              Bulk-add teams, registrations, or submissions to <em>this</em> event via CSV or JSON
+              (an array of row objects with the same column names). Each row is validated
+              independently, so a bad row is reported instead of rejecting the whole file. The
+              format is detected from the file you pick.
             </p>
             <div className="mt-3 flex flex-wrap items-end gap-3">
               <div>
@@ -2149,10 +2124,10 @@ export default function OrganizerPage() {
                 </select>
               </div>
               <label className="rounded-md border border-line bg-paper px-4 py-2 text-sm font-medium hover:bg-surface-alt cursor-pointer">
-                Upload CSV…
+                Upload CSV or JSON…
                 <input
                   type="file"
-                  accept=".csv,text/csv"
+                  accept=".csv,text/csv,.json,application/json"
                   data-testid="csv-import-input"
                   className="hidden"
                   onChange={async (e) => {
@@ -2165,15 +2140,17 @@ export default function OrganizerPage() {
                     setStatus(null);
                     setCsvImportReport(null);
                     try {
-                      const csv = await file.text();
+                      const text = await file.text();
+                      const isJson = file.name.toLowerCase().endsWith(".json");
+                      const body = isJson ? { json: JSON.parse(text) } : { csv: text };
                       const report = await api.post<CsvImportReport>(
                         `/events/${eventId}/import/${csvImportResource}`,
-                        { csv },
+                        body,
                       );
                       setCsvImportReport(report);
                       setStatus(`Imported ${report.succeeded} of ${report.total} row(s).`);
                     } catch (err) {
-                      setError(err instanceof ApiError ? err.message : "Failed to import CSV");
+                      setError(err instanceof ApiError ? err.message : "Failed to import file");
                     }
                   }}
                 />

@@ -1558,6 +1558,57 @@ async function main() {
     );
   }
 
+  // --- T4: per-resource import/export, CSV and JSON (FR-BULK-01/FR-EXP-01) --
+  // Requested explicitly: both formats should support the same
+  // functionality for per-resource operations (unlike the full archive
+  // above, which stays JSON-only — a relational graph doesn't have an
+  // equally simple CSV form). Same "teams" resource, one via each format,
+  // proving they're genuinely equivalent, not just individually working.
+  const bulkCsvImport = await organizer.post(`/events/${eventId}/import/teams`, {
+    csv: "name,ownerEmail\nBulk CSV Team,participant9@hackpulse.local",
+  });
+  record(
+    "T4",
+    "Per-resource CSV import (teams)",
+    bulkCsvImport.status < 300 && bulkCsvImport.body?.succeeded === 1,
+    `HTTP ${bulkCsvImport.status}, ${JSON.stringify(bulkCsvImport.body)}`,
+  );
+  const bulkJsonImport = await organizer.post(`/events/${eventId}/import/teams`, {
+    json: [{ name: "Bulk JSON Team", ownerEmail: "judge9@hackpulse.local" }],
+  });
+  record(
+    "T4",
+    "Per-resource JSON import (teams) — same endpoint, a json field instead of csv",
+    bulkJsonImport.status < 300 && bulkJsonImport.body?.succeeded === 1,
+    `HTTP ${bulkJsonImport.status}, ${JSON.stringify(bulkJsonImport.body)}`,
+  );
+  const bulkNeitherImport = await organizer.post(`/events/${eventId}/import/teams`, {});
+  record(
+    "T4",
+    "Per-resource import rejects a body with neither csv nor json",
+    bulkNeitherImport.status === 400,
+    `HTTP ${bulkNeitherImport.status}`,
+  );
+
+  const bulkCsvExport = await organizer.get(`/events/${eventId}/export/teams.csv`);
+  record(
+    "T4",
+    "Per-resource CSV export (teams)",
+    bulkCsvExport.status === 200 &&
+      typeof bulkCsvExport.body === "string" &&
+      bulkCsvExport.body.includes("Bulk CSV Team"),
+    `HTTP ${bulkCsvExport.status}`,
+  );
+  const bulkJsonExport = await organizer.get(`/events/${eventId}/export/teams.json`);
+  record(
+    "T4",
+    "Per-resource JSON export (teams) — same rows, .json instead of .csv",
+    bulkJsonExport.status === 200 &&
+      Array.isArray(bulkJsonExport.body) &&
+      bulkJsonExport.body.some((t) => t.name === "Bulk CSV Team"),
+    `HTTP ${bulkJsonExport.status}, ${JSON.stringify(bulkJsonExport.body)}`,
+  );
+
   // --- T5: two-mode event lifecycle state machine (FR-EVT-06) ---------------
   // Folded in from a standalone scratch script that proved this out 22/22
   // live before this suite's own automatic-mode call sites existed. Covers
