@@ -46,7 +46,7 @@ type NotificationItem = PendingItem | WinItem | InviteItem;
 // from every page, instead of each living as a page-specific banner a
 // user only sees by being on the right page.
 export function NotificationsBell() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -176,6 +176,16 @@ export function NotificationsBell() {
     const segment = role === "judge" ? "judge-invites" : "organizer-invites";
     try {
       await api.post(`/events/${eventId}/${segment}/${inviteId}/${action}`);
+      // Found live: accepting a judge/organizer invite granted the role
+      // server-side immediately, but the client's cached eventRoles (from
+      // useAuth()) didn't update until some unrelated later refresh — so
+      // e.g. the team-registration page's "you organize or judge this
+      // event" check kept passing (using the stale, role-less snapshot)
+      // right after acceptance, until a full reload. Only needed for
+      // "accept" (a decline changes nothing about this user's roles).
+      if (action === "accept") {
+        await refresh();
+      }
     } catch {
       setRefreshKey((k) => k + 1);
     }

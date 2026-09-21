@@ -62,6 +62,23 @@ export default function TeamPage() {
     return <LoadingState />;
   }
 
+  // Found live: this page showed the create/join forms to everyone,
+  // organizers and judges included — the backend has always rejected the
+  // attempt (a structural conflict of interest, same block in the other
+  // direction on accepting a judge/co-organizer invite), but nothing told
+  // the person *why* before they tried. Checked against the same
+  // eventRoles the backend authorizes against, not a separate query.
+  const isOrganizerOrJudge = user?.eventRoles.some(
+    (r) => r.eventId === eventId && (r.role === "organizer" || r.role === "judge"),
+  );
+  if (!team && isOrganizerOrJudge) {
+    return (
+      <p className="max-w-lg text-sm leading-relaxed text-muted">
+        You organize or judge this event, so you can&rsquo;t also register a team for it.
+      </p>
+    );
+  }
+
   if (team) {
     const isOwner = user?.id === team.ownerUserId;
 

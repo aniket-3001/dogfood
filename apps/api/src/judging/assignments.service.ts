@@ -6,13 +6,15 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 
 import { JudgeTrackScopeService } from "../common/judge-track-scope.service";
 import type { Database } from "../db/client";
 import {
+  eventRoles,
   events,
   judgeAssignments,
+  judgeTrackScopes,
   profiles,
   submissions,
   teamMembers,
@@ -79,47 +81,49 @@ export class AssignmentsService {
   // FR-JASSIGN-02: a pair is only ever created if the judge is scoped to
   // the submission's track (ARCHITECTURE.md §6's structural half of track
   // isolation).
-  // Found live, requested explicitly: nothing stopped an organizer from
-  // assigning judges while submissions were still coming in. Beyond being
-  // premature, createAlgorithmic doesn't "top up" an existing assignment
-  // (it always adds minJudgesPerSubmission more), so an early run followed
-  // by a second one after more submissions arrive risks over-assigning the
-  // ones already covered. Gating on submissionCloseAt, not judgingOpenAt
-  // (which is guaranteed >= submissionCloseAt anyway): organizers still get
-  // the gap between "submissions are final" and "judging opens" to actually
-  // do the assignment before scoring starts.
-  // Automatic mode (submissionCloseAt set): the timestamp is the truth.
+  // Requested explicitly: assignment should wait for the judging phase
+  // itself, not just for submissions to have stopped — an organizer could
+  // otherwise assign the moment submissions closed, even when judgingOpenAt
+  // was deliberately later still. createAlgorithmic also doesn't "top up"
+  // an existing assignment (it always adds minJudgesPerSubmission more), so
+  // an early run followed by a second one after more submissions arrive
+  // risks over-assigning the ones already covered — another reason to wait
+  // for the real judging window, not just for submissions being done.
+  // Automatic mode (judgingOpenAt set): the timestamp is the truth.
+  // judgingOpenAt >= submissionCloseAt is already guaranteed at
+  // create/update time, so this is never looser than gating on
+  // submissionCloseAt would be, only ever equal or stricter.
   // Manual mode (null): there's no separate "assignment window" between
   // submissions closing and judging opening — assignment is allowed once
   // status has moved to "judging", same as scoring itself.
-  private async assertSubmissionsClosed(eventId: string) {
+  private async assertJudgingPhaseStarted(eventId: string) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
       throw new NotFoundException();
     }
-    if (event.submissionCloseAt === null) {
+    if (event.judgingOpenAt === null) {
       if (event.status !== "judging") {
         throw new ConflictException({
           error: {
-            code: "SUBMISSIONS_STILL_OPEN",
+            code: "JUDGING_NOT_STARTED",
             message: "Judges can't be assigned until the event moves to judging",
           },
         });
       }
       return;
     }
-    if (new Date() < event.submissionCloseAt) {
+    if (new Date() < event.judgingOpenAt) {
       throw new ConflictException({
         error: {
-          code: "SUBMISSIONS_STILL_OPEN",
-          message: "Judges can't be assigned until the submission deadline has passed",
+          code: "JUDGING_NOT_STARTED",
+          message: "Judges can't be assigned until the judging phase has started",
         },
       });
     }
   }
 
   async create(eventId: string, input: CreateAssignmentsInput, assignedByUserId: string) {
-    await this.assertSubmissionsClosed(eventId);
+    await this.assertJudgingPhaseStarted(eventId);
     if (input.strategy === "manual") {
       return this.createManual(
         eventId,
@@ -228,8 +232,44 @@ export class AssignmentsService {
       });
     }
 
+    // FR-JASSIGN-02: load-balanced, not blind rotation. Found live: a
+    // plain round-robin `offset` reset to 0 on every call, so a judge
+    // scoped to multiple tracks (or just called a second time) could end
+    // up with 3 assignments while an equally-eligible judge on the same
+    // track got 0 — the rotation had no idea who already had load, from
+    // this call *or* any earlier one. Loaded once per event (not per
+    // track) up front, since a judge's real load spans every track
+    // they're scoped to, then kept updated in-memory as this run assigns
+    // more, so later submissions in the same call see the earlier ones'
+    // effect too.
+    const existingLoad = await this.db
+      .select({ judgeUserId: judgeAssignments.judgeUserId, count: count() })
+      .from(judgeAssignments)
+      .where(eq(judgeAssignments.eventId, eventId))
+      .groupBy(judgeAssignments.judgeUserId);
+    const loadByJudge = new Map(existingLoad.map((r) => [r.judgeUserId, r.count]));
+
+    // Tie-break for equally-loaded judges: fewer total track scopes on
+    // this event first. Found live even after the load-balancing above —
+    // a judge scoped to only one track and a judge scoped to all of them
+    // both start this track's run at 0 load, so a tie-break that ignores
+    // how many *other* chances each judge has left can still starve the
+    // narrowly-scoped one: pick the two broadly-scoped judges for this
+    // track (a coin-flip tie, but *a* tie), and by the time their other
+    // tracks are processed, the single-track judge has already missed
+    // their only opportunity and every later track's own tie is decided
+    // among judges who still have other tracks to fall back on, while a
+    // single-track judge does not. Scoped counts don't change across
+    // this call's submissions, so queried once up front.
+    const scopeCounts = await this.db
+      .select({ judgeUserId: eventRoles.userId, count: count() })
+      .from(judgeTrackScopes)
+      .innerJoin(eventRoles, eq(eventRoles.id, judgeTrackScopes.eventRoleId))
+      .where(and(eq(eventRoles.eventId, eventId), eq(eventRoles.role, "judge")))
+      .groupBy(eventRoles.userId);
+    const scopeCountByJudge = new Map(scopeCounts.map((r) => [r.judgeUserId, r.count]));
+
     const created = [];
-    let offset = 0;
     for (const sub of subs) {
       const conflicted = await this.conflictedJudgeIds(
         sub.teamId,
@@ -238,16 +278,22 @@ export class AssignmentsService {
       const eligibleJudges =
         conflicted.size === 0 ? judges : judges.filter((j) => !conflicted.has(j.judgeUserId));
 
-      const chosen = new Set<string>();
-      for (let i = 0; i < minJudgesPerSubmission && chosen.size < eligibleJudges.length; i++) {
-        chosen.add(eligibleJudges[(offset + i) % eligibleJudges.length].judgeUserId);
-      }
-      // Rotate against the full track pool, not just this submission's
-      // eligible subset, so a submission with many conflicted judges
-      // doesn't skew whose turn is next for every later one too.
-      offset = (offset + 1) % judges.length;
+      // Least-loaded first; ties broken by fewest track scopes (the
+      // judge with the fewest other chances goes first), then by the
+      // query's own order as a last resort.
+      const ranked = [...eligibleJudges].sort((a, b) => {
+        const loadDiff =
+          (loadByJudge.get(a.judgeUserId) ?? 0) - (loadByJudge.get(b.judgeUserId) ?? 0);
+        if (loadDiff !== 0) {
+          return loadDiff;
+        }
+        return (
+          (scopeCountByJudge.get(a.judgeUserId) ?? 0) - (scopeCountByJudge.get(b.judgeUserId) ?? 0)
+        );
+      });
+      const chosen = ranked.slice(0, minJudgesPerSubmission);
 
-      for (const judgeUserId of chosen) {
+      for (const { judgeUserId } of chosen) {
         const row = await this.insertAssignmentIfNew(
           eventId,
           judgeUserId,
@@ -256,6 +302,7 @@ export class AssignmentsService {
         );
         if (row) {
           created.push(row);
+          loadByJudge.set(judgeUserId, (loadByJudge.get(judgeUserId) ?? 0) + 1);
         }
       }
     }
