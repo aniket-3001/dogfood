@@ -158,6 +158,20 @@ function assertAutomaticDatesValid(dates: LifecycleDates, opts: { isCreate: bool
       },
     });
   }
+  // Found live: nothing enforced this — submissionOpenAt could be set
+  // before registrationCloseAt (even before registrationOpenAt) and the
+  // event would still create/update successfully. Same >= (not >)
+  // convention as judgingOpenAt/submissionCloseAt below: back-to-back
+  // phases (registration closes the instant submissions open) are fine,
+  // overlapping or reversed ones aren't.
+  if (dates.submissionOpenAt < dates.registrationCloseAt) {
+    throw new BadRequestException({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "submissionOpenAt cannot be before registrationCloseAt",
+      },
+    });
+  }
   if (dates.submissionOpenAt >= dates.submissionCloseAt) {
     throw new BadRequestException({
       error: {
