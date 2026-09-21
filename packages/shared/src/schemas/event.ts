@@ -22,12 +22,18 @@ export const Event = z.object({
   description: z.string().default(""),
   bannerImageUrl: z.string().url().nullable().default(null),
   timezone: z.string(),
-  registrationOpenAt: z.string().datetime(),
-  registrationCloseAt: z.string().datetime(),
-  submissionOpenAt: z.string().datetime(),
-  submissionCloseAt: z.string().datetime(),
-  judgingOpenAt: z.string().datetime(),
-  judgingCloseAt: z.string().datetime(),
+  // Two lifecycle modes (requested explicitly): "automatic" has all six of
+  // these set and status computed from the clock; "manual" has all six
+  // null and an organizer drives status by hand. Never a mix of the two —
+  // enforced by a DB check constraint and by EventsService on every
+  // create/update, since a zod .refine() here would block CreateEventInput
+  // and UpdateEventInput from deriving via .omit()/.partial() below.
+  registrationOpenAt: z.string().datetime().nullable(),
+  registrationCloseAt: z.string().datetime().nullable(),
+  submissionOpenAt: z.string().datetime().nullable(),
+  submissionCloseAt: z.string().datetime().nullable(),
+  judgingOpenAt: z.string().datetime().nullable(),
+  judgingCloseAt: z.string().datetime().nullable(),
   resultsPublishAt: z.string().datetime().nullable(),
   status: EventStatus,
   // Computed fresh on every read from `status` and the window timestamps
@@ -50,6 +56,14 @@ export const CreateEventInput = Event.omit({ id: true, status: true, displayStat
     votingMode: VotingMode.default("disabled"),
     votingAccess: VotingAccess.default("authenticated"),
     scoringMode: ScoringMode.default("rubric"),
+    // Omitted entirely (not just passed as null) is how a caller picks
+    // manual mode — see the Event.registrationOpenAt comment above.
+    registrationOpenAt: z.string().datetime().nullable().default(null),
+    registrationCloseAt: z.string().datetime().nullable().default(null),
+    submissionOpenAt: z.string().datetime().nullable().default(null),
+    submissionCloseAt: z.string().datetime().nullable().default(null),
+    judgingOpenAt: z.string().datetime().nullable().default(null),
+    judgingCloseAt: z.string().datetime().nullable().default(null),
     resultsPublishAt: z.string().datetime().nullable().default(null),
     maxTeamSize: z.number().int().min(1).max(4).default(4),
   })
@@ -58,6 +72,12 @@ export const CreateEventInput = Event.omit({ id: true, status: true, displayStat
     votingMode: true,
     votingAccess: true,
     scoringMode: true,
+    registrationOpenAt: true,
+    registrationCloseAt: true,
+    submissionOpenAt: true,
+    submissionCloseAt: true,
+    judgingOpenAt: true,
+    judgingCloseAt: true,
     resultsPublishAt: true,
     maxTeamSize: true,
     bannerImageUrl: true,

@@ -28,7 +28,17 @@ import {
 } from "drizzle-orm";
 
 import type { Database } from "../db/client";
-import { eventRoles, events, prizes, submissions, teamMembers, teams, tracks } from "../db/schema";
+import {
+  eventRoles,
+  events,
+  judgeAssignments,
+  pairwiseComparisons,
+  prizes,
+  submissions,
+  teamMembers,
+  teams,
+  tracks,
+} from "../db/schema";
 import { DB } from "../db/tokens";
 
 const DATE_FIELDS = [
@@ -59,51 +69,232 @@ function withParsedDates<T extends Partial<Record<DateField, string | null | und
   return out as Omit<T, DateField> & { [K in DateField & keyof T]: Date | null | undefined };
 }
 
+const LIFECYCLE_DATE_FIELDS = [
+  "registrationOpenAt",
+  "registrationCloseAt",
+  "submissionOpenAt",
+  "submissionCloseAt",
+  "judgingOpenAt",
+  "judgingCloseAt",
+] as const;
+
+// Two lifecycle modes, requested explicitly — see the events schema's own
+// comment for the full rationale. Derived from whether the six lifecycle
+// dates are set, never stored as a separate flag.
+type LifecycleMode = "automatic" | "manual";
+function lifecycleModeOf(event: { registrationOpenAt: Date | null }): LifecycleMode {
+  return event.registrationOpenAt === null ? "manual" : "automatic";
+}
+
 // Found live, discussed with the user: the stored `status` only genuinely
-// gates two things (draft's public-visibility, results_published's results-
-// visibility) — see FR-EVT-05 — so the three in-between values were just an
-// organizer-picked label with nothing keeping it in sync with reality. This
-// computes what the UI should actually show instead, fresh on every read,
-// from the window timestamps rather than a value someone has to remember to
-// update. draft/results_published/archived are real, manually-triggered
-// states and pass through unchanged. The other three are derived by taking
-// the latest phase reached, checked newest-first — this assumes the windows
-// are sequential (registration ≤ submissions ≤ judging), which the new
-// judgingOpenAt-vs-submissionCloseAt validation on create/update now
-// guarantees going forward, and which every real seeded event already does.
+// gates public-visibility (draft) and results-visibility (results_published)
+// — see FR-EVT-05 — so in automatic mode the three in-between values were
+// just an organizer-picked label with nothing keeping it in sync with
+// reality. This computes what the UI should actually show instead, fresh on
+// every read, from the window timestamps rather than a value someone has to
+// remember to update. In manual mode there's nothing to compute — status is
+// the direct, organizer-driven truth (see assertValidStatusTransition) — so
+// this just passes it through unchanged.
+// results_published/archived stay real, manually-triggered terminal states
+// in both modes. draft is only a real automatic-mode state until
+// registrationOpenAt actually passes — the user asked for this explicitly
+// ("even from draft"): once the clock has genuinely started, showing
+// "draft" is misleading even if the organizer never flipped it, though the
+// event stays hidden from the public either way, since that visibility
+// check reads the *stored* status (ne(events.status, "draft")), not this
+// computed one. The three live automatic-mode phases are derived by taking
+// the latest one reached, checked newest-first — this assumes the windows
+// are sequential (registration ≤ submissions ≤ judging), which
+// assertAutomaticDatesValid guarantees on create/update.
 export function computeDisplayStatus(event: {
   status: EventStatus;
-  submissionOpenAt: Date;
-  judgingOpenAt: Date;
+  registrationOpenAt: Date | null;
+  submissionOpenAt: Date | null;
+  judgingOpenAt: Date | null;
 }): EventStatus {
   if (
-    event.status === "draft" ||
+    lifecycleModeOf(event) === "manual" ||
     event.status === "results_published" ||
     event.status === "archived"
   ) {
     return event.status;
   }
+  // Safe: automatic mode (registrationOpenAt !== null) guarantees
+  // submissionOpenAt/judgingOpenAt are also non-null (DB check constraint).
+  const submissionOpenAt = event.submissionOpenAt!;
+  const judgingOpenAt = event.judgingOpenAt!;
   const now = Date.now();
-  if (now >= event.judgingOpenAt.getTime()) {
+  if (event.status === "draft" && now < event.registrationOpenAt!.getTime()) {
+    return "draft";
+  }
+  if (now >= judgingOpenAt.getTime()) {
     return "judging";
   }
-  if (now >= event.submissionOpenAt.getTime()) {
+  if (now >= submissionOpenAt.getTime()) {
     return "submissions_open";
   }
   return "registration_open";
 }
 
-// FR-EVT-02 — judging shouldn't be able to start before submissions are
-// done; discussed with the user after finding nothing enforced this
-// ordering (the seed data always has it right, but only by convention).
-function assertJudgingNotBeforeSubmissionClose(judgingOpenAt: Date, submissionCloseAt: Date) {
-  if (judgingOpenAt < submissionCloseAt) {
+type LifecycleDates = Record<(typeof LIFECYCLE_DATE_FIELDS)[number], Date>;
+
+// FR-EVT-01/02 — the six lifecycle dates are either all set (automatic
+// mode) or all omitted (manual mode), never a mix; if set, each pair must
+// be in the sensible order and the whole thing hasn't started yet.
+// Individual date *adjustments* to an already-running automatic event
+// (extending a deadline, say) go through here too, minus the "hasn't
+// started yet" check, which only makes sense at creation.
+function assertAutomaticDatesValid(dates: LifecycleDates, opts: { isCreate: boolean }) {
+  if (opts.isCreate && dates.registrationOpenAt <= new Date()) {
+    throw new BadRequestException({
+      error: { code: "VALIDATION_ERROR", message: "registrationOpenAt must be in the future" },
+    });
+  }
+  if (dates.registrationOpenAt >= dates.registrationCloseAt) {
+    throw new BadRequestException({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "registrationCloseAt must be after registrationOpenAt",
+      },
+    });
+  }
+  if (dates.submissionOpenAt >= dates.submissionCloseAt) {
+    throw new BadRequestException({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "submissionCloseAt must be after submissionOpenAt",
+      },
+    });
+  }
+  if (dates.judgingOpenAt >= dates.judgingCloseAt) {
+    throw new BadRequestException({
+      error: { code: "VALIDATION_ERROR", message: "judgingCloseAt must be after judgingOpenAt" },
+    });
+  }
+  // FR-EVT-02 — judging shouldn't be able to start before submissions are
+  // done; discussed with the user after finding nothing enforced this
+  // ordering (the seed data always had it right, but only by convention).
+  if (dates.judgingOpenAt < dates.submissionCloseAt) {
     throw new BadRequestException({
       error: {
         code: "VALIDATION_ERROR",
         message: "judgingOpenAt cannot be before submissionCloseAt",
       },
     });
+  }
+}
+
+const STATUS_RANK: Record<EventStatus, number> = {
+  draft: 0,
+  registration_open: 1,
+  submissions_open: 2,
+  judging: 3,
+  results_published: 4,
+  archived: 5,
+};
+
+// The full manual-mode status state machine, requested explicitly, plus
+// the two rules that hold in *either* mode (publish is a dedicated
+// endpoint, not a direct status write; archiving requires results already
+// published). Automatic-mode events never reach the manual-only branch
+// below, since their status can only ever move to "archived" directly.
+async function assertValidStatusTransition(
+  db: Database,
+  existing: { id: string; status: EventStatus; registrationOpenAt: Date | null },
+  requestedStatus: EventStatus,
+) {
+  if (requestedStatus === existing.status) {
+    return;
+  }
+  if (existing.status === "archived") {
+    throw new ConflictException({
+      error: { code: "EVENT_ARCHIVED", message: "An archived event's status can't be changed" },
+    });
+  }
+  if (requestedStatus === "results_published") {
+    throw new ConflictException({
+      error: {
+        code: "USE_PUBLISH_ENDPOINT",
+        message: "Publish results via POST .../results/publish, not a direct status change",
+      },
+    });
+  }
+  if (requestedStatus === "archived") {
+    if (existing.status !== "results_published") {
+      throw new ConflictException({
+        error: {
+          code: "RESULTS_NOT_PUBLISHED",
+          message: "An event can only be archived after its results have been published",
+        },
+      });
+    }
+    return;
+  }
+  if (lifecycleModeOf(existing) === "automatic") {
+    // The one deliberate escape from draft: displayStatus already tracks
+    // the configured dates automatically, but visibility gates on the
+    // *stored* status (FR-EVT-05), and "make this event public" has to
+    // stay an explicit organizer decision, the same reasoning that already
+    // keeps draft manual for everything else. Whichever of the three live
+    // values is picked doesn't matter afterward — displayStatus overrides
+    // to the actually-correct one on the very next read regardless.
+    const isMakingPublic =
+      existing.status === "draft" &&
+      (["registration_open", "submissions_open", "judging"] as EventStatus[]).includes(
+        requestedStatus,
+      );
+    if (isMakingPublic) {
+      return;
+    }
+    throw new ConflictException({
+      error: {
+        code: "AUTOMATIC_MODE_STATUS_LOCKED",
+        message:
+          "This event's status is computed from its configured dates and can't be set directly",
+      },
+    });
+  }
+  // Manual mode from here on — block moving backward once real progress
+  // exists, so the status label can't misrepresent data that's already in.
+  if (STATUS_RANK[requestedStatus] < STATUS_RANK[existing.status]) {
+    if (STATUS_RANK[requestedStatus] <= STATUS_RANK.registration_open) {
+      const [submitted] = await db
+        .select({ id: submissions.id })
+        .from(submissions)
+        .innerJoin(teams, eq(teams.id, submissions.teamId))
+        .where(and(eq(teams.eventId, existing.id), eq(submissions.status, "submitted")))
+        .limit(1);
+      if (submitted) {
+        throw new ConflictException({
+          error: {
+            code: "SUBMISSIONS_EXIST",
+            message: "Can't move back to registration — submissions already exist",
+          },
+        });
+      }
+    }
+    if (STATUS_RANK[requestedStatus] <= STATUS_RANK.submissions_open) {
+      const [scored] = await db
+        .select({ id: judgeAssignments.id })
+        .from(judgeAssignments)
+        .where(
+          and(eq(judgeAssignments.eventId, existing.id), eq(judgeAssignments.status, "completed")),
+        )
+        .limit(1);
+      const [compared] = await db
+        .select({ id: pairwiseComparisons.id })
+        .from(pairwiseComparisons)
+        .where(eq(pairwiseComparisons.eventId, existing.id))
+        .limit(1);
+      if (scored || compared) {
+        throw new ConflictException({
+          error: {
+            code: "JUDGING_STARTED",
+            message: "Can't move back — judging has already started",
+          },
+        });
+      }
+    }
   }
 }
 
@@ -127,16 +318,39 @@ export class EventsService {
         },
       });
     }
-    assertJudgingNotBeforeSubmissionClose(
-      new Date(input.judgingOpenAt),
-      new Date(input.submissionCloseAt),
-    );
 
+    const providedDates = LIFECYCLE_DATE_FIELDS.map((f) => input[f]);
+    const providedCount = providedDates.filter((v) => v !== null && v !== undefined).length;
+    if (providedCount !== 0 && providedCount !== LIFECYCLE_DATE_FIELDS.length) {
+      throw new BadRequestException({
+        error: {
+          code: "VALIDATION_ERROR",
+          message:
+            "registrationOpenAt/CloseAt, submissionOpenAt/CloseAt, and judgingOpenAt/CloseAt must all be provided together (automatic mode) or all omitted (manual mode)",
+        },
+      });
+    }
+    if (providedCount === LIFECYCLE_DATE_FIELDS.length) {
+      const dates = Object.fromEntries(
+        LIFECYCLE_DATE_FIELDS.map((f) => [f, new Date(input[f]!)]),
+      ) as LifecycleDates;
+      assertAutomaticDatesValid(dates, { isCreate: true });
+    }
+
+    // Every event starts as a hidden draft, in either mode — see the
+    // "make public" exception in assertValidStatusTransition for how an
+    // organizer takes it out of draft afterward. Ignores whatever status
+    // the request body asked for; there's no legitimate reason to create
+    // an event anywhere but the very start of its own lifecycle.
     const ownerUserId = currentUser.id;
     return this.db.transaction(async (tx) => {
       const [event] = await tx
         .insert(events)
-        .values({ ...withParsedDates(input), ownerUserId } as typeof events.$inferInsert)
+        .values({
+          ...withParsedDates(input),
+          status: "draft",
+          ownerUserId,
+        } as typeof events.$inferInsert)
         .returning();
 
       await tx.insert(eventRoles).values({
@@ -353,34 +567,72 @@ export class EventsService {
       throw new NotFoundException();
     }
 
-    if (input.submissionCloseAt) {
-      const newClose = new Date(input.submissionCloseAt);
-      const [latest] = await this.db
-        .select({ submittedAt: submissions.submittedAt })
-        .from(submissions)
-        .innerJoin(teams, eq(teams.id, submissions.teamId))
-        .where(and(eq(teams.eventId, eventId), isNotNull(submissions.submittedAt)))
-        .orderBy(desc(submissions.submittedAt))
-        .limit(1);
-
-      if (latest?.submittedAt && newClose < latest.submittedAt) {
+    // Mode-lock, requested explicitly: once created with dates (automatic)
+    // or without them (manual), an event can't switch — letting it switch
+    // mid-lifecycle is exactly the edge case this constraint,
+    // computeDisplayStatus, and assertValidStatusTransition all assume
+    // away.
+    const existingMode = lifecycleModeOf(existing);
+    const touchesLifecycleDates = LIFECYCLE_DATE_FIELDS.some((f) => input[f] !== undefined);
+    if (touchesLifecycleDates) {
+      const wouldGoAutomatic = LIFECYCLE_DATE_FIELDS.some(
+        (f) => input[f] !== null && input[f] !== undefined,
+      );
+      if (existingMode === "manual" && wouldGoAutomatic) {
         throw new ConflictException({
           error: {
-            code: "CONFLICT",
+            code: "LIFECYCLE_MODE_LOCKED",
             message:
-              "submissionCloseAt cannot move earlier than the most recent accepted submission",
+              "This event has no configured dates (manual mode) and can't switch to automatic mode",
+          },
+        });
+      }
+      if (existingMode === "automatic" && !wouldGoAutomatic) {
+        throw new ConflictException({
+          error: {
+            code: "LIFECYCLE_MODE_LOCKED",
+            message:
+              "This event has configured dates (automatic mode) and can't switch to manual mode",
           },
         });
       }
     }
 
-    // Validated against the resulting state, not just the input in
-    // isolation — an update might only touch one of the two fields, so
-    // whichever wasn't supplied falls back to its existing stored value.
-    assertJudgingNotBeforeSubmissionClose(
-      input.judgingOpenAt ? new Date(input.judgingOpenAt) : existing.judgingOpenAt,
-      input.submissionCloseAt ? new Date(input.submissionCloseAt) : existing.submissionCloseAt,
-    );
+    if (existingMode === "automatic") {
+      if (input.submissionCloseAt) {
+        const newClose = new Date(input.submissionCloseAt);
+        const [latest] = await this.db
+          .select({ submittedAt: submissions.submittedAt })
+          .from(submissions)
+          .innerJoin(teams, eq(teams.id, submissions.teamId))
+          .where(and(eq(teams.eventId, eventId), isNotNull(submissions.submittedAt)))
+          .orderBy(desc(submissions.submittedAt))
+          .limit(1);
+
+        if (latest?.submittedAt && newClose < latest.submittedAt) {
+          throw new ConflictException({
+            error: {
+              code: "CONFLICT",
+              message:
+                "submissionCloseAt cannot move earlier than the most recent accepted submission",
+            },
+          });
+        }
+      }
+
+      // Validated against the resulting state, not just the input in
+      // isolation — an update might only touch one of the six fields, so
+      // whichever wasn't supplied falls back to its existing stored value.
+      // Safe to assert non-null: automatic mode guarantees all six are set.
+      const mergedDates = Object.fromEntries(
+        LIFECYCLE_DATE_FIELDS.map((f) => [f, input[f] ? new Date(input[f]!) : existing[f]!]),
+      ) as LifecycleDates;
+      assertAutomaticDatesValid(mergedDates, { isCreate: false });
+    }
+
+    if (input.status !== undefined) {
+      await assertValidStatusTransition(this.db, existing, input.status);
+    }
 
     const [updated] = await this.db
       .update(events)

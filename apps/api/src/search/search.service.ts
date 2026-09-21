@@ -68,6 +68,7 @@ export class SearchService {
         id: events.id,
         name: events.name,
         status: events.status,
+        registrationOpenAt: events.registrationOpenAt,
         submissionOpenAt: events.submissionOpenAt,
         judgingOpenAt: events.judgingOpenAt,
       })
@@ -77,9 +78,14 @@ export class SearchService {
     const sortedEvents = naturalSortBy(eventCandidates, (e) => e.name);
     const eventResults = sortedEvents
       .slice(0, limit)
-      .map(({ submissionOpenAt, judgingOpenAt, ...e }) => ({
+      .map(({ registrationOpenAt, submissionOpenAt, judgingOpenAt, ...e }) => ({
         ...e,
-        displayStatus: computeDisplayStatus({ status: e.status, submissionOpenAt, judgingOpenAt }),
+        displayStatus: computeDisplayStatus({
+          status: e.status,
+          registrationOpenAt,
+          submissionOpenAt,
+          judgingOpenAt,
+        }),
       }));
     const eventsHasMore = sortedEvents.length > limit;
 

@@ -14,6 +14,9 @@ import { events } from "../db/schema";
 // submissions.service.ts's deadline pattern: checked on every mutating
 // action, with the rejection itself logged (FR-ABUSE-04 reasoning) so an
 // organizer can see a late attempt happened.
+// Automatic mode (judgingOpenAt set): the timestamps are the truth. Manual
+// mode (null): scoring/comparing is allowed only while status is exactly
+// "judging" — the organizer-driven equivalent of the window.
 export async function assertJudgingWindowOpen(
   db: Database,
   audit: AuditService,
@@ -25,8 +28,24 @@ export async function assertJudgingWindowOpen(
   if (!event) {
     throw new NotFoundException();
   }
+  if (event.judgingOpenAt === null) {
+    if (event.status !== "judging") {
+      await audit.log({
+        eventId,
+        actorUserId,
+        action: "score.window_rejected",
+        resourceType: "event",
+        resourceId: eventId,
+        metadata: { attemptedAction, reason: "not_open" },
+      });
+      throw new ConflictException({
+        error: { code: "JUDGING_NOT_OPEN", message: "Judging isn't open right now" },
+      });
+    }
+    return;
+  }
   const now = new Date();
-  if (now < event.judgingOpenAt || now > event.judgingCloseAt) {
+  if (now < event.judgingOpenAt || now > event.judgingCloseAt!) {
     await audit.log({
       eventId,
       actorUserId,

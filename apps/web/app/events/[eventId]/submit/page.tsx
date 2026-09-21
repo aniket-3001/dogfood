@@ -128,9 +128,21 @@ export default function SubmitPage() {
             className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
           />
         </div>
-        {!existing && (
-          <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">Track</label>
+        <div>
+          <label className="block text-xs font-medium tracking-wide text-ink">Track</label>
+          {existing ? (
+            // trackId is immutable after creation (see UpdateSubmissionInput,
+            // which omits it) — a judge may already be scoped/assigned
+            // against it, so this is a display, not an editable field. Found
+            // live: the field used to disappear entirely once a draft
+            // existed, with no way to even see which track you were in.
+            <p
+              data-testid="submission-track-locked"
+              className="mt-1 rounded-md border border-line bg-surface-alt px-3 py-2 text-sm text-muted"
+            >
+              {tracks.find((t) => t.id === form.trackId)?.name ?? "…"}
+            </p>
+          ) : (
             <select
               required
               data-testid="submission-track"
@@ -147,8 +159,8 @@ export default function SubmitPage() {
                 </option>
               ))}
             </select>
-          </div>
-        )}
+          )}
+        </div>
         <div>
           <label className="block text-xs font-medium tracking-wide text-ink">Tagline</label>
           <input

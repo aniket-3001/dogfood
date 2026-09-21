@@ -74,6 +74,41 @@ function isoDaysFromNow(n) {
 function isoSecondsFromNow(n) {
   return new Date(Date.now() + n * 1000).toISOString();
 }
+// A brief real sleep before computing a "now" timestamp that must land
+// strictly after a just-completed server-side write (e.g. a submission's
+// submittedAt). Guards against request-latency/clock-skew races without
+// pushing the value into the future — see each call site for context.
+function clearRace() {
+  return new Promise((resolve) => setTimeout(resolve, 1000));
+}
+
+// FR-EVT-02: registrationOpenAt must be in the future at creation time,
+// but most of this script wants an event that's already live to test
+// against immediately (registrationOpenAt, often registrationCloseAt too,
+// in the past). Create with a trivial future buffer on both — found live,
+// overriding only registrationOpenAt broke whenever the caller's own
+// registrationCloseAt was also in the past, since the temporary future
+// open-date then came *after* the untouched past close-date — then PATCH
+// both back to the caller's real values together. Only "future-ness" is a
+// create-time-only check; ordering is all that's re-validated on update.
+// Not for tests that deliberately expect *creation itself* to fail; use a
+// plain client.post("/events", ...) for those instead.
+async function createAutomaticEvent(client, payload) {
+  const desired = {
+    registrationOpenAt: payload.registrationOpenAt,
+    registrationCloseAt: payload.registrationCloseAt,
+  };
+  const created = await client.post("/events", {
+    ...payload,
+    registrationOpenAt: isoSecondsFromNow(2),
+    registrationCloseAt: isoSecondsFromNow(3),
+  });
+  if (created.status >= 300 || !created.body?.id || !desired.registrationOpenAt) {
+    return created;
+  }
+  const patched = await client.patch(`/events/${created.body.id}`, desired);
+  return patched.status < 300 ? { status: created.status, body: patched.body } : created;
+}
 
 async function main() {
   console.log(`Acceptance check starting against ${BASE} / ${WEB}\n`);
@@ -113,7 +148,7 @@ async function main() {
 
   // --- Event creation, tracks, prizes, custom questions -------------------
   const slug = `acceptance-check-${Date.now()}`;
-  const createEvent = await organizer.post("/events", {
+  const createEvent = await createAutomaticEvent(organizer, {
     slug,
     name: "Acceptance Check Event",
     timezone: "UTC",
@@ -130,7 +165,6 @@ async function main() {
     submissionCloseAt: isoDaysFromNow(5),
     judgingOpenAt: isoDaysFromNow(5),
     judgingCloseAt: isoDaysFromNow(6),
-    status: "submissions_open",
     galleryVisibility: "open",
     votingMode: "quadratic",
     votingAccess: "authenticated",
@@ -143,6 +177,13 @@ async function main() {
     `HTTP ${createEvent.status}`,
   );
   const eventId = createEvent.body?.id;
+  // Every event starts as a hidden draft now, in either lifecycle mode
+  // (FR-EVT-05) — make it public so the gallery/search checks further
+  // down actually have something to find.
+  const makePublic = await organizer.patch(`/events/${eventId}`, {
+    status: "registration_open",
+  });
+  record("T1", "Make event public (draft -> registration_open)", makePublic.status < 300);
 
   const track = await organizer.post(`/events/${eventId}/tracks`, {
     name: "General",
@@ -182,9 +223,9 @@ async function main() {
     slug: `${slug}-bad-order`,
     name: "Bad Order Event",
     timezone: "UTC",
-    registrationOpenAt: isoDaysAgo(1),
-    registrationCloseAt: isoDaysFromNow(5),
-    submissionOpenAt: isoDaysAgo(1),
+    registrationOpenAt: isoDaysFromNow(1),
+    registrationCloseAt: isoDaysFromNow(2),
+    submissionOpenAt: isoDaysFromNow(2),
     submissionCloseAt: isoDaysFromNow(5),
     judgingOpenAt: isoDaysFromNow(1),
     judgingCloseAt: isoDaysFromNow(6),
@@ -209,11 +250,13 @@ async function main() {
   // A deliberately mismatched event: status says registration_open but its
   // own submissionOpenAt is already in the past, so a correct reader must
   // report submissions_open regardless of what the stored label says.
-  const staleEvent = await organizer.post("/events", {
+  // Events always start as draft now (FR-EVT-05), so "stale registration_open"
+  // has to be reconstructed with an explicit make-public step afterward,
+  // not set directly at creation.
+  const staleEventCreate = await createAutomaticEvent(organizer, {
     slug: `${slug}-stale-status`,
     name: "Stale Status Event",
     timezone: "UTC",
-    status: "registration_open",
     registrationOpenAt: isoDaysAgo(2),
     registrationCloseAt: isoDaysFromNow(5),
     submissionOpenAt: isoDaysAgo(1),
@@ -221,12 +264,114 @@ async function main() {
     judgingOpenAt: isoDaysFromNow(6),
     judgingCloseAt: isoDaysFromNow(7),
   });
+  const staleEvent = await organizer.patch(`/events/${staleEventCreate.body.id}`, {
+    status: "registration_open",
+  });
   record(
     "T1",
     "FR-EVT-05: displayStatus reflects reality even when stored status is stale",
     staleEvent.body?.status === "registration_open" &&
       staleEvent.body?.displayStatus === "submissions_open",
     `status=${staleEvent.body?.status}, displayStatus=${staleEvent.body?.displayStatus}`,
+  );
+
+  // --- FR-EVT-05: displayStatus auto-advances even out of draft ----------
+  // Requested explicitly: status shouldn't be able to sit showing "draft"
+  // once its own registrationOpenAt has actually passed, even if nobody
+  // ever moved it — draft stays a privacy gate (still hidden from the
+  // public via the *stored* status), just not an accurate label anymore.
+  const draftAdvanceEvent = await createAutomaticEvent(organizer, {
+    slug: `${slug}-draft-advance`,
+    name: "Draft Advance Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysFromNow(1),
+    submissionCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
+  });
+  record(
+    "T1",
+    "FR-EVT-05: draft auto-advances to registration_open once its own window starts",
+    draftAdvanceEvent.body?.status === "draft" &&
+      draftAdvanceEvent.body?.displayStatus === "registration_open",
+    `status=${draftAdvanceEvent.body?.status}, displayStatus=${draftAdvanceEvent.body?.displayStatus}`,
+  );
+
+  // --- FR-EVT-02/FR-ABUSE: submission window has a start, not just an end -
+  // Found live, requested explicitly: only submissionCloseAt was ever
+  // checked, so a team could submit before submissionOpenAt too (e.g.
+  // during registration, before the organizer meant submissions to begin).
+  const earlySubEvent = await createAutomaticEvent(organizer, {
+    slug: `${slug}-early-submission`,
+    name: "Early Submission Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysFromNow(1),
+    submissionCloseAt: isoDaysFromNow(5),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
+  });
+  const earlySubTrack = await organizer.post(`/events/${earlySubEvent.body.id}/tracks`, {
+    name: "General",
+    description: "",
+  });
+  const earlySubParticipant = makeClient();
+  await earlySubParticipant.login("participant6@hackpulse.local");
+  await earlySubParticipant.post(`/events/${earlySubEvent.body.id}/teams`, {
+    name: "Too Early Team",
+  });
+  const earlySub = await earlySubParticipant.post(`/events/${earlySubEvent.body.id}/submissions`, {
+    trackId: earlySubTrack.body.id,
+    name: "Too Early Project",
+  });
+  record(
+    "T1",
+    "FR-EVT-02: submission creation rejected before submissionOpenAt",
+    earlySub.status === 409 && earlySub.body?.error?.code === "SUBMISSIONS_NOT_OPEN",
+    `HTTP ${earlySub.status}, ${JSON.stringify(earlySub.body)}`,
+  );
+
+  // --- FR-JASSIGN: assignment requires the submission window to be over ---
+  // Requested explicitly: assigning judges while submissions are still
+  // coming in risks the algorithmic rotation missing a late arrival (and
+  // re-running it later risks over-assigning the ones already covered,
+  // since it doesn't "top up").
+  const earlyAssign = await organizer.post(`/events/${earlySubEvent.body.id}/judging/assignments`, {
+    strategy: "algorithmic",
+    trackId: earlySubTrack.body.id,
+    minJudgesPerSubmission: 1,
+  });
+  record(
+    "T1",
+    "FR-JASSIGN: assignment rejected while submissions are still open",
+    earlyAssign.status === 409 && earlyAssign.body?.error?.code === "SUBMISSIONS_STILL_OPEN",
+    `HTTP ${earlyAssign.status}, ${JSON.stringify(earlyAssign.body)}`,
+  );
+
+  // --- FR-RESULT: publish also requires the judging window to be over -----
+  // Requested explicitly, on top of the existing "everyone judged" gate:
+  // zero submissions trivially satisfies "everyone judged", so this proves
+  // the judgingCloseAt check independently rather than conflating the two.
+  const earlyPublishEvent = await createAutomaticEvent(organizer, {
+    slug: `${slug}-early-publish`,
+    name: "Early Publish Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(5),
+    registrationCloseAt: isoDaysAgo(4),
+    submissionOpenAt: isoDaysAgo(4),
+    submissionCloseAt: isoDaysAgo(3),
+    judgingOpenAt: isoDaysAgo(2),
+    judgingCloseAt: isoDaysFromNow(1),
+  });
+  const earlyPublish = await organizer.post(`/events/${earlyPublishEvent.body.id}/results/publish`);
+  record(
+    "T1",
+    "FR-RESULT: publish rejected before judgingCloseAt even with nothing to judge",
+    earlyPublish.status === 409 && earlyPublish.body?.error?.code === "JUDGING_STILL_OPEN",
+    `HTTP ${earlyPublish.status}, ${JSON.stringify(earlyPublish.body)}`,
   );
 
   // --- Role-based UI action set (backend-enforced role model) ------------
@@ -314,13 +459,28 @@ async function main() {
   // creates a fresh one against it) — atomically pull both windows to "now"
   // so T2's judging window is genuinely open, same reasoning and same
   // no-arbitrary-wait mechanism as pairwiseEvent's PATCH further below.
-  await organizer.patch(`/events/${eventId}`, {
+  // Found live: bare `new Date()` here raced FR-EVT-03's own
+  // submissionCloseAt-vs-latest-submittedAt check intermittently ("cannot
+  // move earlier than the most recent accepted submission") — the submit
+  // just above sets submittedAt server-side, and a same-instant client
+  // "now" can land at or before it depending on request latency. clearRace
+  // sleeps briefly first so "now" is unambiguously later, without pushing
+  // submissionCloseAt into the future (which would just relocate the race
+  // to whichever gated call runs next).
+  await clearRace();
+  const mainWindowsPatch = await organizer.patch(`/events/${eventId}`, {
     submissionCloseAt: new Date().toISOString(),
     judgingOpenAt: new Date().toISOString(),
   });
+  record(
+    "T2",
+    "Pull submission/judging windows to now",
+    mainWindowsPatch.status < 300,
+    `HTTP ${mainWindowsPatch.status}, ${JSON.stringify(mainWindowsPatch.body)}`,
+  );
 
   // --- Deadline enforcement, server-side -------------------------------------
-  const deadlineEvent = await organizer.post("/events", {
+  const deadlineEvent = await createAutomaticEvent(organizer, {
     slug: `${slug}-deadline`,
     name: "Deadline Test Event",
     timezone: "UTC",
@@ -425,7 +585,12 @@ async function main() {
     trackId,
     minJudgesPerSubmission: 1,
   });
-  record("T2", "Algorithmic assignment", assign.status < 300, `HTTP ${assign.status}`);
+  record(
+    "T2",
+    "Algorithmic assignment",
+    assign.status < 300,
+    `HTTP ${assign.status}, ${JSON.stringify(assign.body)}`,
+  );
 
   const queue = await judge1.get(`/events/${eventId}/judging/queue`);
   const myAssignment = queue.body?.[0];
@@ -480,7 +645,7 @@ async function main() {
   // same-workplace judge vs. team member. Self-contained throwaway event,
   // same reasoning as the pairwise bonus block below — this shouldn't
   // interfere with the T1/T2 event's own assignment/scoring state above.
-  const coiEvent = await organizer.post("/events", {
+  const coiEvent = await createAutomaticEvent(organizer, {
     slug: `${slug}-coi`,
     name: "COI Exclusion Test Event",
     timezone: "UTC",
@@ -494,7 +659,6 @@ async function main() {
     // needs to satisfy FR-EVT-02's ordering rule, not already be open.
     judgingOpenAt: isoDaysFromNow(5),
     judgingCloseAt: isoDaysFromNow(6),
-    status: "judging",
   });
   const coiTrack = await organizer.post(`/events/${coiEvent.body.id}/tracks`, {
     name: "General",
@@ -520,6 +684,15 @@ async function main() {
     name: "Conflict Test Project",
   });
   await coiP1.post(`/submissions/${coiSub.body.id}/submit`);
+  // Assignment now requires submissionCloseAt to have passed — pull it to
+  // "now" only after the submission above is safely in, same PATCH-to-now
+  // mechanism used elsewhere in this script. clearRace avoids racing
+  // FR-EVT-03's submissionCloseAt-vs-submittedAt check (see the main
+  // event's identical patch above for the full explanation).
+  await clearRace();
+  await organizer.patch(`/events/${coiEvent.body.id}`, {
+    submissionCloseAt: new Date().toISOString(),
+  });
 
   const conflictedJudgeUser = await conflictedJudge.get("/users/me");
   const cleanJudgeUser = await cleanJudge.get("/users/me");
@@ -536,6 +709,11 @@ async function main() {
     );
   }
 
+  // Same race, opposite direction, as windowEvent's assign call above: the
+  // patch inside the loop above only pulled submissionCloseAt to "now"
+  // moments ago (indirectly, via coiEvent's own creation/setup timing) —
+  // clearRace guards assertSubmissionsClosed the same way.
+  await clearRace();
   const coiAlgo = await organizer.post(`/events/${coiEvent.body.id}/judging/assignments`, {
     strategy: "algorithmic",
     trackId: coiTrack.body.id,
@@ -547,7 +725,7 @@ async function main() {
     "FR-JASSIGN-02: algorithmic assignment excludes a same-workplace judge",
     !coiAlgoJudgeIds.includes(conflictedJudgeUser.body.id) &&
       coiAlgoJudgeIds.includes(cleanJudgeUser.body.id),
-    `conflicted excluded: ${!coiAlgoJudgeIds.includes(conflictedJudgeUser.body.id)}, clean included: ${coiAlgoJudgeIds.includes(cleanJudgeUser.body.id)}`,
+    `conflicted excluded: ${!coiAlgoJudgeIds.includes(conflictedJudgeUser.body.id)}, clean included: ${coiAlgoJudgeIds.includes(cleanJudgeUser.body.id)}, HTTP ${coiAlgo.status}, ${JSON.stringify(coiAlgo.body)}`,
   );
 
   const coiManual = await organizer.post(`/events/${coiEvent.body.id}/judging/assignments`, {
@@ -563,7 +741,7 @@ async function main() {
     coiManual.body?.created?.length === 0 &&
       !!coiSkipped &&
       coiSkipped.reason.includes("conflict of interest"),
-    JSON.stringify(coiSkipped),
+    `HTTP ${coiManual.status}, ${JSON.stringify(coiSkipped)}`,
   );
 
   const coiForced = await organizer.post(`/events/${coiEvent.body.id}/judging/assignments`, {
@@ -596,7 +774,7 @@ async function main() {
   // stopping them. Only the "not open yet" side is exercised here — the
   // "already closed" side runs the exact same shared check
   // (assertJudgingWindowOpen), already verified live by hand.
-  const windowEvent = await organizer.post("/events", {
+  const windowEvent = await createAutomaticEvent(organizer, {
     slug: `${slug}-window`,
     name: "Judging Window Test Event",
     timezone: "UTC",
@@ -606,7 +784,6 @@ async function main() {
     submissionCloseAt: isoDaysFromNow(5),
     judgingOpenAt: isoDaysFromNow(5),
     judgingCloseAt: isoDaysFromNow(6),
-    status: "submissions_open",
   });
   const windowTrack = await organizer.post(`/events/${windowEvent.body.id}/tracks`, {
     name: "General",
@@ -630,11 +807,39 @@ async function main() {
     name: "Window Project",
   });
   await participant9.post(`/submissions/${windowSub.body.id}/submit`);
-  await organizer.post(`/events/${windowEvent.body.id}/judging/assignments`, {
+  // Assignment now requires submissionCloseAt to have passed. judgingOpenAt
+  // stays isoDaysFromNow(5) deliberately (that's what this block tests) —
+  // still satisfies judgingOpenAt >= submissionCloseAt either way.
+  // clearRace avoids racing FR-EVT-03's submissionCloseAt-vs-submittedAt
+  // check (see the main event's identical patch above for the full
+  // explanation).
+  await clearRace();
+  const windowClosePatch = await organizer.patch(`/events/${windowEvent.body.id}`, {
+    submissionCloseAt: new Date().toISOString(),
+  });
+  record(
+    "T2",
+    "Pull windowEvent's submission window to now",
+    windowClosePatch.status < 300,
+    `HTTP ${windowClosePatch.status}, ${JSON.stringify(windowClosePatch.body)}`,
+  );
+  // Same race, opposite direction: assertSubmissionsClosed checks real
+  // wall-clock "now" against the submissionCloseAt just stored above, and
+  // firing the very next request immediately can arrive before the clock
+  // has actually moved past it. clearRace again here, not just before the
+  // patch, closes that gap too.
+  await clearRace();
+  const windowAssign = await organizer.post(`/events/${windowEvent.body.id}/judging/assignments`, {
     strategy: "manual",
     submissionIds: [windowSub.body.id],
     judgeUserIds: [organizerLogin.body?.user?.id ?? (await organizer.get("/users/me")).body.id],
   });
+  record(
+    "T2",
+    "Assign windowEvent's submission for the judging-window test",
+    windowAssign.status < 300,
+    `HTTP ${windowAssign.status}, ${JSON.stringify(windowAssign.body)}`,
+  );
   const windowQueue = await organizer.get(`/events/${windowEvent.body.id}/judging/queue`);
   const windowEntry = windowQueue.body?.[0];
   const windowScoreAttempt = windowEntry
@@ -726,12 +931,30 @@ async function main() {
     });
     await organizer.post(`/judging/scores/${gateEntry.assignment.id}/submit`);
   }
+  // Publish now also requires judgingCloseAt to have passed, not just
+  // "everyone's judged" — pull it to "now" only after every score above is
+  // safely in, same PATCH-to-now mechanism as submissionCloseAt/
+  // judgingOpenAt earlier, for the same reason (no arbitrary wait).
+  const closeJudgingPatch = await organizer.patch(`/events/${eventId}`, {
+    judgingCloseAt: new Date().toISOString(),
+  });
+  record(
+    "T3",
+    "Pull judgingCloseAt to now before publishing",
+    closeJudgingPatch.status < 300,
+    `HTTP ${closeJudgingPatch.status}, ${JSON.stringify(closeJudgingPatch.body)}`,
+  );
+  // Same race, opposite direction, as the submission-window patches above:
+  // publish() checks real wall-clock "now" against the judgingCloseAt just
+  // stored, and firing the request immediately can arrive before the
+  // clock has actually moved past it.
+  await clearRace();
   const publishAfterScoring = await organizer.post(`/events/${eventId}/results/publish`);
   record(
     "T3",
     "FR-RESULT: publish succeeds once every submission has been judged",
     publishAfterScoring.status < 300,
-    `HTTP ${publishAfterScoring.status}`,
+    `HTTP ${publishAfterScoring.status}, ${JSON.stringify(publishAfterScoring.body)}`,
   );
 
   const auditVerify = await fetch(`${BASE}/events/${eventId}/audit-log/verify`).then((r) =>
@@ -808,6 +1031,337 @@ async function main() {
     );
   }
 
+  // --- T5: two-mode event lifecycle state machine (FR-EVT-06) ---------------
+  // Folded in from a standalone scratch script that proved this out 22/22
+  // live before this suite's own automatic-mode call sites existed. Covers
+  // both modes' full rule set: all-or-none + future-date creation checks,
+  // mode-lock in both directions, in-mode date edits, the one-time
+  // automatic "make public" step, manual mode's status-gated actions and
+  // backward-transition blocking once real data exists, the
+  // publish-must-use-the-dedicated-endpoint rule in both modes, and the
+  // archive precondition/terminal state.
+  const lifecycleP1 = makeClient();
+  const lifecycleP2 = makeClient();
+  const lifecycleJudge = makeClient();
+  await lifecycleP1.login("participant5@hackpulse.local");
+  await lifecycleP2.login("participant10@hackpulse.local");
+  await lifecycleJudge.login("judge5@hackpulse.local");
+
+  const mixedDates = await organizer.post("/events", {
+    name: "Mixed Dates",
+    slug: `${slug}-mixed-dates`,
+    timezone: "UTC",
+    registrationOpenAt: isoDaysFromNow(1),
+  });
+  record(
+    "T5",
+    "Create rejects a mix of set/unset lifecycle dates",
+    mixedDates.status === 400,
+    `HTTP ${mixedDates.status}`,
+  );
+
+  const notFuture = await organizer.post("/events", {
+    name: "Not Future",
+    slug: `${slug}-not-future`,
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(1),
+    submissionOpenAt: isoDaysFromNow(1),
+    submissionCloseAt: isoDaysFromNow(2),
+    judgingOpenAt: isoDaysFromNow(3),
+    judgingCloseAt: isoDaysFromNow(4),
+  });
+  record(
+    "T5",
+    "Create rejects registrationOpenAt in the past (automatic mode)",
+    notFuture.status === 400,
+    `HTTP ${notFuture.status}`,
+  );
+
+  const autoLifecycle = await organizer.post("/events", {
+    name: "Auto Lifecycle Test",
+    slug: `${slug}-auto-lifecycle`,
+    timezone: "UTC",
+    registrationOpenAt: isoSecondsFromNow(2),
+    registrationCloseAt: isoSecondsFromNow(3),
+    submissionOpenAt: isoDaysFromNow(1),
+    submissionCloseAt: isoDaysFromNow(2),
+    judgingOpenAt: isoDaysFromNow(2),
+    judgingCloseAt: isoDaysFromNow(3),
+  });
+  record(
+    "T5",
+    "Create automatic-mode event succeeds, always starts as draft",
+    autoLifecycle.status === 201 && autoLifecycle.body?.status === "draft",
+    `HTTP ${autoLifecycle.status}, status=${autoLifecycle.body?.status}`,
+  );
+  const autoLifecycleId = autoLifecycle.body?.id;
+
+  const directPublishAuto = await organizer.patch(`/events/${autoLifecycleId}`, {
+    status: "results_published",
+  });
+  record(
+    "T5",
+    "Direct status set to results_published rejected (automatic mode)",
+    directPublishAuto.status === 409 &&
+      directPublishAuto.body?.error?.code === "USE_PUBLISH_ENDPOINT",
+    `HTTP ${directPublishAuto.status}`,
+  );
+
+  const flipToManual = await organizer.patch(`/events/${autoLifecycleId}`, {
+    registrationOpenAt: null,
+  });
+  record(
+    "T5",
+    "Automatic mode can't flip to manual (null a lifecycle date)",
+    flipToManual.status === 409 && flipToManual.body?.error?.code === "LIFECYCLE_MODE_LOCKED",
+    `HTTP ${flipToManual.status}`,
+  );
+
+  const extendJudging = await organizer.patch(`/events/${autoLifecycleId}`, {
+    judgingCloseAt: isoDaysFromNow(10),
+  });
+  record(
+    "T5",
+    "Individual date adjustment within automatic mode succeeds",
+    extendJudging.status === 200,
+    `HTTP ${extendJudging.status}`,
+  );
+
+  const makeAutoPublic = await organizer.patch(`/events/${autoLifecycleId}`, {
+    status: "registration_open",
+  });
+  record(
+    "T5",
+    "Automatic mode: make public (draft -> registration_open) succeeds",
+    makeAutoPublic.status === 200 && makeAutoPublic.body?.status === "registration_open",
+    `HTTP ${makeAutoPublic.status}, status=${makeAutoPublic.body?.status}`,
+  );
+
+  const setAfterPublic = await organizer.patch(`/events/${autoLifecycleId}`, {
+    status: "judging",
+  });
+  record(
+    "T5",
+    "Automatic mode: direct status set rejected once already public",
+    setAfterPublic.status === 409 &&
+      setAfterPublic.body?.error?.code === "AUTOMATIC_MODE_STATUS_LOCKED",
+    `HTTP ${setAfterPublic.status}`,
+  );
+
+  const manualLifecycle = await organizer.post("/events", {
+    name: "Manual Lifecycle Test",
+    slug: `${slug}-manual-lifecycle`,
+    timezone: "UTC",
+  });
+  record(
+    "T5",
+    "Create manual-mode event succeeds, starts as draft with null dates",
+    manualLifecycle.status === 201 &&
+      manualLifecycle.body?.status === "draft" &&
+      manualLifecycle.body?.registrationOpenAt === null,
+    `HTTP ${manualLifecycle.status}, status=${manualLifecycle.body?.status}`,
+  );
+  const manualId = manualLifecycle.body?.id;
+
+  const flipToAuto = await organizer.patch(`/events/${manualId}`, {
+    registrationOpenAt: isoDaysFromNow(1),
+  });
+  record(
+    "T5",
+    "Manual mode can't flip to automatic (set a lifecycle date)",
+    flipToAuto.status === 409 && flipToAuto.body?.error?.code === "LIFECYCLE_MODE_LOCKED",
+    `HTTP ${flipToAuto.status}`,
+  );
+
+  const manualTrack = await organizer.post(`/events/${manualId}/tracks`, {
+    name: "General",
+    description: "",
+  });
+  const manualTrackId = manualTrack.body?.id;
+
+  const earlyManualTeam = await lifecycleP1.post(`/events/${manualId}/teams`, {
+    name: "Early Team",
+  });
+  record(
+    "T5",
+    "Manual mode: team formation blocked before status=registration_open",
+    earlyManualTeam.status === 409,
+    `HTTP ${earlyManualTeam.status}`,
+  );
+
+  await organizer.patch(`/events/${manualId}`, { status: "registration_open" });
+  const manualTeam = await lifecycleP1.post(`/events/${manualId}/teams`, {
+    name: "Manual Team",
+  });
+  record(
+    "T5",
+    "Manual mode: team formation succeeds once status=registration_open",
+    manualTeam.status === 201,
+    `HTTP ${manualTeam.status}`,
+  );
+  await lifecycleP2.post("/teams/join", { inviteCode: manualTeam.body?.inviteCode });
+
+  const earlyManualSub = await lifecycleP1.post(`/events/${manualId}/submissions`, {
+    trackId: manualTrackId,
+    name: "Too Early",
+  });
+  record(
+    "T5",
+    "Manual mode: submission blocked before status=submissions_open",
+    earlyManualSub.status === 409,
+    `HTTP ${earlyManualSub.status}`,
+  );
+
+  // Nothing real exists yet at this point, so reverting is still allowed —
+  // the block below is what proves reverting stops being allowed once real
+  // data shows up.
+  const revertEmpty = await organizer.patch(`/events/${manualId}`, { status: "draft" });
+  record(
+    "T5",
+    "Manual mode: can revert registration_open -> draft when nothing exists yet",
+    revertEmpty.status === 200,
+    `HTTP ${revertEmpty.status}`,
+  );
+  await organizer.patch(`/events/${manualId}`, { status: "registration_open" });
+  await organizer.patch(`/events/${manualId}`, { status: "submissions_open" });
+
+  const manualSub = await lifecycleP1.post(`/events/${manualId}/submissions`, {
+    trackId: manualTrackId,
+    name: "Manual Project",
+  });
+  record(
+    "T5",
+    "Manual mode: submission creation succeeds once status=submissions_open",
+    manualSub.status === 201,
+    `HTTP ${manualSub.status}`,
+  );
+  await lifecycleP1.post(`/submissions/${manualSub.body?.id}/submit`);
+
+  const revertBlockedBySubmission = await organizer.patch(`/events/${manualId}`, {
+    status: "registration_open",
+  });
+  record(
+    "T5",
+    "Manual mode: revert to registration_open blocked once a submission exists",
+    revertBlockedBySubmission.status === 409 &&
+      revertBlockedBySubmission.body?.error?.code === "SUBMISSIONS_EXIST",
+    `HTTP ${revertBlockedBySubmission.status}`,
+  );
+
+  // Judge invited and accepted *before* the window-gate check below, so
+  // that check fails for the reason it's meant to test (submissions still
+  // open) rather than for an unrelated "judgeUserIds is empty" validation
+  // error that would fire first if a real judge id weren't available yet.
+  const manualJudgeInvite = await organizer.post(`/events/${manualId}/judges`, {
+    email: "judge5@hackpulse.local",
+    trackIds: [manualTrackId],
+  });
+  const manualInvites = await organizer.get(`/events/${manualId}/judges`);
+  const manualInvite = manualInvites.body?.find((x) => x.email === "judge5@hackpulse.local");
+  if (manualInvite) {
+    await lifecycleJudge.post(`/events/${manualId}/judge-invites/${manualInvite.inviteId}/accept`);
+  }
+
+  const earlyManualAssign = await organizer.post(`/events/${manualId}/judging/assignments`, {
+    strategy: "manual",
+    submissionIds: [manualSub.body?.id],
+    judgeUserIds: [manualInvite?.userId],
+  });
+  record(
+    "T5",
+    "Manual mode: assignment blocked before status=judging",
+    earlyManualAssign.status === 409 &&
+      earlyManualAssign.body?.error?.code === "SUBMISSIONS_STILL_OPEN",
+    `HTTP ${earlyManualAssign.status}, ${JSON.stringify(earlyManualAssign.body)}`,
+  );
+
+  await organizer.patch(`/events/${manualId}`, { status: "judging" });
+  const manualRubric = await organizer.post(`/events/${manualId}/judging/rubrics`, {
+    name: "Main",
+    trackId: null,
+    scaleMin: 1,
+    scaleMax: 5,
+    criteria: [{ name: "Overall", description: "", weight: 1 }],
+  });
+  const manualAssign = await organizer.post(`/events/${manualId}/judging/assignments`, {
+    strategy: "manual",
+    submissionIds: [manualSub.body?.id],
+    judgeUserIds: [manualInvite?.userId],
+  });
+  record(
+    "T5",
+    "Manual mode: assignment succeeds once status=judging",
+    manualAssign.status === 201,
+    `HTTP ${manualAssign.status}, ${JSON.stringify(manualAssign.body)}, invite=${JSON.stringify(manualJudgeInvite.status)}`,
+  );
+
+  const manualQueue = await lifecycleJudge.get(`/events/${manualId}/judging/queue`);
+  const manualEntry = manualQueue.body?.[0];
+  if (manualEntry) {
+    const manualScoreSave = await lifecycleJudge.put(
+      `/judging/scores/${manualEntry.assignment.id}`,
+      {
+        criterionScores: [{ rubricCriterionId: manualRubric.body?.criteria?.[0]?.id, value: 4 }],
+      },
+    );
+    record(
+      "T5",
+      "Manual mode: score save succeeds once status=judging",
+      manualScoreSave.status === 200,
+      `HTTP ${manualScoreSave.status}`,
+    );
+    await lifecycleJudge.post(`/judging/scores/${manualEntry.assignment.id}/submit`);
+  } else {
+    record("T5", "Manual mode: score save succeeds once status=judging", false, "no queue entry");
+  }
+
+  const revertBlockedByJudging = await organizer.patch(`/events/${manualId}`, {
+    status: "submissions_open",
+  });
+  record(
+    "T5",
+    "Manual mode: revert to submissions_open blocked once judging has started",
+    revertBlockedByJudging.status === 409 &&
+      revertBlockedByJudging.body?.error?.code === "JUDGING_STARTED",
+    `HTTP ${revertBlockedByJudging.status}`,
+  );
+
+  const directPublishManual = await organizer.patch(`/events/${manualId}`, {
+    status: "results_published",
+  });
+  record(
+    "T5",
+    "Direct status set to results_published rejected (manual mode)",
+    directPublishManual.status === 409 &&
+      directPublishManual.body?.error?.code === "USE_PUBLISH_ENDPOINT",
+    `HTTP ${directPublishManual.status}`,
+  );
+
+  const manualPublish = await organizer.post(`/events/${manualId}/results/publish`);
+  record(
+    "T5",
+    "Manual mode: publish succeeds via the dedicated endpoint once status=judging and everyone's judged",
+    manualPublish.status === 200 || manualPublish.status === 201,
+    `HTTP ${manualPublish.status}, ${JSON.stringify(manualPublish.body)}`,
+  );
+
+  const manualArchive = await organizer.patch(`/events/${manualId}`, { status: "archived" });
+  record(
+    "T5",
+    "Archive succeeds once results_published",
+    manualArchive.status === 200 && manualArchive.body?.status === "archived",
+    `HTTP ${manualArchive.status}`,
+  );
+
+  const afterArchive = await organizer.patch(`/events/${manualId}`, { status: "draft" });
+  record(
+    "T5",
+    "Status change rejected once archived (terminal state)",
+    afterArchive.status === 409 && afterArchive.body?.error?.code === "EVENT_ARCHIVED",
+    `HTTP ${afterArchive.status}`,
+  );
+
   // --- Bonus: pairwise mode ---------------------------------------------------
   // Generous, comfortable windows at creation — found live, a short window
   // sized to "how long setup should take" is fragile in practice (one
@@ -816,7 +1370,7 @@ async function main() {
   // Instead, both windows get PATCHed to "now" in one atomic call right
   // before the first judging action, once every submission below is
   // already safely in — see that PATCH further down.
-  const pairwiseEvent = await organizer.post("/events", {
+  const pairwiseEvent = await createAutomaticEvent(organizer, {
     slug: `${slug}-pairwise`,
     name: "Pairwise Test Event",
     timezone: "UTC",
@@ -826,7 +1380,6 @@ async function main() {
     submissionCloseAt: isoDaysFromNow(5),
     judgingOpenAt: isoDaysFromNow(5),
     judgingCloseAt: isoDaysFromNow(6),
-    status: "judging",
     scoringMode: "pairwise",
   });
   const pwTrack = await organizer.post(`/events/${pairwiseEvent.body.id}/tracks`, {
@@ -875,12 +1428,26 @@ async function main() {
   // (see assertJudgingWindowOpen). Both submissions are safely in now, so
   // atomically pull both windows back to "now" — no arbitrary wait, no
   // guessing how long setup took; ordering (FR-EVT-02) holds because both
-  // move together, and FR-EVT-03 doesn't object since "now" is already
-  // after both submissions' submittedAt.
-  await organizer.patch(`/events/${pairwiseEvent.body.id}`, {
+  // move together. clearRace avoids racing FR-EVT-03's
+  // submissionCloseAt-vs-submittedAt check (see the main event's identical
+  // patch further above for the full explanation — a same-instant "now"
+  // isn't reliably after submittedAt on its own).
+  await clearRace();
+  const pairwiseWindowsPatch = await organizer.patch(`/events/${pairwiseEvent.body.id}`, {
     submissionCloseAt: new Date().toISOString(),
     judgingOpenAt: new Date().toISOString(),
   });
+  record(
+    "Bonus",
+    "Pull pairwiseEvent's submission/judging windows to now",
+    pairwiseWindowsPatch.status < 300,
+    `HTTP ${pairwiseWindowsPatch.status}, ${JSON.stringify(pairwiseWindowsPatch.body)}`,
+  );
+  // Same race, opposite direction, as the submission-window patches above:
+  // the judging-window check reads real wall-clock "now" against the
+  // judgingOpenAt just stored, and firing the request immediately can
+  // arrive before the clock has actually moved past it.
+  await clearRace();
 
   const nextPair = await organizer.get(
     `/events/${pairwiseEvent.body.id}/pairwise/next?trackId=${pwTrack.body.id}`,
@@ -959,7 +1526,7 @@ async function main() {
 
   // --- Report -------------------------------------------------------------
   console.log("\n=== Tier-by-tier summary ===");
-  const tiers = ["setup", "T1", "T2", "T3", "T4", "Bonus", "smoke"];
+  const tiers = ["setup", "T1", "T2", "T3", "T4", "T5", "Bonus", "smoke"];
   let totalPass = 0;
   let totalCount = 0;
   for (const tier of tiers) {

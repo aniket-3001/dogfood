@@ -1,4 +1,14 @@
-import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import { user } from "./auth.schema";
 import {
@@ -12,36 +22,62 @@ import {
 } from "./enums";
 
 // FR-EVT
-export const events = pgTable("events", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  description: text("description").notNull().default(""),
-  // Same posture as a submission's thumbnailUrl/galleryImageUrls: a URL an
-  // organizer supplies, not a file upload; this app has no object storage
-  // for user-supplied binaries anywhere else either.
-  bannerImageUrl: text("banner_image_url"),
-  ownerUserId: text("owner_user_id")
-    .notNull()
-    .references(() => user.id),
-  timezone: text("timezone").notNull(),
-  registrationOpenAt: timestamp("registration_open_at", { withTimezone: true }).notNull(),
-  registrationCloseAt: timestamp("registration_close_at", { withTimezone: true }).notNull(),
-  submissionOpenAt: timestamp("submission_open_at", { withTimezone: true }).notNull(),
-  submissionCloseAt: timestamp("submission_close_at", { withTimezone: true }).notNull(),
-  judgingOpenAt: timestamp("judging_open_at", { withTimezone: true }).notNull(),
-  judgingCloseAt: timestamp("judging_close_at", { withTimezone: true }).notNull(),
-  resultsPublishAt: timestamp("results_publish_at", { withTimezone: true }),
-  status: eventStatusEnum("status").notNull().default("draft"),
-  galleryVisibility: galleryVisibilityEnum("gallery_visibility").notNull().default("hidden"),
-  votingMode: votingModeEnum("voting_mode").notNull().default("disabled"),
-  votingAccess: votingAccessEnum("voting_access").notNull().default("authenticated"),
-  scoringMode: scoringModeEnum("scoring_mode").notNull().default("rubric"),
-  // FR-TEAM-02 / Rule 07 in HACKATHON-BRIEF.md ("Team Size 1-4").
-  maxTeamSize: integer("max_team_size").notNull().default(4),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+// Two lifecycle modes, requested explicitly: "automatic" (all six of the
+// registration/submission/judging timestamps set, status computed from the
+// clock — see EventsService.computeDisplayStatus) or "manual" (all six
+// null, an organizer drives status by hand through a forward-only sequence
+// — see EventsService's transition guard). Which mode an event is in is
+// derived from whether these columns are null, not stored separately, so
+// it can never drift out of sync with itself; the check constraint below
+// is what stops a row ending up with some of the six set and others not,
+// which neither mode's logic knows how to interpret.
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    // Same posture as a submission's thumbnailUrl/galleryImageUrls: a URL an
+    // organizer supplies, not a file upload; this app has no object storage
+    // for user-supplied binaries anywhere else either.
+    bannerImageUrl: text("banner_image_url"),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id),
+    timezone: text("timezone").notNull(),
+    registrationOpenAt: timestamp("registration_open_at", { withTimezone: true }),
+    registrationCloseAt: timestamp("registration_close_at", { withTimezone: true }),
+    submissionOpenAt: timestamp("submission_open_at", { withTimezone: true }),
+    submissionCloseAt: timestamp("submission_close_at", { withTimezone: true }),
+    judgingOpenAt: timestamp("judging_open_at", { withTimezone: true }),
+    judgingCloseAt: timestamp("judging_close_at", { withTimezone: true }),
+    resultsPublishAt: timestamp("results_publish_at", { withTimezone: true }),
+    status: eventStatusEnum("status").notNull().default("draft"),
+    galleryVisibility: galleryVisibilityEnum("gallery_visibility").notNull().default("hidden"),
+    votingMode: votingModeEnum("voting_mode").notNull().default("disabled"),
+    votingAccess: votingAccessEnum("voting_access").notNull().default("authenticated"),
+    scoringMode: scoringModeEnum("scoring_mode").notNull().default("rubric"),
+    // FR-TEAM-02 / Rule 07 in HACKATHON-BRIEF.md ("Team Size 1-4").
+    maxTeamSize: integer("max_team_size").notNull().default(4),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "events_lifecycle_dates_all_or_none",
+      sql`
+        (${table.registrationOpenAt} IS NULL AND ${table.registrationCloseAt} IS NULL AND
+         ${table.submissionOpenAt} IS NULL AND ${table.submissionCloseAt} IS NULL AND
+         ${table.judgingOpenAt} IS NULL AND ${table.judgingCloseAt} IS NULL)
+        OR
+        (${table.registrationOpenAt} IS NOT NULL AND ${table.registrationCloseAt} IS NOT NULL AND
+         ${table.submissionOpenAt} IS NOT NULL AND ${table.submissionCloseAt} IS NOT NULL AND
+         ${table.judgingOpenAt} IS NOT NULL AND ${table.judgingCloseAt} IS NOT NULL)
+      `,
+    ),
+  ],
+);
 
 // FR-ROLE, FR-JASSIGN-01 — organizer/judge grants. Participant status is
 // implied by team membership, not stored here.

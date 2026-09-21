@@ -25,9 +25,14 @@ export default function NewEventPage() {
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
-  const [registrationOpenAt, setRegistrationOpenAt] = useState(localInputValueInDays(0));
+  // Requested explicitly: an event is either "automatic" (all six dates
+  // set, status computed from them) or "manual" (none set, an organizer
+  // drives status by hand) — never a mix, and permanent once created. See
+  // EventsService's lifecycleModeOf/assertValidStatusTransition.
+  const [lifecycleMode, setLifecycleMode] = useState<"automatic" | "manual">("automatic");
+  const [registrationOpenAt, setRegistrationOpenAt] = useState(localInputValueInDays(1));
   const [registrationCloseAt, setRegistrationCloseAt] = useState(localInputValueInDays(7));
-  const [submissionOpenAt, setSubmissionOpenAt] = useState(localInputValueInDays(0));
+  const [submissionOpenAt, setSubmissionOpenAt] = useState(localInputValueInDays(1));
   const [submissionCloseAt, setSubmissionCloseAt] = useState(localInputValueInDays(14));
   const [judgingOpenAt, setJudgingOpenAt] = useState(localInputValueInDays(14));
   const [judgingCloseAt, setJudgingCloseAt] = useState(localInputValueInDays(21));
@@ -67,12 +72,19 @@ export default function NewEventPage() {
             .replace(/(^-|-$)/g, ""),
         description,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        registrationOpenAt: new Date(registrationOpenAt).toISOString(),
-        registrationCloseAt: new Date(registrationCloseAt).toISOString(),
-        submissionOpenAt: new Date(submissionOpenAt).toISOString(),
-        submissionCloseAt: new Date(submissionCloseAt).toISOString(),
-        judgingOpenAt: new Date(judgingOpenAt).toISOString(),
-        judgingCloseAt: new Date(judgingCloseAt).toISOString(),
+        // Manual mode omits all six entirely — CreateEventInput treats a
+        // mix of set/unset as a validation error, so there's no partial
+        // option here.
+        ...(lifecycleMode === "automatic"
+          ? {
+              registrationOpenAt: new Date(registrationOpenAt).toISOString(),
+              registrationCloseAt: new Date(registrationCloseAt).toISOString(),
+              submissionOpenAt: new Date(submissionOpenAt).toISOString(),
+              submissionCloseAt: new Date(submissionCloseAt).toISOString(),
+              judgingOpenAt: new Date(judgingOpenAt).toISOString(),
+              judgingCloseAt: new Date(judgingCloseAt).toISOString(),
+            }
+          : {}),
         galleryVisibility: "open",
       });
       const coOrganizerList = coOrganizerEmails
@@ -147,86 +159,127 @@ export default function NewEventPage() {
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">
-              Registration opens
+        <div>
+          <label className="block text-xs font-medium tracking-wide text-ink">
+            How should this event&rsquo;s status change over time?
+          </label>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            Permanent once the event is created — it can&rsquo;t switch later.
+          </p>
+          <div className="mt-2 space-y-2">
+            <label className="flex items-start gap-2 text-sm text-ink">
+              <input
+                type="radio"
+                name="lifecycleMode"
+                data-testid="lifecycle-mode-automatic"
+                checked={lifecycleMode === "automatic"}
+                onChange={() => setLifecycleMode("automatic")}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium">Automatic</span> — set the six dates below now; status
+                tracks them on its own.
+              </span>
             </label>
-            <input
-              required
-              type="datetime-local"
-              data-testid="event-registration-open"
-              value={registrationOpenAt}
-              onChange={(e) => setRegistrationOpenAt(e.target.value)}
-              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">
-              Registration closes
+            <label className="flex items-start gap-2 text-sm text-ink">
+              <input
+                type="radio"
+                name="lifecycleMode"
+                data-testid="lifecycle-mode-manual"
+                checked={lifecycleMode === "manual"}
+                onChange={() => setLifecycleMode("manual")}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium">Manual</span> — no dates; move status by hand from the
+                organizer dashboard as the event progresses.
+              </span>
             </label>
-            <input
-              required
-              type="datetime-local"
-              data-testid="event-registration-close"
-              value={registrationCloseAt}
-              onChange={(e) => setRegistrationCloseAt(e.target.value)}
-              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">
-              Submissions open
-            </label>
-            <input
-              required
-              type="datetime-local"
-              data-testid="event-submission-open"
-              value={submissionOpenAt}
-              onChange={(e) => setSubmissionOpenAt(e.target.value)}
-              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">
-              Submission deadline
-            </label>
-            <input
-              required
-              type="datetime-local"
-              data-testid="event-submission-close"
-              value={submissionCloseAt}
-              onChange={(e) => setSubmissionCloseAt(e.target.value)}
-              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">
-              Judging opens
-            </label>
-            <input
-              required
-              type="datetime-local"
-              data-testid="event-judging-open"
-              value={judgingOpenAt}
-              onChange={(e) => setJudgingOpenAt(e.target.value)}
-              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium tracking-wide text-ink">
-              Judging closes
-            </label>
-            <input
-              required
-              type="datetime-local"
-              data-testid="event-judging-close"
-              value={judgingCloseAt}
-              onChange={(e) => setJudgingCloseAt(e.target.value)}
-              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-            />
           </div>
         </div>
+
+        {lifecycleMode === "automatic" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium tracking-wide text-ink">
+                Registration opens
+              </label>
+              <input
+                required
+                type="datetime-local"
+                data-testid="event-registration-open"
+                value={registrationOpenAt}
+                onChange={(e) => setRegistrationOpenAt(e.target.value)}
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium tracking-wide text-ink">
+                Registration closes
+              </label>
+              <input
+                required
+                type="datetime-local"
+                data-testid="event-registration-close"
+                value={registrationCloseAt}
+                onChange={(e) => setRegistrationCloseAt(e.target.value)}
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium tracking-wide text-ink">
+                Submissions open
+              </label>
+              <input
+                required
+                type="datetime-local"
+                data-testid="event-submission-open"
+                value={submissionOpenAt}
+                onChange={(e) => setSubmissionOpenAt(e.target.value)}
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium tracking-wide text-ink">
+                Submission deadline
+              </label>
+              <input
+                required
+                type="datetime-local"
+                data-testid="event-submission-close"
+                value={submissionCloseAt}
+                onChange={(e) => setSubmissionCloseAt(e.target.value)}
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium tracking-wide text-ink">
+                Judging opens
+              </label>
+              <input
+                required
+                type="datetime-local"
+                data-testid="event-judging-open"
+                value={judgingOpenAt}
+                onChange={(e) => setJudgingOpenAt(e.target.value)}
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium tracking-wide text-ink">
+                Judging closes
+              </label>
+              <input
+                required
+                type="datetime-local"
+                data-testid="event-judging-close"
+                value={judgingCloseAt}
+                onChange={(e) => setJudgingCloseAt(e.target.value)}
+                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-medium tracking-wide text-ink">

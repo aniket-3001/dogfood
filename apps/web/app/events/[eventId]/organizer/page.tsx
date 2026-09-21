@@ -4,7 +4,7 @@ import type { Event, EventRoleListEntry, Prize, Submission, Track } from "@hackp
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { Avatar, LoadingState, useConfirm } from "../../../../components/ui";
+import { Avatar, LoadingState, StatusBadge, useConfirm } from "../../../../components/ui";
 import { api, ApiError } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
 
@@ -125,7 +125,10 @@ interface OutlierJudge {
 
 // datetime-local reads/writes local time with no timezone info: convert
 // the event's stored UTC ISO string to what the input expects to display.
-function toLocalInputValue(iso: string): string {
+function toLocalInputValue(iso: string | null): string {
+  if (!iso) {
+    return "";
+  }
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -516,23 +519,70 @@ export default function OrganizerPage() {
                     <label className="block text-xs font-medium tracking-wide text-muted">
                       Status
                     </label>
-                    <select
-                      data-testid="event-status-select"
-                      value={event.status}
-                      onChange={(e) =>
-                        run(
-                          () => api.patch(`/events/${eventId}`, { status: e.target.value }),
-                          `Event status set to "${e.target.value}".`,
-                        )
-                      }
-                      className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-                    >
-                      {EVENT_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s.replace("_", " ")}
-                        </option>
-                      ))}
-                    </select>
+                    {event.registrationOpenAt !== null ? (
+                      // Automatic mode — status tracks the configured dates on
+                      // its own (see the StatusBadge below); the only two
+                      // things an organizer still does by hand are making the
+                      // event public in the first place and archiving it
+                      // afterward, since neither of those is ever implied by
+                      // a clock alone.
+                      <div className="mt-1">
+                        <StatusBadge status={event.displayStatus} />
+                        {event.status === "draft" ? (
+                          <button
+                            data-testid="event-make-public"
+                            onClick={() =>
+                              run(
+                                () =>
+                                  api.patch(`/events/${eventId}`, {
+                                    status: "registration_open",
+                                  }),
+                                "Event is now public.",
+                              )
+                            }
+                            className="mt-1.5 block rounded-md border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-alt"
+                          >
+                            Make public
+                          </button>
+                        ) : event.status === "results_published" ? (
+                          <button
+                            data-testid="event-archive"
+                            onClick={() =>
+                              run(
+                                () => api.patch(`/events/${eventId}`, { status: "archived" }),
+                                "Event archived.",
+                              )
+                            }
+                            className="mt-1.5 block rounded-md border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-alt"
+                          >
+                            Archive
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      // Manual mode — status is the organizer's own call.
+                      // results_published is deliberately excluded from the
+                      // options: it can only be set via the Publish results
+                      // button on the Results tab, which also checks every
+                      // submission has actually been judged.
+                      <select
+                        data-testid="event-status-select"
+                        value={event.status}
+                        onChange={(e) =>
+                          run(
+                            () => api.patch(`/events/${eventId}`, { status: e.target.value }),
+                            `Event status set to "${e.target.value}".`,
+                          )
+                        }
+                        className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                      >
+                        {EVENT_STATUSES.filter((s) => s !== "results_published").map((s) => (
+                          <option key={s} value={s}>
+                            {s.replace("_", " ")}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                   <div>
                     <EventSettingSelect
@@ -569,42 +619,50 @@ export default function OrganizerPage() {
                   </div>
                 </div>
 
-                <div className="mt-4 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-3">
-                  {(
-                    [
-                      ["registrationOpenAt", "Registration opens"],
-                      ["registrationCloseAt", "Registration closes"],
-                      ["submissionOpenAt", "Submissions open"],
-                      ["submissionCloseAt", "Submission deadline"],
-                      ["judgingOpenAt", "Judging opens"],
-                      ["judgingCloseAt", "Judging closes"],
-                    ] as const
-                  ).map(([field, label]) => (
-                    <div key={field}>
-                      <label className="block text-xs font-medium tracking-wide text-muted">
-                        {label}
-                      </label>
-                      <input
-                        type="datetime-local"
-                        data-testid={`event-${field}`}
-                        defaultValue={toLocalInputValue(event[field])}
-                        onBlur={(e) => {
-                          if (!e.target.value) {
-                            return;
-                          }
-                          run(
-                            () =>
-                              api.patch(`/events/${eventId}`, {
-                                [field]: new Date(e.target.value).toISOString(),
-                              }),
-                            `${label} updated.`,
-                          );
-                        }}
-                        className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-                      />
-                    </div>
-                  ))}
-                </div>
+                {event.registrationOpenAt !== null ? (
+                  <div className="mt-4 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-3">
+                    {(
+                      [
+                        ["registrationOpenAt", "Registration opens"],
+                        ["registrationCloseAt", "Registration closes"],
+                        ["submissionOpenAt", "Submissions open"],
+                        ["submissionCloseAt", "Submission deadline"],
+                        ["judgingOpenAt", "Judging opens"],
+                        ["judgingCloseAt", "Judging closes"],
+                      ] as const
+                    ).map(([field, label]) => (
+                      <div key={field}>
+                        <label className="block text-xs font-medium tracking-wide text-muted">
+                          {label}
+                        </label>
+                        <input
+                          type="datetime-local"
+                          data-testid={`event-${field}`}
+                          defaultValue={toLocalInputValue(event[field])}
+                          onBlur={(e) => {
+                            if (!e.target.value) {
+                              return;
+                            }
+                            run(
+                              () =>
+                                api.patch(`/events/${eventId}`, {
+                                  [field]: new Date(e.target.value).toISOString(),
+                                }),
+                              `${label} updated.`,
+                            );
+                          }}
+                          className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-4 max-w-2xl text-xs leading-relaxed text-muted">
+                    This event is in manual mode: no registration/submission/judging dates were set
+                    at creation, so its status is driven entirely by the dropdown above, not a
+                    clock. That choice is permanent for this event.
+                  </p>
+                )}
 
                 <div className="mt-4 max-w-2xl">
                   <label className="block text-xs font-medium tracking-wide text-muted">

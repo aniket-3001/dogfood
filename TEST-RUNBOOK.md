@@ -36,8 +36,17 @@ The required gate: unscored if missed. Auth, roles, events, teams, submissions, 
 - [ ] **Backend-enforced role model**: `Browser`
       Sign in as `organizer@`, `judge1@`, and `alice@` in turn (or three browser profiles at once). Each should see a different action set on the event page: organizer dashboard link, judge queue link, or team/submit links.
 
-- [ ] **Event creation**: `Browser`
-      As any signed-in user, `/events/new`. New events start hidden (`draft`): open the organizer dashboard's **Event settings** panel and move status to `submissions_open` to make it live.
+- [ ] **Event creation, two lifecycle modes (FR-EVT-06)**: `Browser`
+      As any signed-in user, `/events/new`. Pick **Automatic** (fill in all six registration/submission/judging dates, all required to be in the future; status then tracks them on its own) or **Manual** (leave the dates out; move status by hand from the organizer dashboard). Every event starts hidden (`draft`) regardless of mode. In automatic mode, the organizer dashboard shows a status badge with no editable dropdown, plus a one-time **Make public** button (`draft -> registration_open`) since nothing else moves `status` off `draft`. In manual mode, the dashboard shows the full editable status dropdown instead (with `results_published` excluded, since that's set only by the dedicated Publish button). See FR-EVT-06 in REQUIREMENTS.md for the complete rule set; `scripts/acceptance-check.mjs`'s T5 tier automates the whole state machine below.
+
+- [ ] **Lifecycle mode is permanent (FR-EVT-06)**: `API only`
+      `PATCH` an automatic-mode event nulling out any of the six dates, or a manual-mode event setting any of them: both return `409 LIFECYCLE_MODE_LOCKED`. The three date pairs are all-or-none at creation too: supplying some but not all six returns `400 VALIDATION_ERROR`.
+
+- [ ] **Manual mode: forward-only status once real data exists (FR-EVT-06)**: `API only`
+      Team formation, submissions, judge assignment, and scoring are each gated on the event's current `status` (`registration_open`, `submissions_open`, `judging` respectively), not on any timestamp. Reverting `status` backward is allowed only while there's nothing to lose: once a submission exists, reverting to `draft`/`registration_open` returns `409 SUBMISSIONS_EXIST`; once a score or pairwise comparison exists, reverting past `submissions_open` returns `409 JUDGING_STARTED`.
+
+- [ ] **Publish and archive, both modes (FR-EVT-06)**: `API only`
+      Setting `status: "results_published"` directly via `PATCH /events/:id` is always rejected (`409 USE_PUBLISH_ENDPOINT`) — only `POST .../results/publish` can set it, and (in manual mode) only once `status` is already `judging`. `status: "archived"` is rejected unless the event is currently `results_published` (`409 RESULTS_NOT_PUBLISHED` otherwise). Once archived, every further status change is rejected (`409 EVENT_ARCHIVED`) — it's a terminal state in both modes.
 
 - [ ] **Tracks**: `Browser`
       Organizer dashboard → **Add a track**.
@@ -62,7 +71,7 @@ The required gate: unscored if missed. Auth, roles, events, teams, submissions, 
       Join a 5th distinct account to a team that already has 4 members: should be rejected, not silently accepted.
 
 - [ ] **Draft → submit lifecycle**: `Browser`
-      `/events/:id/submit`: save a draft, edit it, then **Submit for judging**. Fields lock once submitted.
+      `/events/:id/submit`: pick a track and save a draft, edit it, then **Submit for judging**. Fields lock once submitted. The track itself is chosen only once, at creation: reopening an existing draft/submission shows it as a locked, read-only label instead of a `<select>`, since track-scoped judge assignment depends on it never silently changing underneath an assignment.
 
 - [ ] **Deadline enforcement (server-side)**: `API only`
       Dashboard doesn't expose deadline editing yet; create an event via `curl` with `submissionCloseAt` a few seconds out, wait, then try to submit. Should be a clean 409, not a 500.
@@ -74,7 +83,7 @@ The required gate: unscored if missed. Auth, roles, events, teams, submissions, 
       `POST /events` (or `PATCH` an existing one) with `judgingOpenAt` earlier than `submissionCloseAt`: should be a clean `400 VALIDATION_ERROR`, checked against the merged/effective values on update, not just whichever field the request happened to touch.
 
 - [ ] **Status badge reflects reality, not a stale label (FR-EVT-05)**: `API only`
-      Create an event with `status: "registration_open"` but `submissionOpenAt` already in the past: the response's `displayStatus` should say `submissions_open` regardless of what `status` was set to. `draft`/`results_published`/`archived` always pass through unchanged in both fields, since those are genuinely organizer-triggered, not derived.
+      Automatic-mode events only: create one with `registrationOpenAt` in the future and `submissionOpenAt` already past it (both still future at creation, per FR-EVT-06's own check): the response's `displayStatus` should say `submissions_open` once real time passes `submissionOpenAt`, regardless of the stored `status` column. `draft`/`results_published`/`archived` always pass through unchanged in both fields, since those are genuinely organizer-triggered, not derived. Manual-mode events have no such derivation: `displayStatus` always equals `status` exactly, since there are no dates to compute from.
 
 - [ ] **Public gallery**: `Browser`
       Visit an event's page while signed out: submitted projects with an open gallery should be visible; drafts never are.
