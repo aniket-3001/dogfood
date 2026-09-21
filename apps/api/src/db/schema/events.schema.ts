@@ -115,15 +115,26 @@ export const judgeTrackScopes = pgTable("judge_track_scopes", {
     .references(() => tracks.id, { onDelete: "cascade" }),
 });
 
-export const prizes = pgTable("prizes", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  eventId: uuid("event_id")
-    .notNull()
-    .references(() => events.id, { onDelete: "cascade" }),
-  trackId: uuid("track_id").references(() => tracks.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  description: text("description").notNull().default(""),
-});
+// Requested explicitly, after finding the system silently assumed exactly
+// one winner per prize: winnerCount is how many ranked entries within this
+// prize's scope (its track's rank if trackId is set, the event's overall
+// rank if null) actually win it — e.g. "top 3 in AI/ML" or "top 3 overall"
+// for a single-track event. Defaults to 1, preserving the prior implicit
+// behavior for every existing prize.
+export const prizes = pgTable(
+  "prizes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    trackId: uuid("track_id").references(() => tracks.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    winnerCount: integer("winner_count").notNull().default(1),
+  },
+  (table) => [check("prizes_winner_count_positive", sql`${table.winnerCount} >= 1`)],
+);
 
 export const customQuestions = pgTable("custom_questions", {
   id: uuid("id").primaryKey().defaultRandom(),

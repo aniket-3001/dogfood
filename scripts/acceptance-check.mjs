@@ -1266,10 +1266,26 @@ async function main() {
   // judge the organizer onto it, same pattern windowEvent/pairwiseEvent
   // already use, rather than re-scoping judge1 onto a second track.
   await organizer.post(`/events/${eventId}/judges/self`, { trackIds: [gateTrack.body.id] });
+  // Found live: a self-judging organizer holds *two* eventRoles rows for
+  // this event (organizer and judge). The event page's dashboard-link
+  // logic used to read only the first via `.find()`, so one of the two
+  // links silently disappeared depending on row order — this is the data
+  // half of that check (both roles genuinely present server-side); the
+  // frontend fix itself isn't exercisable from this API-only script.
+  const meAfterSelfJudge = await organizer.get("/users/me");
+  const myRolesHere =
+    meAfterSelfJudge.body?.eventRoles?.filter((r) => r.eventId === eventId).map((r) => r.role) ??
+    [];
+  record(
+    "T1",
+    "Self-judging organizer holds both organizer and judge roles for the event",
+    myRolesHere.includes("organizer") && myRolesHere.includes("judge"),
+    `roles=${JSON.stringify(myRolesHere)}`,
+  );
   await organizer.post(`/events/${eventId}/judging/assignments`, {
     strategy: "manual",
     submissionIds: [gateSub.body.id],
-    judgeUserIds: [(await organizer.get("/users/me")).body.id],
+    judgeUserIds: [meAfterSelfJudge.body?.id],
   });
   const gateQueue = await organizer.get(`/events/${eventId}/judging/queue`);
   const gateEntry = gateQueue.body?.find((q) => q.submission.id === gateSub.body.id);
@@ -1328,6 +1344,167 @@ async function main() {
     if (r.status === 429) sawRateLimit = true;
   }
   record("T3", "Sign-in rate limit triggers 429", sawRateLimit);
+
+  // --- T3: track-wise results + prize winnerCount (FR-RESULT, FR-EVT-01) ----
+  // Requested directly, with a real reproduction: a rubric's own rankings
+  // are event-wide (one scale, every submission ranked together
+  // regardless of track), which is a genuinely correct "overall" ranking
+  // but had no per-track breakdown anywhere -- and prizes silently
+  // assumed exactly one winner each, with no way to configure more.
+  const trEvent = await createAutomaticEvent(organizer, {
+    slug: `${slug}-track-results`,
+    name: "Track Results Test Event",
+    timezone: "UTC",
+    registrationOpenAt: isoDaysAgo(1),
+    registrationCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysFromNow(5),
+    submissionCloseAt: isoDaysFromNow(6),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
+  });
+  const trTrackA = await organizer.post(`/events/${trEvent.body.id}/tracks`, {
+    name: "Track A",
+    description: "",
+  });
+  const trTrackB = await organizer.post(`/events/${trEvent.body.id}/tracks`, {
+    name: "Track B",
+    description: "",
+  });
+  const trPrizeA = await organizer.post(`/events/${trEvent.body.id}/prizes`, {
+    name: "Track A Runner-ups",
+    trackId: trTrackA.body.id,
+    winnerCount: 2,
+  });
+  record(
+    "T3",
+    "Create prize with winnerCount > 1",
+    trPrizeA.status === 201 && trPrizeA.body?.winnerCount === 2,
+    `HTTP ${trPrizeA.status}, ${JSON.stringify(trPrizeA.body)}`,
+  );
+  const trPrizeDefault = await organizer.post(`/events/${trEvent.body.id}/prizes`, {
+    name: "Grand Prize",
+    trackId: null,
+  });
+  record(
+    "T3",
+    "Prize winnerCount defaults to 1 when omitted",
+    trPrizeDefault.status === 201 && trPrizeDefault.body?.winnerCount === 1,
+    `HTTP ${trPrizeDefault.status}, ${JSON.stringify(trPrizeDefault.body)}`,
+  );
+  const trPrizePatch = await organizer.patch(
+    `/events/${trEvent.body.id}/prizes/${trPrizeA.body.id}`,
+    { winnerCount: 3 },
+  );
+  record(
+    "T3",
+    "Update an existing prize's winnerCount",
+    trPrizePatch.status === 200 && trPrizePatch.body?.winnerCount === 3,
+    `HTTP ${trPrizePatch.status}`,
+  );
+
+  await organizer.post(`/events/${trEvent.body.id}/judging/rubrics`, {
+    name: "Main Rubric",
+    trackId: null,
+    scaleMin: 1,
+    scaleMax: 5,
+    criteria: [{ name: "Quality", description: "", weight: 1 }],
+  });
+  const trP1 = makeClient();
+  await trP1.login("participant1@hackpulse.local");
+  await trP1.post(`/events/${trEvent.body.id}/teams`, { name: "Track Results Team 1" });
+  const trP2 = makeClient();
+  await trP2.login("participant2@hackpulse.local");
+  await trP2.post(`/events/${trEvent.body.id}/teams`, { name: "Track Results Team 2" });
+  const trP3 = makeClient();
+  await trP3.login("participant4@hackpulse.local");
+  await trP3.post(`/events/${trEvent.body.id}/teams`, { name: "Track Results Team 3" });
+  await clearRace();
+  await organizer.patch(`/events/${trEvent.body.id}`, {
+    registrationCloseAt: new Date().toISOString(),
+    submissionOpenAt: new Date().toISOString(),
+  });
+  await clearRace();
+  async function trSubmit(client, trackId, name) {
+    const sub = await client.post(`/events/${trEvent.body.id}/submissions`, { trackId, name });
+    await client.post(`/submissions/${sub.body.id}/submit`);
+    return sub.body.id;
+  }
+  // Two submissions in Track A (scored 5 and 3, so B outranks A within the
+  // track), one in Track B (scored 4 -- higher raw score than either
+  // Track A entry, but that must not affect Track A's own ranking).
+  const trSubA1 = await trSubmit(trP1, trTrackA.body.id, "Track A Entry 1");
+  const trSubA2 = await trSubmit(trP2, trTrackA.body.id, "Track A Entry 2");
+  const trSubB1 = await trSubmit(trP3, trTrackB.body.id, "Track B Entry 1");
+
+  await clearRace();
+  await organizer.patch(`/events/${trEvent.body.id}`, {
+    submissionCloseAt: new Date().toISOString(),
+    judgingOpenAt: new Date().toISOString(),
+  });
+  await clearRace();
+  const trSelfJudge = await organizer.post(`/events/${trEvent.body.id}/judges/self`, {
+    trackIds: [trTrackA.body.id, trTrackB.body.id],
+  });
+  const trMe = await organizer.get("/users/me");
+  const trAssign = await organizer.post(`/events/${trEvent.body.id}/judging/assignments`, {
+    strategy: "manual",
+    submissionIds: [trSubA1, trSubA2, trSubB1],
+    judgeUserIds: [trMe.body?.id],
+  });
+  record(
+    "T3",
+    "Track results setup: self-judge and assign",
+    trSelfJudge.status === 201 && trAssign.status === 201 && trAssign.body?.created?.length === 3,
+    `selfJudge=${trSelfJudge.status}, assign=${trAssign.status}, ${JSON.stringify(trAssign.body)}`,
+  );
+  const trQueue = await organizer.get(`/events/${trEvent.body.id}/judging/queue`);
+  const trRubric = await organizer.get(`/events/${trEvent.body.id}/judging/rubrics`);
+  const trCriterionId = trRubric.body?.[0]?.criteria?.[0]?.id;
+  const trScoreBySub = { [trSubA1]: 5, [trSubA2]: 3, [trSubB1]: 4 };
+  for (const entry of trQueue.body ?? []) {
+    const value = trScoreBySub[entry.submission?.id];
+    await organizer.put(`/judging/scores/${entry.assignment.id}`, {
+      criterionScores: [{ rubricCriterionId: trCriterionId, value }],
+    });
+    await organizer.post(`/judging/scores/${entry.assignment.id}/submit`);
+  }
+  await clearRace();
+  await organizer.patch(`/events/${trEvent.body.id}`, { judgingCloseAt: new Date().toISOString() });
+  await clearRace();
+  const trPublish = await organizer.post(`/events/${trEvent.body.id}/results/publish`);
+  record(
+    "T3",
+    "Track results setup: publish",
+    trPublish.status === 200 || trPublish.status === 201,
+    `HTTP ${trPublish.status}, ${JSON.stringify(trPublish.body)}`,
+  );
+
+  const trResults = await organizer.get(`/events/${trEvent.body.id}/results`);
+  const trRubricResult = trResults.body?.rubricResults?.[0];
+  const trOverall = trRubricResult?.rankings ?? [];
+  const trTrackAResult = trRubricResult?.trackRankings?.find((t) => t.trackId === trTrackA.body.id);
+  const trTrackBResult = trRubricResult?.trackRankings?.find((t) => t.trackId === trTrackB.body.id);
+  record(
+    "T3",
+    "Overall ranking puts the highest raw score (Track B entry, 4) above the lower Track A entry (3)",
+    trOverall.find((r) => r.submissionId === trSubB1)?.rank <
+      trOverall.find((r) => r.submissionId === trSubA2)?.rank,
+    `overall=${JSON.stringify(trOverall)}`,
+  );
+  record(
+    "T3",
+    "Track A's own ranking has exactly its 2 entries, correctly ordered by score (A1 beats A2), with Track B's entry excluded",
+    trTrackAResult?.rankings?.length === 2 &&
+      trTrackAResult.rankings.find((r) => r.submissionId === trSubA1)?.rank === 1 &&
+      trTrackAResult.rankings.find((r) => r.submissionId === trSubA2)?.rank === 2,
+    `trackA=${JSON.stringify(trTrackAResult)}`,
+  );
+  record(
+    "T3",
+    "Track B's ranking contains only Track B's own submission",
+    trTrackBResult?.rankings?.length === 1 && trTrackBResult.rankings[0]?.submissionId === trSubB1,
+    `trackB=${JSON.stringify(trTrackBResult)}`,
+  );
 
   // --- T4: Webhooks, certificates, judge record, widget, bulk archive -------
   const webhook = await organizer.post(`/events/${eventId}/webhooks`, {

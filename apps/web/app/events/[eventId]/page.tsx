@@ -15,20 +15,17 @@ import {
 } from "../../../components/ui";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
+import {
+  computePlacements,
+  computeWonPrizes,
+  type Placement,
+  type ResultsResponse,
+} from "../../../lib/results";
 
 interface VoteTallyRow {
   submissionId: string;
   totalVotes: number;
   voterCount: number;
-}
-
-interface RankingRow {
-  submissionId: string;
-  rank: number;
-}
-interface ResultsResponse {
-  rubricResults: { rubricName: string; rankings: RankingRow[] }[];
-  pairwiseResults: { trackName: string; rankings: RankingRow[] }[];
 }
 
 export default function EventPage() {
@@ -44,7 +41,8 @@ export default function EventPage() {
   const [trackFilter, setTrackFilter] = useState("");
   const [tagFilter, setTagFilter] = useState("");
   const [allTags, setAllTags] = useState<string[]>([]);
-  const [wonIn, setWonIn] = useState<string[]>([]);
+  const [placements, setPlacements] = useState<Placement[]>([]);
+  const [wonPrizes, setWonPrizes] = useState<string[]>([]);
   const searchDebounceRef = useRef<number | null>(null);
 
   const loadGallery = (opts: { search: string; track: string; tag: string }) => {
@@ -116,14 +114,20 @@ export default function EventPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, trackFilter, tagFilter]);
 
-  // No prize is ever linked to a submission in the data model, so "won"
-  // is derived here as rank 1 in a published result set. A separate effect
-  // keyed on [eventId, event, user]: the auth session resolves async,
-  // often after the event fetch, so folding this into that effect would
-  // silently skip it whenever user was still null on the first run.
+  // Requested explicitly, on both counts: (1) every participant should see
+  // their placement once results publish, not just whoever came first --
+  // "won" used to be derived purely as rank 1 in a result set, so ranks 2+
+  // got nothing at all; (2) a prize win is a separate fact, driven by each
+  // prize's own winnerCount (top N within its track, or overall if
+  // trackId is null) matched against `prizes` (already loaded above), not
+  // hardcoded to "rank 1 wins." A separate effect keyed on
+  // [eventId, event, user, prizes]: the auth session resolves async, often
+  // after the event fetch, so folding this into that effect would silently
+  // skip it whenever user was still null on the first run.
   useEffect(() => {
     if (!user || !event || event.status !== "results_published") {
-      setWonIn([]);
+      setPlacements([]);
+      setWonPrizes([]);
       return;
     }
     let cancelled = false;
@@ -135,27 +139,26 @@ export default function EventPage() {
         return;
       }
       const mineIds = new Set(mine.map((s) => s.id));
-      const wins = [
-        ...results.rubricResults
-          .filter((r) => r.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)))
-          .map((r) => r.rubricName),
-        ...results.pairwiseResults
-          .filter((p) => p.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)))
-          .map((p) => p.trackName),
-      ];
-      setWonIn(wins);
+      const myPlacements = computePlacements(mineIds, results);
+      setPlacements(myPlacements);
+      setWonPrizes(computeWonPrizes(myPlacements, prizes).map((prize) => prize.name));
     });
     return () => {
       cancelled = true;
     };
-  }, [eventId, event, user]);
+  }, [eventId, event, user, prizes]);
 
-  const role = user?.eventRoles.find((r) => r.eventId === eventId)?.role;
-  // isAdmin doesn't satisfy this: an admin only gets the organizer
+  // Found live: a self-judging organizer holds *two* eventRoles rows for
+  // this event (organizer and judge), but `.find()` only ever returns the
+  // first one, so one of their two dashboard links silently disappeared
+  // depending on row order. Checked independently instead — both buttons
+  // show whenever both roles apply.
+  // isAdmin doesn't satisfy either check: an admin only gets the organizer
   // dashboard link for events they actually organize, same as anyone else.
   // See apps/api/src/common/auth/is-event-organizer.ts.
-  const isOrganizer = role === "organizer";
-  const isJudge = role === "judge";
+  const myEventRoles = user?.eventRoles.filter((r) => r.eventId === eventId) ?? [];
+  const isOrganizer = myEventRoles.some((r) => r.role === "organizer");
+  const isJudge = myEventRoles.some((r) => r.role === "judge");
 
   if (error) {
     return <p className="text-sm text-danger">{error}</p>;
@@ -171,13 +174,29 @@ export default function EventPage() {
         name={event.name}
         className="mb-6 h-48 rounded-xl border border-line sm:h-64"
       />
-      {wonIn.length > 0 && (
+      {wonPrizes.length > 0 && (
         <div
           data-testid="win-banner"
           className="mb-6 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm leading-relaxed text-ink"
         >
-          Congratulations! Your team placed <strong>#1</strong> in{" "}
-          <strong>{wonIn.join(", ")}</strong>.
+          Congratulations! Your team won <strong>{wonPrizes.join(", ")}</strong>.
+        </div>
+      )}
+      {placements.length > 0 && (
+        <div
+          data-testid="placement-banner"
+          className="mb-6 rounded-lg border border-line bg-surface-alt px-4 py-3 text-sm leading-relaxed text-ink"
+        >
+          Your placement:{" "}
+          {placements.map((p, i) => (
+            <span key={p.label}>
+              {i > 0 && ", "}
+              <strong>
+                #{p.rank} of {p.total}
+              </strong>{" "}
+              in {p.label}
+            </span>
+          ))}
         </div>
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">

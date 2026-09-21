@@ -36,6 +36,9 @@ The required gate: unscored if missed. Auth, roles, events, teams, submissions, 
 - [ ] **Backend-enforced role model**: `Browser`
       Sign in as `organizer@`, `judge1@`, and `alice@` in turn (or three browser profiles at once). Each should see a different action set on the event page: organizer dashboard link, judge queue link, or team/submit links.
 
+- [ ] **Self-judging organizer sees both dashboard links (FR-JASSIGN-01)**: `Browser`
+      Organizer dashboard → **Judges** → invite yourself (or use **Assign judges** → self-judge). Back on the event page, both **Organizer dashboard** and **Judging queue** links show, not just one. Found live: `.find()` over the roles list only ever surfaced whichever of the two roles happened to come back first, so one link silently disappeared.
+
 - [ ] **Event creation, two lifecycle modes (FR-EVT-06)**: `Browser`
       As any signed-in user, `/events/new`. Pick **Automatic** (fill in all six registration/submission/judging dates, all required to be in the future; status then tracks them on its own) or **Manual** (leave the dates out; move status by hand from the organizer dashboard). Every event starts hidden (`draft`) regardless of mode. In automatic mode, the organizer dashboard shows a status badge with no editable dropdown, plus a one-time **Make public** button (`draft -> registration_open`) since nothing else moves `status` off `draft`. In manual mode, the dashboard shows the full editable status dropdown instead (with `results_published` excluded, since that's set only by the dedicated Publish button). See FR-EVT-06 in REQUIREMENTS.md for the complete rule set; `scripts/acceptance-check.mjs`'s T5 tier automates the whole state machine below.
 
@@ -59,6 +62,9 @@ The required gate: unscored if missed. Auth, roles, events, teams, submissions, 
 
 - [ ] **Prizes**: `Browser`
       Organizer dashboard → **Prizes**: add one event-wide and one scoped to a track. Both appear on the public event page.
+
+- [ ] **Prize winner count (FR-EVT-01)**: `Browser`
+      Adding a prize prompts for how many winners it has (defaults to 1). Set one to 3 ("top 3 in AI/ML"); an existing prize's winner count can also be edited inline afterward via the small number input next to it on the organizer dashboard. Direct API: `POST`/`PATCH .../prizes` accept `winnerCount` (integer, minimum 1).
 
 - [ ] **Custom questions**: `API only`
       No dashboard form yet; create and answer via `curl`. Backend enforces required questions at submit time.
@@ -167,6 +173,12 @@ Voting, comments, a results-publish gate, and the anti-abuse layer underneath al
 
 - [ ] **Publish blocked while a submission is unjudged (FR-RESULT-04)**: `Browser`
       On the organizer dashboard's Results tab, a submitted project with no completed score/comparison shows a warning banner naming it and disables **Publish results**. Score it (or delete/withdraw it), and the banner clears and the button re-enables. Direct API: `POST .../results/publish` returns `409` with `error.code: "UNJUDGED_SUBMISSIONS"` while any are outstanding; `GET .../results/unjudged` lists them by id and name.
+
+- [ ] **Track-wise results alongside overall (FR-RESULT-05)**: `Browser`
+      `/events/:id/results`, a rubric-mode event with 2+ tracks and a shared rubric: each rubric section shows an "Overall" table (every submission it scored, one scale) followed by one table per track, each independently ranked 1..N using the same scores. A track's table only ever contains that track's own submissions -- a strong submission in a different track doesn't affect another track's ranking. Found live: only the overall ranking existed anywhere before this.
+
+- [ ] **Every participant sees their placement; a prize win is separate (FR-RESULT-06)**: `Browser`
+      Once results publish, every participant with a submission -- not just whoever came first -- sees a placement banner on the event page ("#N of M in <label>", for Overall and each track they're in) and a matching item in the notifications bell. A prize win (rank at or better than that prize's `winnerCount`, within its own track or overall) shows as a separate, distinct banner/notification naming the prize. Found live: only rank 1 produced any notification at all, and it was worded as an unconditional "you won."
 
 - [ ] **Randomized ballot order**: `Browser`
       Open the vote page in two different browser profiles (or an incognito window): project order differs per voter, but stays the same for one voter across reloads.

@@ -1,22 +1,20 @@
 "use client";
 
-import type { Event, MyEventInvite, Submission } from "@hackpulse/shared";
+import type { Event, MyEventInvite, Prize, Submission } from "@hackpulse/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
+import {
+  computePlacements,
+  computeWonPrizes,
+  type Placement,
+  type ResultsResponse,
+} from "../lib/results";
 
 interface QueueEntry {
   assignment: { id: string; status: string };
-}
-interface RankingRow {
-  submissionId: string;
-  rank: number;
-}
-interface ResultsResponse {
-  rubricResults: { rubricName: string; rankings: RankingRow[] }[];
-  pairwiseResults: { trackName: string; rankings: RankingRow[] }[];
 }
 
 interface PendingItem {
@@ -25,11 +23,25 @@ interface PendingItem {
   eventName: string;
   count: number;
 }
+// Requested explicitly: every participant should hear their rank, whether
+// or not they won anything, not just the one team that happened to place
+// first. Separate from WinItem below by design -- a placement is always
+// true once results publish, a prize win is a distinct, rarer fact about
+// the same result.
+interface RankItem {
+  kind: "rank";
+  eventId: string;
+  eventName: string;
+  placements: Placement[];
+}
+// Requested explicitly: winning an actual configured prize (rank <= that
+// prize's winnerCount, within its track or overall) is worth a separate,
+// more specific notification than the general rank one above.
 interface WinItem {
   kind: "win";
   eventId: string;
   eventName: string;
-  wonIn: string[];
+  prizeNames: string[];
 }
 interface InviteItem {
   kind: "invite";
@@ -40,7 +52,7 @@ interface InviteItem {
   trackNames: string[];
   invitedByName: string;
 }
-type NotificationItem = PendingItem | WinItem | InviteItem;
+type NotificationItem = PendingItem | RankItem | WinItem | InviteItem;
 
 // Consolidates "pending judging" and "you won" into one place reachable
 // from every page, instead of each living as a page-specific banner a
@@ -106,36 +118,46 @@ export function NotificationsBell() {
         invitesPromise,
       ]);
 
-      const winResults = await Promise.all(
+      // Requested explicitly, on both counts: (1) every participant should
+      // hear their rank once results publish, not just whoever came first
+      // -- previously only rank === 1 produced anything at all; (2) a
+      // prize win is a separate fact from a placement, driven by each
+      // prize's own winnerCount (top N within its track, or overall if
+      // trackId is null), not hardcoded to "rank 1 wins."
+      const placementResults = await Promise.all(
         publishedMine.map(async (event) => {
-          const mine = await api
-            .get<Submission[]>(`/events/${event.id}/submissions/mine`)
-            .catch(() => []);
-          if (mine.length === 0) {
-            return null;
-          }
-          const results = await api
-            .get<ResultsResponse>(`/events/${event.id}/results`)
-            .catch(() => null);
-          if (!results) {
-            return null;
+          const [mine, results, prizes] = await Promise.all([
+            api.get<Submission[]>(`/events/${event.id}/submissions/mine`).catch(() => []),
+            api.get<ResultsResponse>(`/events/${event.id}/results`).catch(() => null),
+            api.get<Prize[]>(`/events/${event.id}/prizes`).catch(() => [] as Prize[]),
+          ]);
+          if (mine.length === 0 || !results) {
+            return { rankItem: null, winItem: null };
           }
           const mineIds = new Set(mine.map((s) => s.id));
-          const wonIn = [
-            ...results.rubricResults
-              .filter((r) =>
-                r.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)),
-              )
-              .map((r) => r.rubricName),
-            ...results.pairwiseResults
-              .filter((p) =>
-                p.rankings.some((row) => row.rank === 1 && mineIds.has(row.submissionId)),
-              )
-              .map((p) => p.trackName),
-          ];
-          return wonIn.length > 0
-            ? ({ kind: "win", eventId: event.id, eventName: event.name, wonIn } as WinItem)
-            : null;
+          const placements = computePlacements(mineIds, results);
+          const wonPrizeNames = computeWonPrizes(placements, prizes).map((prize) => prize.name);
+
+          return {
+            rankItem:
+              placements.length > 0
+                ? ({
+                    kind: "rank",
+                    eventId: event.id,
+                    eventName: event.name,
+                    placements,
+                  } as RankItem)
+                : null,
+            winItem:
+              wonPrizeNames.length > 0
+                ? ({
+                    kind: "win",
+                    eventId: event.id,
+                    eventName: event.name,
+                    prizeNames: wonPrizeNames,
+                  } as WinItem)
+                : null,
+          };
         }),
       );
 
@@ -151,7 +173,8 @@ export function NotificationsBell() {
             invitedByName: inv.invitedByName,
           })),
           ...pendingResults.filter((r): r is PendingItem => r !== null),
-          ...winResults.filter((r): r is WinItem => r !== null),
+          ...placementResults.map((r) => r.winItem).filter((r): r is WinItem => r !== null),
+          ...placementResults.map((r) => r.rankItem).filter((r): r is RankItem => r !== null),
         ]);
       }
     }
@@ -281,25 +304,45 @@ export function NotificationsBell() {
                     </div>
                   );
                 }
-                return item.kind === "judging" ? (
+                if (item.kind === "judging") {
+                  return (
+                    <Link
+                      key={`judging-${item.eventId}`}
+                      href={`/events/${item.eventId}/judge`}
+                      onClick={() => setOpen(false)}
+                      className="block rounded-md p-2.5 text-sm leading-relaxed hover:bg-surface-alt"
+                    >
+                      <strong>{item.count}</strong> submission{item.count === 1 ? "" : "s"} waiting
+                      for your review in <strong>{item.eventName}</strong>
+                    </Link>
+                  );
+                }
+                if (item.kind === "win") {
+                  return (
+                    <Link
+                      key={`win-${item.eventId}`}
+                      href={`/events/${item.eventId}`}
+                      onClick={() => setOpen(false)}
+                      className="block rounded-md p-2.5 text-sm leading-relaxed hover:bg-surface-alt"
+                    >
+                      You won <strong>{item.prizeNames.join(", ")}</strong> at{" "}
+                      <strong>{item.eventName}</strong>
+                    </Link>
+                  );
+                }
+                // "rank" -- shown to every participant with a published
+                // result, whatever the placement, not just prize winners.
+                return (
                   <Link
-                    key={`judging-${item.eventId}`}
-                    href={`/events/${item.eventId}/judge`}
+                    key={`rank-${item.eventId}`}
+                    href={`/events/${item.eventId}/results`}
                     onClick={() => setOpen(false)}
                     className="block rounded-md p-2.5 text-sm leading-relaxed hover:bg-surface-alt"
                   >
-                    <strong>{item.count}</strong> submission{item.count === 1 ? "" : "s"} waiting
-                    for your review in <strong>{item.eventName}</strong>
-                  </Link>
-                ) : (
-                  <Link
-                    key={`win-${item.eventId}`}
-                    href={`/events/${item.eventId}`}
-                    onClick={() => setOpen(false)}
-                    className="block rounded-md p-2.5 text-sm leading-relaxed hover:bg-surface-alt"
-                  >
-                    Your team placed <strong>#1</strong> in <strong>{item.wonIn.join(", ")}</strong>{" "}
-                    at <strong>{item.eventName}</strong>
+                    Results are in for <strong>{item.eventName}</strong>:{" "}
+                    {item.placements
+                      .map((p) => `#${p.rank} of ${p.total} in ${p.label}`)
+                      .join(", ")}
                   </Link>
                 );
               })
