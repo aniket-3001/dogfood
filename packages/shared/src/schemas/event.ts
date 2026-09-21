@@ -104,13 +104,21 @@ export const CreateTrackInput = Track.omit({ id: true, eventId: true });
 export type CreateTrackInput = z.infer<typeof CreateTrackInput>;
 
 // FR-EVT-01 — configurable per event, optionally scoped to one track
-// (event-wide when trackId is null).
+// (event-wide when trackId is null). winnerCount: requested explicitly,
+// after finding the system silently assumed exactly one winner per prize
+// — how many ranked entries within this prize's scope (that track's rank,
+// or the event's overall rank if trackId is null) actually win it, e.g.
+// "top 3 in AI/ML" or "top 3 overall" for a single-track event.
 export const CreatePrizeInput = z.object({
   trackId: z.string().uuid().nullable().default(null),
   name: z.string().min(1),
   description: z.string().default(""),
+  winnerCount: z.number().int().min(1).default(1),
 });
 export type CreatePrizeInput = z.infer<typeof CreatePrizeInput>;
+
+export const UpdatePrizeInput = CreatePrizeInput.partial();
+export type UpdatePrizeInput = z.infer<typeof UpdatePrizeInput>;
 
 export const Prize = z.object({
   id: z.string().uuid(),
@@ -118,6 +126,7 @@ export const Prize = z.object({
   trackId: z.string().uuid().nullable(),
   name: z.string(),
   description: z.string(),
+  winnerCount: z.number().int(),
 });
 export type Prize = z.infer<typeof Prize>;
 

@@ -12,11 +12,17 @@ interface RubricRanking {
   normalizedMean: string;
   rank: number;
 }
+interface TrackRanking {
+  trackId: string;
+  trackName: string;
+  rankings: RubricRanking[];
+}
 interface RubricResult {
   rubricId: string;
   rubricName: string;
   trackId: string | null;
   rankings: RubricRanking[];
+  trackRankings: TrackRanking[];
 }
 interface PairwiseRanking {
   submissionId: string;
@@ -105,7 +111,8 @@ export default function ResultsPage() {
       {results.rubricResults.map((r) => (
         <section key={r.rubricId} id={`rubric-${r.rubricId}`} className="scroll-mt-4">
           <h2 className="text-h2 font-semibold text-ink">{r.rubricName}</h2>
-          <table className="mt-3 w-full max-w-lg text-sm">
+          <h3 className="mt-4 text-sm font-semibold tracking-wide text-muted">Overall</h3>
+          <table className="mt-2 w-full max-w-lg text-sm">
             <thead>
               <tr className="text-left text-muted">
                 <th className="pb-1">Rank</th>
@@ -125,6 +132,36 @@ export default function ResultsPage() {
               ))}
             </tbody>
           </table>
+
+          {/* Requested explicitly: the overall ranking above ranks every
+              submission on one scale regardless of track, but says
+              nothing about how a submission placed within its own track
+              -- the same underlying scores, re-ranked per track. */}
+          {r.trackRankings.map((t) => (
+            <div key={t.trackId} className="mt-6">
+              <h3 className="text-sm font-semibold tracking-wide text-muted">{t.trackName}</h3>
+              <table className="mt-2 w-full max-w-lg text-sm">
+                <thead>
+                  <tr className="text-left text-muted">
+                    <th className="pb-1">Track rank</th>
+                    <th className="pb-1">Submission</th>
+                    <th className="pb-1">Raw</th>
+                    <th className="pb-1">Normalized</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {t.rankings.map((row) => (
+                    <tr key={row.submissionId} className="border-t border-line">
+                      <td className="py-1">{row.rank}</td>
+                      <td className="py-1 font-mono text-xs">{row.submissionId.slice(0, 8)}</td>
+                      <td className="py-1">{Number(row.rawMean).toFixed(2)}</td>
+                      <td className="py-1">{Number(row.normalizedMean).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
         </section>
       ))}
 

@@ -211,6 +211,7 @@ export default function OrganizerPage() {
   const [trackName, setTrackName] = useState("");
   const [prizeName, setPrizeName] = useState("");
   const [prizeTrackId, setPrizeTrackId] = useState("");
+  const [prizeWinnerCount, setPrizeWinnerCount] = useState(1);
   const [judgeEmail, setJudgeEmail] = useState("");
   const [organizerEmail, setOrganizerEmail] = useState("");
   const [judgeTrackIds, setJudgeTrackIds] = useState<string[]>([]);
@@ -1170,10 +1171,16 @@ export default function OrganizerPage() {
                   api.post(`/events/${eventId}/prizes`, {
                     name: prizeName,
                     trackId: prizeTrackId || null,
+                    winnerCount: prizeWinnerCount,
                   }),
                 `Prize "${prizeName}" added.`,
-              );
+              ).then((ok) => {
+                if (ok) {
+                  loadPrizes();
+                }
+              });
               setPrizeName("");
+              setPrizeWinnerCount(1);
             }}
             className="mt-3 flex flex-wrap items-end gap-3"
           >
@@ -1206,6 +1213,24 @@ export default function OrganizerPage() {
                 ))}
               </select>
             </div>
+            <div>
+              <label className="block text-xs font-medium tracking-wide text-muted">Winners</label>
+              {/* Requested explicitly: the system silently assumed exactly
+                  one winner per prize. Defaults to 1 (that same prior
+                  behavior) but an organizer can set e.g. 3 for "top 3 in
+                  AI/ML" or "top 3 overall" (single-track events, Track
+                  left as Overall). */}
+              <input
+                required
+                type="number"
+                min={1}
+                step={1}
+                data-testid="prize-winner-count"
+                value={prizeWinnerCount}
+                onChange={(e) => setPrizeWinnerCount(Math.max(1, Number(e.target.value) || 1))}
+                className="mt-1 w-20 rounded-md border border-line px-3 py-2 text-sm"
+              />
+            </div>
             <button
               type="submit"
               data-testid="prize-add-submit"
@@ -1214,7 +1239,7 @@ export default function OrganizerPage() {
               Add
             </button>
           </form>
-          <ul data-testid="prize-list" className="mt-3 space-y-1 text-sm text-muted">
+          <ul data-testid="prize-list" className="mt-3 space-y-2 text-sm text-muted">
             {prizes.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2">
                 <span>
@@ -1223,40 +1248,74 @@ export default function OrganizerPage() {
                     ? ` (${tracks.find((t) => t.id === p.trackId)?.name ?? "track"})`
                     : " (overall)"}
                 </span>
-                <button
-                  type="button"
-                  data-testid={`prize-remove-${p.id}`}
-                  onClick={() => {
-                    ask(`Remove prize "${p.name}"?`, () => {
-                      run(
-                        () => api.delete(`/events/${eventId}/prizes/${p.id}`),
-                        `Prize "${p.name}" removed.`,
-                      ).then((ok) => {
-                        if (ok) {
-                          scheduleUndo(() => {
-                            api
-                              .post(`/events/${eventId}/prizes`, {
-                                name: p.name,
-                                trackId: p.trackId,
-                              })
-                              .then(() => {
-                                setStatus(`Prize "${p.name}" restored.`);
-                                loadPrizes();
-                              })
-                              .catch((err) =>
-                                setError(
-                                  err instanceof ApiError ? err.message : "Failed to restore",
-                                ),
-                              );
-                          });
+                <span className="flex items-center gap-2">
+                  <label className="flex items-center gap-1 text-xs">
+                    Winners
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      data-testid={`prize-winner-count-${p.id}`}
+                      defaultValue={p.winnerCount}
+                      onBlur={(e) => {
+                        const value = Math.max(1, Number(e.target.value) || 1);
+                        if (value === p.winnerCount) {
+                          return;
                         }
+                        run(
+                          () =>
+                            api.patch(`/events/${eventId}/prizes/${p.id}`, {
+                              winnerCount: value,
+                            }),
+                          `"${p.name}" now has ${value} winner${value === 1 ? "" : "s"}.`,
+                        ).then((ok) => {
+                          if (ok) {
+                            loadPrizes();
+                          } else {
+                            e.target.value = String(p.winnerCount);
+                          }
+                        });
+                      }}
+                      className="w-14 rounded-md border border-line px-2 py-1 text-xs"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    data-testid={`prize-remove-${p.id}`}
+                    onClick={() => {
+                      ask(`Remove prize "${p.name}"?`, () => {
+                        run(
+                          () => api.delete(`/events/${eventId}/prizes/${p.id}`),
+                          `Prize "${p.name}" removed.`,
+                        ).then((ok) => {
+                          if (ok) {
+                            loadPrizes();
+                            scheduleUndo(() => {
+                              api
+                                .post(`/events/${eventId}/prizes`, {
+                                  name: p.name,
+                                  trackId: p.trackId,
+                                  winnerCount: p.winnerCount,
+                                })
+                                .then(() => {
+                                  setStatus(`Prize "${p.name}" restored.`);
+                                  loadPrizes();
+                                })
+                                .catch((err) =>
+                                  setError(
+                                    err instanceof ApiError ? err.message : "Failed to restore",
+                                  ),
+                                );
+                            });
+                          }
+                        });
                       });
-                    });
-                  }}
-                  className="rounded-md border border-line bg-paper px-2 text-xs font-medium text-muted hover:bg-surface-alt"
-                >
-                  ✕
-                </button>
+                    }}
+                    className="rounded-md border border-line bg-paper px-2 text-xs font-medium text-muted hover:bg-surface-alt"
+                  >
+                    ✕
+                  </button>
+                </span>
               </li>
             ))}
           </ul>

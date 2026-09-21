@@ -1,5 +1,5 @@
-import { CreatePrizeInput } from "@hackpulse/shared";
-import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
+import { CreatePrizeInput, UpdatePrizeInput } from "@hackpulse/shared";
+import { Body, Controller, Delete, Get, Param, Patch, Post } from "@nestjs/common";
 
 import { Public } from "../common/decorators/public.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
@@ -23,6 +23,16 @@ export class PrizesController {
   @Public()
   list(@Param("eventId") eventId: string) {
     return this.prizes.listForEvent(eventId);
+  }
+
+  @Patch(":prizeId")
+  @Roles("organizer")
+  update(
+    @Param("eventId") eventId: string,
+    @Param("prizeId") prizeId: string,
+    @Body(new ZodValidationPipe(UpdatePrizeInput)) body: UpdatePrizeInput,
+  ) {
+    return this.prizes.update(eventId, prizeId, body);
   }
 
   @Delete(":prizeId")

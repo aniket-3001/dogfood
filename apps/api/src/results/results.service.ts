@@ -37,15 +37,71 @@ export class ResultsService {
     private readonly webhooks: WebhooksService,
   ) {}
 
+  // Requested explicitly: a rubric's own rankings are always event-wide
+  // (one z-score scale, ranked together, regardless of which track a
+  // submission entered) — genuinely correct as an "overall" ranking, but
+  // there was no per-track breakdown of that same data anywhere. Derived
+  // here from the already-computed normalizedMean, not stored separately:
+  // re-grouping and re-ranking (1..N within each track, using the exact
+  // same score that produced the overall rank) needs no schema change and
+  // stays consistent with the overall ranking by construction, since
+  // they're the same underlying numbers.
+  private async computeTrackRankings(
+    eventId: string,
+    rankings: { submissionId: string; rawMean: string; normalizedMean: string; rank: number }[],
+  ) {
+    if (rankings.length === 0) {
+      return [];
+    }
+    const submissionTracks = await this.db
+      .select({ id: submissions.id, trackId: submissions.trackId })
+      .from(submissions)
+      .innerJoin(teams, eq(teams.id, submissions.teamId))
+      .where(eq(teams.eventId, eventId));
+    const trackIdBySubmission = new Map(submissionTracks.map((s) => [s.id, s.trackId]));
+
+    const eventTracks = await this.db.select().from(tracks).where(eq(tracks.eventId, eventId));
+    const trackNameById = new Map(eventTracks.map((t) => [t.id, t.name]));
+
+    const byTrack = new Map<string, typeof rankings>();
+    for (const row of rankings) {
+      const trackId = trackIdBySubmission.get(row.submissionId);
+      if (!trackId) {
+        continue;
+      }
+      const group = byTrack.get(trackId) ?? [];
+      group.push(row);
+      byTrack.set(trackId, group);
+    }
+
+    return (
+      [...byTrack.entries()]
+        .map(([trackId, group]) => ({
+          trackId,
+          trackName: trackNameById.get(trackId) ?? "Unknown track",
+          rankings: [...group]
+            .sort((a, b) => Number(b.normalizedMean) - Number(a.normalizedMean))
+            .map((row, i) => ({ ...row, rank: i + 1 })),
+        }))
+        // Stable, readable ordering — alphabetical by track name, not
+        // insertion order (which would otherwise be arbitrary here).
+        .sort((a, b) => a.trackName.localeCompare(b.trackName))
+    );
+  }
+
   private async assemble(eventId: string) {
     const eventRubrics = await this.db.select().from(rubrics).where(eq(rubrics.eventId, eventId));
     const rubricResults = await Promise.all(
-      eventRubrics.map(async (r) => ({
-        rubricId: r.id,
-        rubricName: r.name,
-        trackId: r.trackId,
-        rankings: await this.normalization.getResults(r.id),
-      })),
+      eventRubrics.map(async (r) => {
+        const rankings = await this.normalization.getResults(r.id);
+        return {
+          rubricId: r.id,
+          rubricName: r.name,
+          trackId: r.trackId,
+          rankings,
+          trackRankings: await this.computeTrackRankings(eventId, rankings),
+        };
+      }),
     );
 
     // FR-PAIR: a track using pairwise mode has no rubric at all, so its
