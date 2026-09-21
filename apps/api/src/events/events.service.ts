@@ -184,6 +184,38 @@ function assertAutomaticDatesValid(dates: LifecycleDates, opts: { isCreate: bool
   }
 }
 
+// FR-EVT-06 — a lifecycle date that has already passed is a fact of
+// history, not a plan: an organizer shouldn't be able to retroactively
+// change when registration/submissions/judging actually opened (or
+// closed) after people already relied on it. Checked against each
+// field's *existing* stored value, not the merged/requested one, since
+// what matters is whether that specific phase has itself already
+// started — still-future fields stay freely editable (extend or shorten,
+// still subject to assertAutomaticDatesValid's ordering rules). Found
+// live: an organizer could otherwise edit any of the six dates at any
+// time, including registrationOpenAt after registration had already
+// begun.
+function assertPastDatesUnchanged(existing: LifecycleDates, input: UpdateEventInput, now: Date) {
+  for (const field of LIFECYCLE_DATE_FIELDS) {
+    const raw = input[field];
+    if (raw === undefined || raw === null) {
+      continue;
+    }
+    if (existing[field] > now) {
+      continue;
+    }
+    if (new Date(raw).getTime() === existing[field].getTime()) {
+      continue;
+    }
+    throw new ConflictException({
+      error: {
+        code: "LIFECYCLE_DATE_LOCKED",
+        message: `${field} has already passed and can no longer be changed`,
+      },
+    });
+  }
+}
+
 const STATUS_RANK: Record<EventStatus, number> = {
   draft: 0,
   registration_open: 1,
@@ -599,6 +631,13 @@ export class EventsService {
     }
 
     if (existingMode === "automatic") {
+      // Safe to assert non-null throughout this branch: automatic mode
+      // guarantees all six are set (DB check constraint).
+      const existingDates = Object.fromEntries(
+        LIFECYCLE_DATE_FIELDS.map((f) => [f, existing[f]!]),
+      ) as LifecycleDates;
+      assertPastDatesUnchanged(existingDates, input, new Date());
+
       if (input.submissionCloseAt) {
         const newClose = new Date(input.submissionCloseAt);
         const [latest] = await this.db
@@ -623,7 +662,6 @@ export class EventsService {
       // Validated against the resulting state, not just the input in
       // isolation — an update might only touch one of the six fields, so
       // whichever wasn't supplied falls back to its existing stored value.
-      // Safe to assert non-null: automatic mode guarantees all six are set.
       const mergedDates = Object.fromEntries(
         LIFECYCLE_DATE_FIELDS.map((f) => [f, input[f] ? new Date(input[f]!) : existing[f]!]),
       ) as LifecycleDates;

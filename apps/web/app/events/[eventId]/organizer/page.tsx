@@ -630,31 +630,48 @@ export default function OrganizerPage() {
                         ["judgingOpenAt", "Judging opens"],
                         ["judgingCloseAt", "Judging closes"],
                       ] as const
-                    ).map(([field, label]) => (
-                      <div key={field}>
-                        <label className="block text-xs font-medium tracking-wide text-muted">
-                          {label}
-                        </label>
-                        <input
-                          type="datetime-local"
-                          data-testid={`event-${field}`}
-                          defaultValue={toLocalInputValue(event[field])}
-                          onBlur={(e) => {
-                            if (!e.target.value) {
-                              return;
-                            }
-                            run(
-                              () =>
-                                api.patch(`/events/${eventId}`, {
-                                  [field]: new Date(e.target.value).toISOString(),
-                                }),
-                              `${label} updated.`,
-                            );
-                          }}
-                          className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
-                        />
-                      </div>
-                    ))}
+                    ).map(([field, label]) => {
+                      // Found live: every date was freely editable at any
+                      // time, including rewriting registrationOpenAt after
+                      // registration had already begun. The backend now
+                      // rejects that (LIFECYCLE_DATE_LOCKED) — mirrored
+                      // here so the field simply can't be typed into once
+                      // its own moment has already passed, rather than
+                      // letting the organizer fill it in and only then
+                      // see a PATCH fail.
+                      const value = event[field];
+                      const isPast = value !== null && new Date(value) <= new Date();
+                      return (
+                        <div key={field}>
+                          <label className="block text-xs font-medium tracking-wide text-muted">
+                            {label}
+                            {isPast && (
+                              <span className="ml-1 font-normal text-muted">(passed)</span>
+                            )}
+                          </label>
+                          <input
+                            type="datetime-local"
+                            data-testid={`event-${field}`}
+                            defaultValue={toLocalInputValue(value)}
+                            disabled={isPast}
+                            title={isPast ? "Already passed — can no longer be changed" : undefined}
+                            onBlur={(e) => {
+                              if (!e.target.value) {
+                                return;
+                              }
+                              run(
+                                () =>
+                                  api.patch(`/events/${eventId}`, {
+                                    [field]: new Date(e.target.value).toISOString(),
+                                  }),
+                                `${label} updated.`,
+                              );
+                            }}
+                            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-line/30 disabled:text-muted"
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="mt-4 max-w-2xl text-xs leading-relaxed text-muted">
