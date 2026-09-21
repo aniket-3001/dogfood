@@ -5,7 +5,6 @@ import type { Database } from "../db/client";
 import { events, submissions, teamMembers, teams, tracks, user } from "../db/schema";
 import { DB } from "../db/tokens";
 import { generateInviteCode } from "../teams/invite-code";
-import { parseCsv } from "./csv";
 
 export const CSV_IMPORTABLE_RESOURCES = ["teams", "registrations", "submissions"] as const;
 export type CsvImportableResource = (typeof CSV_IMPORTABLE_RESOURCES)[number];
@@ -48,20 +47,25 @@ export interface ImportReport {
 export class CsvImportService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
+  // Takes already-parsed rows, not raw CSV text — requested explicitly:
+  // the same column schema and per-row validation should accept a JSON
+  // array of row objects too, not just CSV. Parsing (csv text -> rows, or
+  // a JSON array -> rows) happens in the controller, which is the only
+  // place that knows which encoding the request actually used; everything
+  // below is format-agnostic once it has plain row objects.
   async import(
     eventId: string,
     resource: CsvImportableResource,
-    csvText: string,
+    rows: Record<string, string>[],
   ): Promise<ImportReport> {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
       throw new NotFoundException();
     }
 
-    const rows = parseCsv(csvText);
     if (rows.length === 0) {
       throw new BadRequestException({
-        error: { code: "VALIDATION_ERROR", message: "CSV has no data rows" },
+        error: { code: "VALIDATION_ERROR", message: "No data rows to import" },
       });
     }
 

@@ -2,7 +2,7 @@
 
 import type { Event } from "@hackpulse/shared";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import {
@@ -12,7 +12,7 @@ import {
   PrizeChip,
   StatusBadge,
 } from "../../components/ui";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
 
 interface EventListItem extends Event {
@@ -39,11 +39,14 @@ export default function EventsPage() {
 
 function EventsPageInner() {
   const { user } = useAuth();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [phase, setPhase] = useState<"active" | "past" | "mine">("active");
   const [search, setSearch] = useState(searchParams.get("search") ?? "");
   const [events, setEvents] = useState<EventListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const searchDebounceRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -78,14 +81,61 @@ function EventsPageInner() {
           <h1 className="text-h1 font-semibold text-ink">Events</h1>
         </div>
         {user && (
-          <Link
-            href="/events/new"
-            className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark"
-          >
-            Create event
-          </Link>
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/events/new"
+              className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-dark"
+            >
+              Create event
+            </Link>
+            {/* Found live: this lived inside an *existing* event's
+                organizer dashboard, which made no sense — importing an
+                archive always creates a brand-new, unrelated event, never
+                touching the one whose dashboard you're on. Moved here,
+                next to Create event, since both are ways of getting a new
+                event onto this instance. */}
+            <label className="cursor-pointer rounded-md border border-line bg-paper px-3 py-1.5 text-sm font-medium hover:bg-surface-alt">
+              {importing ? "Importing…" : "Import from archive…"}
+              <input
+                type="file"
+                accept="application/json"
+                data-testid="import-archive-input"
+                className="hidden"
+                disabled={importing}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) {
+                    return;
+                  }
+                  setImportError(null);
+                  setImporting(true);
+                  try {
+                    const text = await file.text();
+                    const parsed = JSON.parse(text);
+                    const result = await api.post<{
+                      event: { id: string; name: string };
+                      warnings: string[];
+                    }>("/import/archive", parsed);
+                    if (result.warnings.length > 0) {
+                      window.alert(
+                        `Imported "${result.event.name}" with some warnings:\n\n${result.warnings.join("\n")}`,
+                      );
+                    }
+                    router.push(`/events/${result.event.id}/organizer`);
+                  } catch (err) {
+                    setImportError(
+                      err instanceof ApiError ? err.message : "Failed to import archive",
+                    );
+                    setImporting(false);
+                  }
+                }}
+              />
+            </label>
+          </div>
         )}
       </div>
+      {importError && <p className="mt-2 text-sm text-danger">{importError}</p>}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 border-b border-line" data-testid="event-phase-tabs">

@@ -116,7 +116,7 @@ A single user account may hold different roles on different events (e.g., organi
 
 ### 3.12 Data Export (FR-EXP)
 
-- **FR-EXP-01**: CSV export is available at every stage: registrations, teams, submissions, judge assignments, raw scores, normalized scores, final rankings, votes, audit log.
+- **FR-EXP-01**: CSV export is available at every stage: registrations, teams, submissions, judge assignments, raw scores, normalized scores, final rankings, votes, audit log. JSON export is also available for the same resources (`GET .../export/<resource>.json` alongside `.csv`), added on request as an equivalent alternative — the exact same rows either way, just a different encoding, useful for anything consuming the export programmatically rather than opening it in a spreadsheet.
 - **FR-EXP-02**: Exports respect the requester's role: an export never contains data the requester could not otherwise see via the API.
 
 ### 3.13 Community Voting (FR-VOTE)
@@ -165,8 +165,8 @@ A single user account may hold different roles on different events (e.g., organi
 
 ### 3.20 Bulk Import / Export (FR-BULK)
 
-- **FR-BULK-01**: An organizer can bulk-import registrations/teams/submissions via CSV with a documented column schema and per-row validation errors reported back (not an all-or-nothing failure).
-- **FR-BULK-02**: An organizer can export a full event (all entities, relationships intact) as a single archive sufficient to reconstruct the event on another instance: the migration path off the platform.
+- **FR-BULK-01**: An organizer can bulk-import registrations/teams/submissions via CSV with a documented column schema and per-row validation errors reported back (not an all-or-nothing failure). JSON is also accepted as an equivalent alternative — the same endpoint, a `json` field (an array of row objects with the same column names) instead of a `csv` field — added on request, since both are just rows of the same shape and the validation is identical either way.
+- **FR-BULK-02**: An organizer can export a full event (all entities, relationships intact) as a single archive sufficient to reconstruct the event on another instance: the migration path off the platform. This stays JSON-only, deliberately: it's a relational graph (event → tracks → rubric → criteria, roles → track scopes, teams → members → submissions → assignments → scores...), not a flat resource, so there's no equally simple CSV form for it the way there is for FR-BULK-01/FR-EXP-01's per-resource operations. Importing an archive always creates a brand-new event (the importer becomes its organizer) — it never modifies an existing one, so the action lives on the events list page (an alternative to "Create event"), not inside any single event's own dashboard.
 
 ## 4. Non-Functional Requirements
 

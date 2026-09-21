@@ -6,13 +6,40 @@ import { AuditService } from "../audit/audit.service";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { ArchiveService } from "./archive.service";
-import { toCsv } from "./csv";
+import { parseCsv, toCsv } from "./csv";
 import {
   CSV_IMPORTABLE_RESOURCES,
   type CsvImportableResource,
   CsvImportService,
 } from "./csv-import.service";
 import { EXPORTABLE_RESOURCES, type ExportableResource, ExportService } from "./export.service";
+
+// Requested explicitly: every per-resource import/export path should
+// support both CSV (FR-BULK-01/FR-EXP-01's own required format) and JSON
+// as an equivalent alternative, since both are just rows of the same
+// shape. The full event archive (FR-BULK-02) is deliberately excluded —
+// it's a relational graph, not a flat resource, so there's no equally
+// simple CSV form for it.
+function coerceJsonRowsToStrings(json: unknown): Record<string, string>[] {
+  if (!Array.isArray(json)) {
+    throw new BadRequestException({
+      error: { code: "VALIDATION_ERROR", message: '"json" must be an array of row objects' },
+    });
+  }
+  return json.map((row) => {
+    if (typeof row !== "object" || row === null || Array.isArray(row)) {
+      throw new BadRequestException({
+        error: { code: "VALIDATION_ERROR", message: 'Each row in "json" must be an object' },
+      });
+    }
+    return Object.fromEntries(
+      Object.entries(row as Record<string, unknown>).map(([k, v]) => [
+        k,
+        v === null || v === undefined ? "" : String(v),
+      ]),
+    );
+  });
+}
 
 @Controller("events/:eventId")
 export class BulkExportController {
@@ -40,9 +67,13 @@ export class BulkExportController {
     return result;
   }
 
-  // FR-EXP-01 — CSV export at every stage. :resourceWithExt carries the
-  // ".csv" suffix (e.g. "teams.csv") rather than using a literal dot in
-  // the route template, which not every router handles the same way.
+  // FR-EXP-01 — export at every stage, CSV (the required format) or JSON
+  // (added on request: the same rows either way, so a second format is
+  // cheap here — see coerceJsonRowsToStrings's comment for why the full
+  // archive doesn't get the same treatment). :resourceWithExt carries the
+  // extension (e.g. "teams.csv" or "teams.json") rather than using a
+  // literal dot in the route template, which not every router handles the
+  // same way.
   @Get("export/:resourceWithExt")
   @Roles("organizer")
   async exportCsv(
@@ -51,7 +82,9 @@ export class BulkExportController {
     @CurrentUser() user: CurrentUserType,
     @Res() reply: FastifyReply,
   ) {
-    const resource = resourceWithExt.replace(/\.csv$/, "");
+    const match = resourceWithExt.match(/^(.+)\.(csv|json)$/);
+    const resource = match ? match[1] : resourceWithExt;
+    const format = match ? match[2] : "csv";
     if (!EXPORTABLE_RESOURCES.includes(resource as ExportableResource)) {
       throw new BadRequestException({
         error: {
@@ -70,24 +103,35 @@ export class BulkExportController {
       action: "export.csv",
       resourceType: "event",
       resourceId: eventId,
-      metadata: { resource },
+      metadata: { resource, format },
     });
+    if (format === "json") {
+      reply.header("Content-Type", "application/json; charset=utf-8");
+      reply.header("Content-Disposition", `attachment; filename="${resource}.json"`);
+      reply.send(JSON.stringify(rows, null, 2));
+      return;
+    }
     reply.header("Content-Type", "text/csv; charset=utf-8");
     reply.header("Content-Disposition", `attachment; filename="${resource}.csv"`);
     reply.send(toCsv(rows as Record<string, unknown>[]));
   }
 
-  // FR-BULK-01 — bulk-import registrations/teams/submissions via CSV, one
-  // row at a time. The CSV text travels as a JSON field rather than a raw
-  // text/csv or multipart body: this stays consistent with the rest of the
-  // API (JSON in, JSON out) without pulling in a multipart-parsing
-  // dependency for a single upload endpoint.
+  // FR-BULK-01 — bulk-import registrations/teams/submissions, one row at
+  // a time. CSV is the required format (a "csv" field, its text); JSON is
+  // also accepted (a "json" field, an array of row objects) as an
+  // equivalent alternative, added on request — both end up as the exact
+  // same Record<string, string>[] shape before validation, so the import
+  // logic itself never needs to know which encoding was used. Either
+  // field travels as JSON (not a raw text/csv or multipart body): this
+  // stays consistent with the rest of the API (JSON in, JSON out) without
+  // pulling in a multipart-parsing dependency for a single upload
+  // endpoint.
   @Post("import/:resource")
   @Roles("organizer")
   async importCsv(
     @Param("eventId") eventId: string,
     @Param("resource") resource: string,
-    @Body() body: { csv?: string },
+    @Body() body: { csv?: string; json?: unknown[] },
     @CurrentUser() user: CurrentUserType,
   ) {
     if (!CSV_IMPORTABLE_RESOURCES.includes(resource as CsvImportableResource)) {
@@ -98,17 +142,17 @@ export class BulkExportController {
         },
       });
     }
-    if (!body?.csv) {
+    if (!body?.csv && !body?.json) {
       throw new BadRequestException({
-        error: { code: "VALIDATION_ERROR", message: 'Request body must include a "csv" field' },
+        error: {
+          code: "VALIDATION_ERROR",
+          message: 'Request body must include a "csv" or a "json" field',
+        },
       });
     }
+    const rows = body.json ? coerceJsonRowsToStrings(body.json) : parseCsv(body.csv!);
 
-    const report = await this.csvImport.import(
-      eventId,
-      resource as CsvImportableResource,
-      body.csv,
-    );
+    const report = await this.csvImport.import(eventId, resource as CsvImportableResource, rows);
     // FR-ABUSE-05 "import" — logged once per upload, not per row; the
     // per-row outcome is in the response, not the audit trail.
     await this.audit.log({
@@ -117,7 +161,12 @@ export class BulkExportController {
       action: "import.csv",
       resourceType: "event",
       resourceId: eventId,
-      metadata: { resource, succeeded: report.succeeded, failed: report.failed },
+      metadata: {
+        resource,
+        format: body.json ? "json" : "csv",
+        succeeded: report.succeeded,
+        failed: report.failed,
+      },
     });
     return report;
   }
