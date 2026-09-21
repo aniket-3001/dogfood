@@ -200,6 +200,18 @@ export default function NewEventPage() {
 
         {lifecycleMode === "automatic" && (
           <div className="grid gap-4 sm:grid-cols-2">
+            {/* Found live: every one of these could be typed in any order —
+                submissionOpenAt before registrationCloseAt, judgingOpenAt
+                before submissionCloseAt, etc. — and only surfaced as a
+                confusing error (or, for the one pair the backend didn't
+                check at all, not at all) on submit. Each field's `min` is
+                now the previous field's current value, so the browser's
+                own date picker won't offer an out-of-order date in the
+                first place; the backend re-checks the same chain
+                (registrationOpenAt < registrationCloseAt <= submissionOpenAt
+                < submissionCloseAt <= judgingOpenAt < judgingCloseAt)
+                regardless, since this is only ever a client-side steer,
+                not the real guarantee. */}
             <div>
               <label className="block text-xs font-medium tracking-wide text-ink">
                 Registration opens
@@ -209,6 +221,7 @@ export default function NewEventPage() {
                 type="datetime-local"
                 data-testid="event-registration-open"
                 value={registrationOpenAt}
+                min={localInputValueInDays(0)}
                 onChange={(e) => setRegistrationOpenAt(e.target.value)}
                 className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               />
@@ -222,6 +235,7 @@ export default function NewEventPage() {
                 type="datetime-local"
                 data-testid="event-registration-close"
                 value={registrationCloseAt}
+                min={registrationOpenAt}
                 onChange={(e) => setRegistrationCloseAt(e.target.value)}
                 className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               />
@@ -235,6 +249,7 @@ export default function NewEventPage() {
                 type="datetime-local"
                 data-testid="event-submission-open"
                 value={submissionOpenAt}
+                min={registrationCloseAt}
                 onChange={(e) => setSubmissionOpenAt(e.target.value)}
                 className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               />
@@ -248,6 +263,7 @@ export default function NewEventPage() {
                 type="datetime-local"
                 data-testid="event-submission-close"
                 value={submissionCloseAt}
+                min={submissionOpenAt}
                 onChange={(e) => setSubmissionCloseAt(e.target.value)}
                 className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               />
@@ -261,6 +277,7 @@ export default function NewEventPage() {
                 type="datetime-local"
                 data-testid="event-judging-open"
                 value={judgingOpenAt}
+                min={submissionCloseAt}
                 onChange={(e) => setJudgingOpenAt(e.target.value)}
                 className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               />
@@ -274,6 +291,7 @@ export default function NewEventPage() {
                 type="datetime-local"
                 data-testid="event-judging-close"
                 value={judgingCloseAt}
+                min={judgingOpenAt}
                 onChange={(e) => setJudgingCloseAt(e.target.value)}
                 className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
               />

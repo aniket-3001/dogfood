@@ -623,24 +623,29 @@ export default function OrganizerPage() {
                   <div className="mt-4 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-3">
                     {(
                       [
-                        ["registrationOpenAt", "Registration opens"],
-                        ["registrationCloseAt", "Registration closes"],
-                        ["submissionOpenAt", "Submissions open"],
-                        ["submissionCloseAt", "Submission deadline"],
-                        ["judgingOpenAt", "Judging opens"],
-                        ["judgingCloseAt", "Judging closes"],
+                        ["registrationOpenAt", "Registration opens", null],
+                        ["registrationCloseAt", "Registration closes", "registrationOpenAt"],
+                        ["submissionOpenAt", "Submissions open", "registrationCloseAt"],
+                        ["submissionCloseAt", "Submission deadline", "submissionOpenAt"],
+                        ["judgingOpenAt", "Judging opens", "submissionCloseAt"],
+                        ["judgingCloseAt", "Judging closes", "judgingOpenAt"],
                       ] as const
-                    ).map(([field, label]) => {
+                    ).map(([field, label, prevField]) => {
                       // Found live: every date was freely editable at any
                       // time, including rewriting registrationOpenAt after
-                      // registration had already begun. The backend now
-                      // rejects that (LIFECYCLE_DATE_LOCKED) — mirrored
-                      // here so the field simply can't be typed into once
-                      // its own moment has already passed, rather than
-                      // letting the organizer fill it in and only then
-                      // see a PATCH fail.
+                      // registration had already begun, and — separately —
+                      // setting a field before the one right before it in
+                      // the sequence (submissionOpenAt before
+                      // registrationCloseAt, say), which the backend didn't
+                      // even reject in that particular case. The backend
+                      // now rejects both (LIFECYCLE_DATE_LOCKED,
+                      // VALIDATION_ERROR) — both mirrored here so the field
+                      // can't be set to an invalid value in the first
+                      // place, rather than letting the organizer fill it in
+                      // and only then see the PATCH fail.
                       const value = event[field];
                       const isPast = value !== null && new Date(value) <= new Date();
+                      const min = prevField ? event[prevField] : null;
                       return (
                         <div key={field}>
                           <label className="block text-xs font-medium tracking-wide text-muted">
@@ -654,15 +659,24 @@ export default function OrganizerPage() {
                             data-testid={`event-${field}`}
                             defaultValue={toLocalInputValue(value)}
                             disabled={isPast}
+                            min={min ? toLocalInputValue(min) : undefined}
                             title={isPast ? "Already passed — can no longer be changed" : undefined}
                             onBlur={(e) => {
-                              if (!e.target.value) {
+                              const raw = e.target.value;
+                              if (!raw) {
+                                return;
+                              }
+                              if (min && new Date(raw) < new Date(min)) {
+                                setError(
+                                  `${label} can't be before ${toLocalInputValue(min).replace("T", " ")}.`,
+                                );
+                                e.target.value = toLocalInputValue(value);
                                 return;
                               }
                               run(
                                 () =>
                                   api.patch(`/events/${eventId}`, {
-                                    [field]: new Date(e.target.value).toISOString(),
+                                    [field]: new Date(raw).toISOString(),
                                   }),
                                 `${label} updated.`,
                               );

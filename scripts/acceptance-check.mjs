@@ -84,26 +84,54 @@ function clearRace() {
 
 // FR-EVT-02: registrationOpenAt must be in the future at creation time,
 // but most of this script wants an event that's already live to test
-// against immediately (registrationOpenAt, often registrationCloseAt too,
-// in the past). Create with a trivial future buffer on both — found live,
-// overriding only registrationOpenAt broke whenever the caller's own
-// registrationCloseAt was also in the past, since the temporary future
-// open-date then came *after* the untouched past close-date — then PATCH
-// both back to the caller's real values together. Only "future-ness" is a
-// create-time-only check; ordering is all that's re-validated on update.
-// Not for tests that deliberately expect *creation itself* to fail; use a
-// plain client.post("/events", ...) for those instead.
+// against immediately (some or all of the six dates in the past). Create
+// with a trivial future buffer on *all six*, then PATCH all six back to
+// the caller's real values together in one call.
+//
+// Found live, twice: (1) overriding only registrationOpenAt broke
+// whenever the caller's own registrationCloseAt was also in the past,
+// since the temporary future open-date then came after the untouched
+// past close-date; (2) once FR-EVT-06 started validating the full
+// registrationOpenAt<registrationCloseAt<=submissionOpenAt<...<judgingCloseAt
+// chain (not just adjacent pairs), overriding only the first two left the
+// caller's real (often past) submissionOpenAt sitting *before* the
+// temporary future registrationCloseAt during creation, rejected for the
+// same reason. Now every field gets a temporary value, all safely
+// spaced. The 30s+ buffer (not 2-3s) matters too: patching all six back
+// to the real values happens in the very next call, but if a temporary
+// value had *already* passed by then, FR-EVT-06's past-date lock would
+// refuse to let this helper change it — 30s is far more than any local
+// request round-trip needs.
+//
+// Only "future-ness" is a create-time-only check; ordering is
+// re-validated against the merged state on update either way. Not for
+// tests that deliberately expect *creation itself* to fail; use a plain
+// client.post("/events", ...) for those instead.
 async function createAutomaticEvent(client, payload) {
-  const desired = {
-    registrationOpenAt: payload.registrationOpenAt,
-    registrationCloseAt: payload.registrationCloseAt,
-  };
+  const dateFields = [
+    "registrationOpenAt",
+    "registrationCloseAt",
+    "submissionOpenAt",
+    "submissionCloseAt",
+    "judgingOpenAt",
+    "judgingCloseAt",
+  ];
+  const desired = {};
+  for (const f of dateFields) {
+    if (payload[f] !== undefined) {
+      desired[f] = payload[f];
+    }
+  }
   const created = await client.post("/events", {
     ...payload,
-    registrationOpenAt: isoSecondsFromNow(2),
-    registrationCloseAt: isoSecondsFromNow(3),
+    registrationOpenAt: isoSecondsFromNow(30),
+    registrationCloseAt: isoSecondsFromNow(31),
+    submissionOpenAt: isoSecondsFromNow(32),
+    submissionCloseAt: isoSecondsFromNow(33),
+    judgingOpenAt: isoSecondsFromNow(34),
+    judgingCloseAt: isoSecondsFromNow(35),
   });
-  if (created.status >= 300 || !created.body?.id || !desired.registrationOpenAt) {
+  if (created.status >= 300 || !created.body?.id || Object.keys(desired).length === 0) {
     return created;
   }
   const patched = await client.patch(`/events/${created.body.id}`, desired);
@@ -153,8 +181,15 @@ async function main() {
     name: "Acceptance Check Event",
     timezone: "UTC",
     registrationOpenAt: isoDaysAgo(1),
+    // Found live: registrationCloseAt must now be <= submissionOpenAt
+    // (FR-EVT-06's full ordering chain), but team formation below needs
+    // registration to *still* be open (now <= registrationCloseAt) at
+    // whatever point it happens to run — so both start out generously in
+    // the future (back-to-back with each other) and get PATCHed to "now"
+    // together right before submissions are needed, same pattern as
+    // submissionCloseAt/judgingOpenAt below.
     registrationCloseAt: isoDaysFromNow(5),
-    submissionOpenAt: isoDaysAgo(1),
+    submissionOpenAt: isoDaysFromNow(5),
     // Judging window found live to matter now (FR-EVT-01/02 — previously
     // unenforced), and judgingOpenAt can no longer precede submissionCloseAt
     // (FR-EVT-02's new create/update validation) — generous windows here,
@@ -162,9 +197,9 @@ async function main() {
     // (see the PATCH right after the gate-test submission below), rather
     // than sized to "how long setup should take here," which turned out to
     // be fragile in practice.
-    submissionCloseAt: isoDaysFromNow(5),
-    judgingOpenAt: isoDaysFromNow(5),
-    judgingCloseAt: isoDaysFromNow(6),
+    submissionCloseAt: isoDaysFromNow(6),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
     galleryVisibility: "open",
     votingMode: "quadratic",
     votingAccess: "authenticated",
@@ -258,7 +293,10 @@ async function main() {
     name: "Stale Status Event",
     timezone: "UTC",
     registrationOpenAt: isoDaysAgo(2),
-    registrationCloseAt: isoDaysFromNow(5),
+    // registrationCloseAt <= submissionOpenAt (FR-EVT-06's ordering
+    // chain) — no team/submission actions happen on this event, so
+    // there's no tension with keeping it in the past too.
+    registrationCloseAt: isoDaysAgo(1),
     submissionOpenAt: isoDaysAgo(1),
     submissionCloseAt: isoDaysFromNow(5),
     judgingOpenAt: isoDaysFromNow(6),
@@ -285,7 +323,10 @@ async function main() {
     name: "Draft Advance Event",
     timezone: "UTC",
     registrationOpenAt: isoDaysAgo(1),
-    registrationCloseAt: isoDaysFromNow(5),
+    // registrationCloseAt <= submissionOpenAt: no team/submission actions
+    // happen on this event either, so back-to-back with submissionOpenAt
+    // is fine.
+    registrationCloseAt: isoDaysFromNow(1),
     submissionOpenAt: isoDaysFromNow(1),
     submissionCloseAt: isoDaysFromNow(5),
     judgingOpenAt: isoDaysFromNow(6),
@@ -308,7 +349,10 @@ async function main() {
     name: "Early Submission Event",
     timezone: "UTC",
     registrationOpenAt: isoDaysAgo(1),
-    registrationCloseAt: isoDaysFromNow(5),
+    // registrationCloseAt <= submissionOpenAt: team formation right below
+    // needs registration still open, and submissionOpenAt is a comfortable
+    // day out, so back-to-back with it leaves plenty of margin.
+    registrationCloseAt: isoDaysFromNow(1),
     submissionOpenAt: isoDaysFromNow(1),
     submissionCloseAt: isoDaysFromNow(5),
     judgingOpenAt: isoDaysFromNow(6),
@@ -407,7 +451,41 @@ async function main() {
   }
   record("T1", "Team size limit enforced (max 4)", sizeLimitHeldAt4);
 
+  // --- FR-RESULT publish-gate fixture, created early on purpose ------------
+  // Needs its own team, formed *before* registration closes below, same as
+  // the main team above — hence sitting here rather than after the draft
+  // submission block that follows, even though it's conceptually about a
+  // *different* submission (used later in T3 to prove publish blocks on an
+  // unjudged project). A dedicated second track keeps it out of T2's
+  // algorithmic assignment call below (that's track-scoped to `trackId`
+  // only), so it stays genuinely unassigned/unscored all the way into T3
+  // without needing to dodge T2's own queue/scoring logic.
+  const gateTrack = await organizer.post(`/events/${eventId}/tracks`, {
+    name: "Gate Test Track",
+    description: "",
+  });
+  const participant8 = makeClient();
+  await participant8.login("participant8@hackpulse.local");
+  await participant8.post(`/events/${eventId}/teams`, { name: "Gate Test Team" });
+
   // --- Submissions: draft -> submit lifecycle --------------------------------
+  // All team formation above (main team + gate-test team) needed
+  // registration open; submissions need registrationCloseAt <=
+  // submissionOpenAt <= now. Pull both to "now" together, once, right
+  // before either submission is created — same clearRace-guarded
+  // PATCH-to-now pattern used for the other window pulls in this file.
+  await clearRace();
+  const openSubmissions = await organizer.patch(`/events/${eventId}`, {
+    registrationCloseAt: new Date().toISOString(),
+    submissionOpenAt: new Date().toISOString(),
+  });
+  record(
+    "T1",
+    "Pull registrationCloseAt/submissionOpenAt to now",
+    openSubmissions.status < 300,
+    `HTTP ${openSubmissions.status}, ${JSON.stringify(openSubmissions.body)}`,
+  );
+  await clearRace();
   const draft = await participant1.post(`/events/${eventId}/submissions`, {
     trackId,
     name: "Acceptance Project",
@@ -427,21 +505,6 @@ async function main() {
   const submit = await participant1.post(`/submissions/${submissionId}/submit`);
   record("T1", "Submit for judging (fields lock)", submit.status < 300, `HTTP ${submit.status}`);
 
-  // --- FR-RESULT publish-gate fixture, created early on purpose ------------
-  // The submission below is used later (T3) to prove publish blocks on an
-  // unjudged project. It has to be created now, inside eventId's short
-  // submission window (see FR-EVT-02 above) — nothing creates it this late
-  // otherwise. A dedicated second track keeps it out of T2's algorithmic
-  // assignment call below (that's track-scoped to `trackId` only), so it
-  // stays genuinely unassigned/unscored all the way into T3 without needing
-  // to dodge T2's own queue/scoring logic.
-  const gateTrack = await organizer.post(`/events/${eventId}/tracks`, {
-    name: "Gate Test Track",
-    description: "",
-  });
-  const participant8 = makeClient();
-  await participant8.login("participant8@hackpulse.local");
-  await participant8.post(`/events/${eventId}/teams`, { name: "Gate Test Team" });
   const gateSub = await participant8.post(`/events/${eventId}/submissions`, {
     trackId: gateTrack.body.id,
     name: "Deliberately Unjudged Project",
@@ -480,17 +543,29 @@ async function main() {
   );
 
   // --- Deadline enforcement, server-side -------------------------------------
+  // Found live: team formation needs registration still open
+  // (now <= registrationCloseAt) but this test also needs submissions
+  // already open (now >= submissionOpenAt) — under FR-EVT-06's ordering
+  // rule (registrationCloseAt <= submissionOpenAt) those two can no
+  // longer both hold at once. An earlier version of this fix tried a
+  // fixed offset-plus-wait to straddle that instant, but the fixed offset
+  // (a few seconds) turned out too thin once event creation + track +
+  // team formation had already eaten into it unpredictably — the
+  // submission draft got rejected as "not open yet" (then the *next*
+  // call 500'd on `/submissions/undefined/submit` since the draft never
+  // existed). Switched to the same robust PATCH-to-now + clearRace
+  // pattern used everywhere else in this file instead of guessing a
+  // margin.
   const deadlineEvent = await createAutomaticEvent(organizer, {
     slug: `${slug}-deadline`,
     name: "Deadline Test Event",
     timezone: "UTC",
     registrationOpenAt: isoDaysAgo(1),
     registrationCloseAt: isoDaysFromNow(5),
-    submissionOpenAt: isoDaysAgo(1),
-    submissionCloseAt: isoSecondsFromNow(3),
-    judgingOpenAt: isoDaysFromNow(5),
-    judgingCloseAt: isoDaysFromNow(6),
-    status: "submissions_open",
+    submissionOpenAt: isoDaysFromNow(5),
+    submissionCloseAt: isoDaysFromNow(6),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
   });
   const deadlineTrack = await organizer.post(`/events/${deadlineEvent.body.id}/tracks`, {
     name: "General",
@@ -499,17 +574,31 @@ async function main() {
   const deadlineTeam = await participant1.post(`/events/${deadlineEvent.body.id}/teams`, {
     name: "Deadline Team",
   });
+  record("T1", "Deadline enforcement: team formed", deadlineTeam.status < 300);
+  await clearRace();
+  await organizer.patch(`/events/${deadlineEvent.body.id}`, {
+    registrationCloseAt: new Date().toISOString(),
+    submissionOpenAt: new Date().toISOString(),
+    submissionCloseAt: isoSecondsFromNow(3),
+  });
+  await clearRace();
   const deadlineSub = await participant1.post(`/events/${deadlineEvent.body.id}/submissions`, {
     trackId: deadlineTrack.body.id,
     name: "Late Project",
   });
+  record(
+    "T1",
+    "Deadline enforcement: draft submission created",
+    deadlineSub.status < 300,
+    `HTTP ${deadlineSub.status}, ${JSON.stringify(deadlineSub.body)}`,
+  );
   await new Promise((r) => setTimeout(r, 4000));
-  const lateSubmit = await participant1.post(`/submissions/${deadlineSub.body.id}/submit`);
+  const lateSubmit = await participant1.post(`/submissions/${deadlineSub.body?.id}/submit`);
   record(
     "T1",
     "Deadline enforcement (409, not 500)",
     lateSubmit.status === 409,
-    `HTTP ${lateSubmit.status}`,
+    `HTTP ${lateSubmit.status}, ${JSON.stringify(lateSubmit.body)}`,
   );
 
   // --- Public gallery ---------------------------------------------------------
@@ -650,15 +739,19 @@ async function main() {
     name: "COI Exclusion Test Event",
     timezone: "UTC",
     registrationOpenAt: isoDaysAgo(1),
+    // registrationCloseAt <= submissionOpenAt (FR-EVT-06) — team
+    // formation below needs registration still open, so this starts far
+    // in the future and gets pulled to "now" (together with
+    // submissionOpenAt) right before the submission is created.
     registrationCloseAt: isoDaysFromNow(5),
-    submissionOpenAt: isoDaysAgo(1),
-    submissionCloseAt: isoDaysFromNow(5),
+    submissionOpenAt: isoDaysFromNow(5),
+    submissionCloseAt: isoDaysFromNow(6),
     // This event only exercises assignment (algorithmic/manual/force), never
     // actual scoring — assignment isn't judging-window-gated (an organizer
     // can reasonably pre-assign before judging opens), so judgingOpenAt just
     // needs to satisfy FR-EVT-02's ordering rule, not already be open.
-    judgingOpenAt: isoDaysFromNow(5),
-    judgingCloseAt: isoDaysFromNow(6),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
   });
   const coiTrack = await organizer.post(`/events/${coiEvent.body.id}/tracks`, {
     name: "General",
@@ -679,6 +772,15 @@ async function main() {
 
   const coiTeam = await coiP1.post(`/events/${coiEvent.body.id}/teams`, { name: "Conflict Team" });
   await coiP2.post("/teams/join", { inviteCode: coiTeam.body.inviteCode });
+  // Team formation above needed registration open; the submission below
+  // needs registrationCloseAt <= submissionOpenAt <= now. Pull both to
+  // "now" together, same clearRace-guarded pattern as the main event.
+  await clearRace();
+  await organizer.patch(`/events/${coiEvent.body.id}`, {
+    registrationCloseAt: new Date().toISOString(),
+    submissionOpenAt: new Date().toISOString(),
+  });
+  await clearRace();
   const coiSub = await coiP1.post(`/events/${coiEvent.body.id}/submissions`, {
     trackId: coiTrack.body.id,
     name: "Conflict Test Project",
@@ -779,11 +881,15 @@ async function main() {
     name: "Judging Window Test Event",
     timezone: "UTC",
     registrationOpenAt: isoDaysAgo(1),
+    // registrationCloseAt <= submissionOpenAt (FR-EVT-06) — team formation
+    // below needs registration still open, so this starts far in the
+    // future and gets pulled to "now" (with submissionOpenAt) right
+    // before the submission is created.
     registrationCloseAt: isoDaysFromNow(5),
-    submissionOpenAt: isoDaysAgo(1),
-    submissionCloseAt: isoDaysFromNow(5),
-    judgingOpenAt: isoDaysFromNow(5),
-    judgingCloseAt: isoDaysFromNow(6),
+    submissionOpenAt: isoDaysFromNow(5),
+    submissionCloseAt: isoDaysFromNow(6),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
   });
   const windowTrack = await organizer.post(`/events/${windowEvent.body.id}/tracks`, {
     name: "General",
@@ -802,13 +908,22 @@ async function main() {
   const participant9 = makeClient();
   await participant9.login("participant9@hackpulse.local");
   await participant9.post(`/events/${windowEvent.body.id}/teams`, { name: "Window Team" });
+  // Team formation above needed registration open; the submission below
+  // needs registrationCloseAt <= submissionOpenAt <= now. Pull both to
+  // "now" together, same clearRace-guarded pattern as the main event.
+  await clearRace();
+  await organizer.patch(`/events/${windowEvent.body.id}`, {
+    registrationCloseAt: new Date().toISOString(),
+    submissionOpenAt: new Date().toISOString(),
+  });
+  await clearRace();
   const windowSub = await participant9.post(`/events/${windowEvent.body.id}/submissions`, {
     trackId: windowTrack.body.id,
     name: "Window Project",
   });
   await participant9.post(`/submissions/${windowSub.body.id}/submit`);
   // Assignment now requires submissionCloseAt to have passed. judgingOpenAt
-  // stays isoDaysFromNow(5) deliberately (that's what this block tests) —
+  // stays in the future deliberately (that's what this block tests) —
   // still satisfies judgingOpenAt >= submissionCloseAt either way.
   // clearRace avoids racing FR-EVT-03's submissionCloseAt-vs-submittedAt
   // check (see the main event's identical patch above for the full
@@ -1078,6 +1193,28 @@ async function main() {
     `HTTP ${notFuture.status}`,
   );
 
+  // Found live: this specific pair wasn't checked at all -- an event
+  // could be created (and updated) with submissionOpenAt before
+  // registrationCloseAt (even before registrationOpenAt) despite every
+  // other adjacent pair in the chain being validated.
+  const outOfOrder = await organizer.post("/events", {
+    name: "Out Of Order",
+    slug: `${slug}-out-of-order`,
+    timezone: "UTC",
+    registrationOpenAt: isoDaysFromNow(1),
+    registrationCloseAt: isoDaysFromNow(7),
+    submissionOpenAt: isoDaysFromNow(2), // before registrationCloseAt
+    submissionCloseAt: isoDaysFromNow(3),
+    judgingOpenAt: isoDaysFromNow(4),
+    judgingCloseAt: isoDaysFromNow(5),
+  });
+  record(
+    "T5",
+    "Create rejects submissionOpenAt before registrationCloseAt",
+    outOfOrder.status === 400,
+    `HTTP ${outOfOrder.status}, ${JSON.stringify(outOfOrder.body)}`,
+  );
+
   const autoLifecycle = await organizer.post("/events", {
     name: "Auto Lifecycle Test",
     slug: `${slug}-auto-lifecycle`,
@@ -1126,6 +1263,16 @@ async function main() {
     "Individual date adjustment within automatic mode succeeds",
     extendJudging.status === 200,
     `HTTP ${extendJudging.status}`,
+  );
+
+  const reorderUpdate = await organizer.patch(`/events/${autoLifecycleId}`, {
+    submissionOpenAt: isoDaysAgo(1),
+  });
+  record(
+    "T5",
+    "Update rejects moving submissionOpenAt before registrationCloseAt",
+    reorderUpdate.status === 400,
+    `HTTP ${reorderUpdate.status}, ${JSON.stringify(reorderUpdate.body)}`,
   );
 
   const makeAutoPublic = await organizer.patch(`/events/${autoLifecycleId}`, {
@@ -1399,11 +1546,15 @@ async function main() {
     name: "Pairwise Test Event",
     timezone: "UTC",
     registrationOpenAt: isoDaysAgo(1),
+    // registrationCloseAt <= submissionOpenAt (FR-EVT-06) — both teams
+    // below need registration still open, so this starts far in the
+    // future and gets pulled to "now" (with submissionOpenAt) once both
+    // are formed, right before either submission is created.
     registrationCloseAt: isoDaysFromNow(5),
-    submissionOpenAt: isoDaysAgo(1),
-    submissionCloseAt: isoDaysFromNow(5),
-    judgingOpenAt: isoDaysFromNow(5),
-    judgingCloseAt: isoDaysFromNow(6),
+    submissionOpenAt: isoDaysFromNow(5),
+    submissionCloseAt: isoDaysFromNow(6),
+    judgingOpenAt: isoDaysFromNow(6),
+    judgingCloseAt: isoDaysFromNow(7),
     scoringMode: "pairwise",
   });
   const pwTrack = await organizer.post(`/events/${pairwiseEvent.body.id}/tracks`, {
@@ -1430,16 +1581,26 @@ async function main() {
   const pwTeamA = await voter.post(`/events/${pairwiseEvent.body.id}/teams`, {
     name: "Pairwise Team A",
   });
-  const pwSubA = await voter.post(`/events/${pairwiseEvent.body.id}/submissions`, {
-    trackId: pwTrack.body.id,
-    name: "Pairwise Project A",
-  });
-  await voter.post(`/submissions/${pwSubA.body.id}/submit`);
   const participant7 = makeClient();
   await participant7.login("participant7@hackpulse.local");
   const pwTeamB = await participant7.post(`/events/${pairwiseEvent.body.id}/teams`, {
     name: "Pairwise Team B",
   });
+  // Both teams formed above needed registration open; both submissions
+  // below need registrationCloseAt <= submissionOpenAt <= now. Pull both
+  // to "now" together, once, same clearRace-guarded pattern as the main
+  // event.
+  await clearRace();
+  await organizer.patch(`/events/${pairwiseEvent.body.id}`, {
+    registrationCloseAt: new Date().toISOString(),
+    submissionOpenAt: new Date().toISOString(),
+  });
+  await clearRace();
+  const pwSubA = await voter.post(`/events/${pairwiseEvent.body.id}/submissions`, {
+    trackId: pwTrack.body.id,
+    name: "Pairwise Project A",
+  });
+  await voter.post(`/submissions/${pwSubA.body.id}/submit`);
   const pwSubB = await participant7.post(`/events/${pairwiseEvent.body.id}/submissions`, {
     trackId: pwTrack.body.id,
     name: "Pairwise Project B",
