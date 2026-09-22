@@ -68,7 +68,7 @@ export default function SubmissionDetailPage() {
         ))}
       </div>
 
-      <div className="mt-3 flex gap-4 text-sm">
+      <div className="mt-3 flex flex-wrap gap-4 text-sm">
         {submission.repoUrl && (
           <a
             href={submission.repoUrl}
@@ -87,6 +87,22 @@ export default function SubmissionDetailPage() {
             rel="noreferrer"
           >
             Live demo
+          </a>
+        )}
+        {/* Found live while fixing a related gap on the pairwise judging
+            card: this page (also used as the pairwise card's "Open full
+            submission" link) never showed demoVideoUrl at all, even though
+            it's a real submission field the judge/rubric page already
+            links -- an oversight here specifically, not a deliberate
+            omission. */}
+        {submission.demoVideoUrl && (
+          <a
+            href={submission.demoVideoUrl}
+            className="text-accent hover:underline"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Demo video
           </a>
         )}
       </div>
