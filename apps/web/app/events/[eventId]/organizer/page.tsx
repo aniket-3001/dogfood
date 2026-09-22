@@ -21,6 +21,13 @@ const REGULAR_MANUAL_STATUSES = [
 const GALLERY_VISIBILITIES = ["open", "participants_only", "hidden"] as const;
 const VOTING_MODES = ["disabled", "single_vote", "quadratic"] as const;
 const VOTING_ACCESS_LEVELS = ["open_link", "email_gated", "authenticated"] as const;
+// Reported live: pairwise mode's judging UI (PairwiseJudging, wired into
+// the judge page) was fully built, but there was no organizer-facing way
+// to actually turn it on -- scoringMode was only ever settable via a
+// direct API call, not the dashboard. Same posture as galleryVisibility/
+// votingMode right below: freely switchable any time, no backend lock,
+// since none exists server-side either.
+const SCORING_MODES = ["rubric", "pairwise"] as const;
 
 // Shared by the three event-settings selects below (gallery visibility,
 // voting mode, voting access): each is a single-field PATCH with an
@@ -613,6 +620,17 @@ export default function OrganizerPage() {
                         )}
                       </select>
                     )}
+                  </div>
+                  <div>
+                    <EventSettingSelect
+                      label="Scoring mode"
+                      testId="event-scoring-select"
+                      eventId={eventId}
+                      field="scoringMode"
+                      value={event.scoringMode}
+                      options={SCORING_MODES}
+                      run={run}
+                    />
                   </div>
                   <div>
                     <EventSettingSelect

@@ -310,6 +310,9 @@ The four extra-credit tracks from the brief.
     -d '{"trackId":"TRACK_ID","submissionA":"A_ID","submissionB":"B_ID","winner":"a"}'
   ```
 
+- [ ] **Turning pairwise mode on (FR-PAIR-01)**: `Browser`
+      Organizer dashboard → Setup tab → Event settings → **Scoring mode** select (`rubric`/`pairwise`), right next to gallery visibility and voting mode. Reported live ("why don't we have any UI for pairwise mode?"): the judging UI above was real, but nothing let an organizer actually turn pairwise mode on without a direct API call (`PATCH /events/:id` with `scoringMode`) — no control existed in the create-event form or the dashboard. Freely switchable any time, same as the settings next to it; no backend lock exists on changing it after tracks/submissions/scores already exist, so the UI doesn't add one either.
+
 - [ ] **Threat model**: `Doc`
       `THREAT-MODEL.md`: nine named attacks, each marked mitigated (with a code reference) or honestly not.
 

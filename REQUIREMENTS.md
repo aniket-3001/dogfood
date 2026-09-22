@@ -104,7 +104,7 @@ A single user account may hold different roles on different events (e.g., organi
 
 ### 3.10 Pairwise Judging Mode (FR-PAIR, alternative to FR-SCORE)
 
-- **FR-PAIR-01**: As an alternative scoring mode selectable per event/track, judges are shown two submissions at a time and asked which is better (ties allowed).
+- **FR-PAIR-01**: As an alternative scoring mode selectable per event (event-wide, never mixed per track — a track's rubric is picked by the event's `scoringMode`, not chosen independently), judges are shown two submissions at a time and asked which is better (ties allowed). The judge-facing comparison UI (`PairwiseJudging`, wired into the judge page) was built from the start; found live that the organizer-facing toggle to actually turn it on wasn't — `scoringMode` was only ever settable via a direct API call, with no control in the create-event form or the organizer dashboard. Now a "Scoring mode" select in the organizer dashboard's Event settings (same freely-switchable-any-time posture as gallery visibility/voting mode right next to it — no backend lock exists on changing it, so the UI doesn't invent one either).
 - **FR-PAIR-02**: A global ranking is recovered from pairwise comparisons via a Bradley-Terry maximum-likelihood estimator.
 - **FR-PAIR-03**: Comparison pairs are selected to maximize information gain (e.g., preferring submissions with fewer existing comparisons) rather than pure random sampling, within the pool a judge is authorized to see.
 - **FR-PAIR-04**: Ranking uncertainty is exposed (e.g., bootstrap confidence interval), not just a bare ordering.
