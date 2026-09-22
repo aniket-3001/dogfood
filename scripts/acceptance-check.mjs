@@ -1883,12 +1883,18 @@ async function main() {
   await organizer.patch(`/events/${manualId}`, { status: "registration_open" });
   await organizer.patch(`/events/${manualId}`, { status: "submissions_open" });
 
-  // Regression for a real bug: manual-mode events have submissionCloseAt
-  // = null, and the events-list phase filter used to do
-  // `submissionCloseAt + interval > now()`, which is NULL (not
-  // true/false) for a null timestamp, so a WHERE clause silently dropped
-  // every manual-mode event from both "active" and "past" regardless of
-  // its actual status. The list endpoint now branches on lifecycle mode.
+  // Regression for two real bugs, found in sequence. First: manual-mode
+  // events have submissionCloseAt = null, and the events-list phase
+  // filter used to do `submissionCloseAt + interval > now()`, which is
+  // NULL (not true/false) for a null timestamp, so a WHERE clause
+  // silently dropped every manual-mode event from both "active" and
+  // "past" regardless of its actual status. Second, once that was fixed
+  // by falling back to a status-list check for manual mode, an event
+  // reaching judging/results_published was still being called "past" on
+  // its own -- requested explicitly that "past" only ever means archived,
+  // never a side effect of status or the clock, in either lifecycle mode.
+  // The filter is now purely `status = 'archived'` for past, regardless
+  // of mode (see the "still active after publish" checks further below).
   const manualActiveList = await lifecycleP1.get("/events?phase=active");
   const manualPastListWhileActive = await lifecycleP1.get("/events?phase=past");
   record(
@@ -2016,12 +2022,51 @@ async function main() {
     `HTTP ${directPublishManual.status}`,
   );
 
+  // Requested explicitly: an event reaching judging shouldn't be "past"
+  // on its own -- only an organizer explicitly archiving it should move
+  // it there. Checked here (status=judging, pre-publish) since this is
+  // the same lifecycle point the old MANUAL_PAST_STATUSES list used to
+  // wrongly classify as past.
+  const manualActiveWhileJudging = await lifecycleP1.get("/events?phase=active");
+  const manualPastWhileJudging = await lifecycleP1.get("/events?phase=past");
+  record(
+    "T5",
+    "Manual mode: event at status=judging (unpublished) still appears in phase=active",
+    manualActiveWhileJudging.body?.items?.some((e) => e.id === manualId) === true,
+    `HTTP ${manualActiveWhileJudging.status}`,
+  );
+  record(
+    "T5",
+    "Manual mode: event at status=judging does NOT appear in phase=past",
+    manualPastWhileJudging.body?.items?.some((e) => e.id === manualId) !== true,
+    `HTTP ${manualPastWhileJudging.status}`,
+  );
+
   const manualPublish = await organizer.post(`/events/${manualId}/results/publish`);
   record(
     "T5",
     "Manual mode: publish succeeds via the dedicated endpoint once status=judging and everyone's judged",
     manualPublish.status === 200 || manualPublish.status === 201,
     `HTTP ${manualPublish.status}, ${JSON.stringify(manualPublish.body)}`,
+  );
+
+  // Same rule, one step further: results_published still isn't archived,
+  // so it must still be "active" too -- this is the crux of the second
+  // bug (an event was moving to "past" the moment it was judged/published,
+  // with no organizer action at all).
+  const manualActiveWhilePublished = await lifecycleP1.get("/events?phase=active");
+  const manualPastWhilePublished = await lifecycleP1.get("/events?phase=past");
+  record(
+    "T5",
+    "Manual mode: event at status=results_published (not yet archived) still appears in phase=active",
+    manualActiveWhilePublished.body?.items?.some((e) => e.id === manualId) === true,
+    `HTTP ${manualActiveWhilePublished.status}`,
+  );
+  record(
+    "T5",
+    "Manual mode: event at status=results_published does NOT appear in phase=past",
+    manualPastWhilePublished.body?.items?.some((e) => e.id === manualId) !== true,
+    `HTTP ${manualPastWhilePublished.status}`,
   );
 
   const manualArchive = await organizer.patch(`/events/${manualId}`, { status: "archived" });

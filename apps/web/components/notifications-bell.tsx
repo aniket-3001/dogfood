@@ -2,7 +2,7 @@
 
 import type { Event, MyEventInvite, Prize, Submission } from "@hackpulse/shared";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
@@ -54,6 +54,49 @@ interface InviteItem {
 }
 type NotificationItem = PendingItem | RankItem | WinItem | InviteItem;
 
+// Requested explicitly: notifications that don't require an explicit
+// accept/decline (judging reminders, rank/win announcements) should stop
+// appearing once someone has actually seen them, instead of resurfacing
+// on every poll forever. Invites are excluded -- they're dismissed only
+// by an explicit accept/decline action (respondToInvite), never merely by
+// being seen, since ignoring an invite isn't the same as responding to it.
+// There's no notifications table -- every item here is recomputed live
+// from other tables each load(), not a stored discrete event -- so "read"
+// state is tracked client-side by a stable per-item key, scoped per
+// signed-in user (multiple accounts often share a browser in this dev
+// environment). A judging reminder's key includes its count, so it
+// reappears if new submissions arrive after being dismissed at a lower
+// count, but not otherwise; win/rank keys are just the eventId, since
+// results are immutable once published.
+function notificationKey(item: NotificationItem): string | null {
+  if (item.kind === "win") {
+    return `win:${item.eventId}`;
+  }
+  if (item.kind === "rank") {
+    return `rank:${item.eventId}`;
+  }
+  if (item.kind === "judging") {
+    return `judging:${item.eventId}:${item.count}`;
+  }
+  return null;
+}
+function loadReadKeys(userId: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(`hackpulse:notifications-read:${userId}`);
+    return raw ? new Set(JSON.parse(raw)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+function saveReadKeys(userId: string, keys: Set<string>) {
+  try {
+    localStorage.setItem(`hackpulse:notifications-read:${userId}`, JSON.stringify([...keys]));
+  } catch {
+    // Best-effort -- private browsing / blocked storage just means read
+    // state doesn't persist across reloads, not a functional failure.
+  }
+}
+
 // Consolidates "pending judging" and "you won" into one place reachable
 // from every page, instead of each living as a page-specific banner a
 // user only sees by being on the right page.
@@ -62,6 +105,8 @@ export function NotificationsBell() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [readKeys, setReadKeys] = useState<Set<string>>(new Set());
+  const wasOpen = useRef(false);
 
   // Re-fetches on an interval and whenever the dropdown opens, rather than
   // just once on mount, so the count doesn't go stale after an action
@@ -78,6 +123,33 @@ export function NotificationsBell() {
     if (open) {
       setRefreshKey((k) => k + 1);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    setReadKeys(user ? loadReadKeys(user.id) : new Set());
+  }, [user]);
+
+  // Marks everything that was visible during this viewing as read once the
+  // dropdown closes again -- not the instant it opens, so items don't
+  // visibly vanish out from under someone still reading them. Guarded by
+  // wasOpen so this doesn't fire on the initial mount (open starts false,
+  // which is not a close).
+  useEffect(() => {
+    if (wasOpen.current && !open && user) {
+      const newlyRead = items.map(notificationKey).filter((k): k is string => k !== null);
+      if (newlyRead.length > 0) {
+        setReadKeys((prev) => {
+          const next = new Set(prev);
+          for (const key of newlyRead) {
+            next.add(key);
+          }
+          saveReadKeys(user.id, next);
+          return next;
+        });
+      }
+    }
+    wasOpen.current = open;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -218,6 +290,14 @@ export function NotificationsBell() {
     return null;
   }
 
+  // What's actually shown/counted -- items already read on a previous
+  // viewing stay hidden even though `items` (and the "mark read on close"
+  // effect above) still carries the full, unfiltered set.
+  const visibleItems = items.filter((item) => {
+    const key = notificationKey(item);
+    return !key || !readKeys.has(key);
+  });
+
   return (
     <div className="relative">
       <button
@@ -243,12 +323,12 @@ export function NotificationsBell() {
           />
           <path strokeLinecap="round" d="M13.73 21a2 2 0 0 1-3.46 0" />
         </svg>
-        {items.length > 0 && (
+        {visibleItems.length > 0 && (
           <span
             data-testid="notifications-count"
             className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-pulse font-mono text-[10px] font-semibold text-white"
           >
-            {items.length}
+            {visibleItems.length}
           </span>
         )}
       </button>
@@ -259,10 +339,10 @@ export function NotificationsBell() {
             data-testid="notifications-dropdown"
             className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-line bg-surface p-2 shadow-lg motion-safe:animate-[dropdown-in_150ms_ease-out]"
           >
-            {items.length === 0 ? (
+            {visibleItems.length === 0 ? (
               <p className="p-3 text-xs leading-normal text-muted">Nothing new.</p>
             ) : (
-              items.map((item) => {
+              visibleItems.map((item) => {
                 if (item.kind === "invite") {
                   return (
                     <div
