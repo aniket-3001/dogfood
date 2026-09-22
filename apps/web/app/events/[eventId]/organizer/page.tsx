@@ -208,6 +208,9 @@ export default function OrganizerPage() {
   const [rubrics, setRubrics] = useState<Rubric[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [unjudged, setUnjudged] = useState<{ id: string; name: string }[]>([]);
+  const [voteTally, setVoteTally] = useState<
+    { submissionId: string; totalVotes: number; voterCount: number }[]
+  >([]);
   const [trackName, setTrackName] = useState("");
   const [prizeName, setPrizeName] = useState("");
   const [prizeTrackId, setPrizeTrackId] = useState("");
@@ -327,6 +330,19 @@ export default function OrganizerPage() {
       .get<{ id: string; name: string }[]>(`/events/${eventId}/results/unjudged`)
       .then(setUnjudged)
       .catch(() => {});
+  // Reported live: organizers had no discoverable way to check the vote
+  // tally before publishing, even though the backend has always let
+  // organizers through here pre-publish (FR-RESULT-02 only hides it from
+  // everyone else). The only path was the separate "View results" page,
+  // buried below rubric/pairwise sections; this surfaces it directly in
+  // the dashboard instead.
+  const loadVoteTally = () =>
+    api
+      .get<{ submissionId: string; totalVotes: number; voterCount: number }[]>(
+        `/events/${eventId}/votes/tally`,
+      )
+      .then(setVoteTally)
+      .catch(() => {});
   const loadEvent = () =>
     api
       .get<Event>(`/events/${eventId}`)
@@ -354,6 +370,7 @@ export default function OrganizerPage() {
     loadManualSubmissions();
     loadAuditLog();
     loadTeamsForEvent();
+    loadVoteTally();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
@@ -367,11 +384,14 @@ export default function OrganizerPage() {
 
   // FR-DASH-01's "near-real-time" progress: a judge scoring in another tab
   // never touches this page, so without a poll the organizer would only
-  // see stale counts. unjudged rides the same poll for the same reason.
+  // see stale counts. unjudged and voteTally ride the same poll for the
+  // same reason (votes come in from anonymous browsers this dashboard
+  // never hears about otherwise).
   useEffect(() => {
     const id = setInterval(() => {
       loadProgress();
       loadUnjudged();
+      loadVoteTally();
     }, 30_000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1820,6 +1840,43 @@ export default function OrganizerPage() {
               results&rdquo; is clicked.
             </p>
           </section>
+
+          {event && event.votingMode !== "disabled" && (
+            <section>
+              <h2 className="text-h2 font-semibold text-ink">Vote tally</h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Visible to organizers only, before or after publish (FR-RESULT-02). Refreshes
+                automatically every 30 seconds.
+              </p>
+              {voteTally.length === 0 ? (
+                <p className="mt-3 text-sm text-muted">No votes cast yet.</p>
+              ) : (
+                <table className="mt-3 w-full max-w-lg text-sm">
+                  <thead>
+                    <tr className="text-left text-muted">
+                      <th className="pb-1">Submission</th>
+                      <th className="pb-1">Total votes</th>
+                      <th className="pb-1">Voters</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...voteTally]
+                      .sort((a, b) => b.totalVotes - a.totalVotes)
+                      .map((row) => (
+                        <tr key={row.submissionId} className="border-t border-line">
+                          <td className="py-1">
+                            {manualSubmissions.find((s) => s.id === row.submissionId)?.name ??
+                              row.submissionId.slice(0, 8)}
+                          </td>
+                          <td className="py-1">{row.totalVotes}</td>
+                          <td className="py-1">{row.voterCount}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+          )}
 
           <section>
             <h2 className="text-h2 font-semibold text-ink">Outlier judges</h2>

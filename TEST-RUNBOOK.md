@@ -69,6 +69,9 @@ The required gate: unscored if missed. Auth, roles, events, teams, submissions, 
 - [ ] **Prize winner count (FR-EVT-01)**: `Browser`
       Adding a prize prompts for how many winners it has (defaults to 1). Set one to 3 ("top 3 in AI/ML"); an existing prize's winner count can also be edited inline afterward via the small number input next to it on the organizer dashboard. Direct API: `POST`/`PATCH .../prizes` accept `winnerCount` (integer, minimum 1).
 
+- [ ] **Prize winner count is visible to participants (FR-EVT-01)**: `Browser`
+      Open the public event page (not the organizer dashboard) for an event with a 3-winner prize — its card must show "3 winners" alongside the name/track/description. Found live: this was only ever shown on the organizer dashboard's edit form; participants had no way to tell a 1-winner prize from a 3-winner one.
+
 - [ ] **Custom questions**: `API only`
       No dashboard form yet; create and answer via `curl`. Backend enforces required questions at submit time.
 
@@ -180,10 +183,13 @@ Voting, comments, a results-publish gate, and the anti-abuse layer underneath al
       Set **Voting mode** and **Voting access** in the organizer dashboard's Event settings, then `/events/:id/vote`.
 
 - [ ] **Quadratic voting cost**: `Browser`
-      Set voting mode to `quadratic`. Casting _n_ votes on one project costs √n of a fixed voice budget (per the brief's own spec, not the textbook n² formula). 1 vote costs 1; 4 votes costs 2.
+      Set voting mode to `quadratic`. Casting _n_ votes on one project costs √n of a fixed 10-credit voice budget (per the brief's own spec, not the textbook n² formula). 1 vote costs 1; 4 votes costs 2. Because the cost is a square root, spreading votes is cheap: 9 votes on one project plus 4 on another only costs √9 + √4 = 5, well under budget -- both succeed, no 409. To actually see the `409 CONFLICT` (naming your remaining balance), push the running total over 10, e.g. 9 on project A (cost 3) then 64 on project B (cost 8, total 11).
 
 - [ ] **Comments on gallery projects**: `Browser`
       Open a submission's detail page (click through from the gallery), post a comment while signed in. Signed out, you're prompted to sign in instead.
+
+- [ ] **Organizer vote tally, pre-publish (FR-RESULT-02)**: `Browser`
+      Organizer dashboard → **Results** tab → "Vote tally" section, visible whenever `votingMode !== "disabled"`, regardless of the event's publish status. Cast some votes from another (signed-out) tab, wait up to 30s or reload -- the tally updates without needing to publish results or navigate to the separate "View results" page. Reported live as "I don't know from where to view and verify the vote tally as an organizer" -- the capability already existed API-side (organizers were always exempt from FR-RESULT-02's hide-until-published rule) but had no direct surface in the dashboard.
 
 - [ ] **Results hidden until published**: `Browser`
       `/events/:id/results` before the organizer clicks **Publish results**: should say so, not show scores.
