@@ -57,6 +57,9 @@ The required gate: unscored if missed. Auth, roles, events, teams, submissions, 
 - [ ] **Publish and archive, both modes (FR-EVT-06)**: `API only`
       Setting `status: "results_published"` directly via `PATCH /events/:id` is always rejected (`409 USE_PUBLISH_ENDPOINT`) — only `POST .../results/publish` can set it, and (in manual mode) only once `status` is already `judging`. `status: "archived"` is rejected unless the event is currently `results_published` (`409 RESULTS_NOT_PUBLISHED` otherwise). Once archived, every further status change is rejected (`409 EVENT_ARCHIVED`) — it's a terminal state in both modes.
 
+- [ ] **Manual-mode events appear in the "Active"/"Past" events list and homepage (FR-EVT-06)**: `Browser`
+      Create a manual-mode event, move `status` to `registration_open` or `submissions_open` — it must appear under the events list's "Active" tab and on the homepage's active-events section for any participant, and must NOT appear under "Past". Move `status` to `judging`, `results_published`, or `archived` — it must appear under "Past" and NOT "Active". Found live: manual-mode events never appeared in either tab regardless of status, because the phase filter's SQL compared a `null` `submissionCloseAt` against `now()`, which evaluates to `NULL` and is silently excluded by `WHERE` — not specific to any one status, so any manual-mode event was affected. Fixed by branching the filter on lifecycle mode; automatic-mode events are unaffected and keep the timestamp-based check.
+
 - [ ] **Tracks**: `Browser`
       Organizer dashboard → **Add a track**.
 
