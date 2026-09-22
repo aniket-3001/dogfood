@@ -22,7 +22,6 @@ import {
   ilike,
   inArray,
   isNotNull,
-  isNull,
   ne,
   or,
   sql,
@@ -450,41 +449,25 @@ export class EventsService {
           : ne(events.status, "draft"),
       );
     }
-    // Homepage active/past split — "active" means submissions aren't done
-    // yet, with a 24h grace window past the deadline so an event doesn't
-    // vanish from the front page the instant it closes (a participant
-    // mid-demo or an organizer double-checking the gallery right after
-    // close would otherwise lose the page they were just looking at).
-    // Found live: manual-mode events have submissionCloseAt permanently
-    // null, and `NULL + interval > now()` evaluates to NULL in SQL, which
-    // a WHERE clause treats as "exclude this row" — a manual event was
-    // invisible in *both* Active and Past regardless of its actual
-    // status, for anyone without a role on it. Automatic-mode events keep
-    // the timestamp check (registrationOpenAt is set); manual-mode events
-    // fall back to status, mirroring the same "submissions aren't done
-    // yet" rule with status in place of a clock.
-    const MANUAL_ACTIVE_STATUSES = ["draft", "registration_open", "submissions_open"] as const;
-    const MANUAL_PAST_STATUSES = ["judging", "results_published", "archived"] as const;
+    // Homepage active/past split. Requested explicitly: an event only
+    // belongs in "past" once an organizer has actually archived it —
+    // never as a side effect of the clock or of status merely reaching
+    // judging/results_published. This used to be timestamp-driven for
+    // automatic-mode events (submissionCloseAt + 24h vs now()) and
+    // status-list-driven for manual-mode ones, which had two problems:
+    // first, a manual event with submissionCloseAt permanently null hit
+    // `NULL + interval > now()` evaluating to NULL, which a WHERE clause
+    // treats as "exclude this row" — invisible in both tabs regardless of
+    // status. Second, even after that was fixed, an event judged or even
+    // results_published was still being called "past" on its own, with no
+    // organizer action — not what was wanted. `archived` is reachable in
+    // both lifecycle modes only via an explicit, one-directional organizer
+    // action (assertValidStatusTransition requires results_published
+    // first), so it alone is both modes' honest "past" signal.
     if (opts.phase === "active") {
-      conditions.push(
-        or(
-          and(
-            isNotNull(events.registrationOpenAt),
-            sql`${events.submissionCloseAt} + interval '24 hours' > now()`,
-          ),
-          and(isNull(events.registrationOpenAt), inArray(events.status, MANUAL_ACTIVE_STATUSES)),
-        )!,
-      );
+      conditions.push(ne(events.status, "archived"));
     } else if (opts.phase === "past") {
-      conditions.push(
-        or(
-          and(
-            isNotNull(events.registrationOpenAt),
-            sql`${events.submissionCloseAt} + interval '24 hours' <= now()`,
-          ),
-          and(isNull(events.registrationOpenAt), inArray(events.status, MANUAL_PAST_STATUSES)),
-        )!,
-      );
+      conditions.push(eq(events.status, "archived"));
     } else if (opts.phase === "mine" && currentUser) {
       // "Mine" = organizer or judge (eventRoles) OR a team member on the
       // event (teamMembers carries no role of its own — a participant's
