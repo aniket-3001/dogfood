@@ -6,6 +6,7 @@ import { isEventOrganizer } from "../common/auth/is-event-organizer";
 import type { Database } from "../db/client";
 import { events, submissions, teams } from "../db/schema";
 import { DB } from "../db/tokens";
+import { isEventVisible } from "../events/events.service";
 import { decodeCursor, encodeCursor } from "./cursor";
 
 export interface GalleryQuery {
@@ -28,6 +29,20 @@ export class GalleryService {
     }
 
     const isPrivileged = isEventOrganizer(currentUser, eventId);
+
+    // Found live: a still-draft event (or an automatic-mode one whose
+    // registrationOpenAt hasn't passed yet) is supposed to be invisible to
+    // everyone but a role-holder (same rule EventsService.findOne
+    // enforces) — but this endpoint only ever checked galleryVisibility,
+    // never whether the event itself was visible at all. An organizer
+    // setting galleryVisibility to "open" ahead of launch (a reasonable
+    // thing to prep in advance) would leak the event's existence and its
+    // submissions to anyone who guessed or was sent the eventId. 404, not
+    // 403, matching findOne's own reasoning: existence is itself
+    // information a caller without a role isn't entitled to.
+    if (!isEventVisible(event) && !isPrivileged) {
+      throw new NotFoundException();
+    }
 
     if (event.galleryVisibility === "hidden" && !isPrivileged) {
       throw new ForbiddenException();
@@ -98,6 +113,17 @@ export class GalleryService {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {
       throw new NotFoundException();
+    }
+    // Same gap fixed above in list(): an embed has no viewer identity to
+    // check privilege against at all, so a draft (or not-yet-open
+    // automatic-mode) event's widget must be unavailable outright, same as
+    // any other non-"open" gallery — never leaked just because someone has
+    // (or guesses) the iframe URL. ForbiddenException here, not
+    // NotFoundException, so the controller's existing catch renders the
+    // friendly "widget unavailable" HTML instead of a raw JSON 404 inside
+    // someone else's iframe.
+    if (!isEventVisible(event)) {
+      throw new ForbiddenException();
     }
     if (event.galleryVisibility !== "open") {
       throw new ForbiddenException();

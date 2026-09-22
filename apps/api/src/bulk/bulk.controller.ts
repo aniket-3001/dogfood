@@ -34,8 +34,16 @@ function coerceJsonRowsToStrings(json: unknown): Record<string, string>[] {
     }
     return Object.fromEntries(
       Object.entries(row as Record<string, unknown>).map(([k, v]) => [
-        k,
-        v === null || v === undefined ? "" : String(v),
+        // Found live: parseCsv (csv.ts) trims both header names and cell
+        // values, but this JSON path only stringified without trimming --
+        // " Team A " and "Team A" would then fail the exact-name/email
+        // dedup checks in CsvImportService (ilike doesn't trim either), a
+        // whitespace edge case CSV happened to already close and JSON
+        // didn't. Trimming both here keeps the two formats behaviorally
+        // identical, matching what CSV_IMPORT_SCHEMAS documents as one
+        // shared contract regardless of encoding.
+        k.trim(),
+        v === null || v === undefined ? "" : String(v).trim(),
       ]),
     );
   });

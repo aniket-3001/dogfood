@@ -1,11 +1,11 @@
 import type { CurrentUser } from "@hackpulse/shared";
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, ilike, inArray, ne, or } from "drizzle-orm";
+import { and, eq, ilike, inArray, or } from "drizzle-orm";
 
 import type { Database } from "../db/client";
 import { events, submissions, teams, user } from "../db/schema";
 import { DB } from "../db/tokens";
-import { computeDisplayStatus } from "../events/events.service";
+import { computeDisplayStatus, isVisibleCondition } from "../events/events.service";
 
 const DEFAULT_RESULTS_PER_KIND = 5;
 const MAX_RESULTS_PER_KIND = 50;
@@ -47,16 +47,17 @@ export class SearchService {
       currentUser?.eventRoles.filter((r) => r.role === "organizer").map((r) => r.eventId) ?? [],
     );
 
-    // Events: same visibility rule as EventsService.list, non-draft, or
-    // any status if the caller organizes it. isAdmin no longer exempts
-    // this, same posture as EventsService.list.
+    // Events: same visibility rule as EventsService.list (isVisibleCondition
+    // — public once non-draft, or automatic-mode with registrationOpenAt
+    // already passed), or any status if the caller organizes it. isAdmin no
+    // longer exempts this, same posture as EventsService.list.
     const eventConditions = [or(ilike(events.name, term), ilike(events.description, term))!];
     {
       const roleEventIds = [...ownedEventIds];
       eventConditions.push(
         roleEventIds.length > 0
-          ? or(ne(events.status, "draft"), inArray(events.id, roleEventIds))!
-          : ne(events.status, "draft"),
+          ? or(isVisibleCondition(), inArray(events.id, roleEventIds))!
+          : isVisibleCondition(),
       );
     }
     // Over-fetched and naturally sorted in JS (not just ORDER BY) so

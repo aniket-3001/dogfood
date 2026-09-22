@@ -99,13 +99,16 @@ function lifecycleModeOf(event: { registrationOpenAt: Date | null }): LifecycleM
 // in both modes. draft is only a real automatic-mode state until
 // registrationOpenAt actually passes — the user asked for this explicitly
 // ("even from draft"): once the clock has genuinely started, showing
-// "draft" is misleading even if the organizer never flipped it, though the
-// event stays hidden from the public either way, since that visibility
-// check reads the *stored* status (ne(events.status, "draft")), not this
-// computed one. The three live automatic-mode phases are derived by taking
-// the latest one reached, checked newest-first — this assumes the windows
-// are sequential (registration ≤ submissions ≤ judging), which
-// assertAutomaticDatesValid guarantees on create/update.
+// "draft" is misleading even if the organizer never flipped it. Visibility
+// (isEventVisible/isVisibleCondition below) now follows the same rule —
+// requested explicitly, after removing the "make public" button in
+// automatic mode entirely: an automatic-mode event goes public on its own
+// once registrationOpenAt passes, with no organizer click required, the
+// same way displayStatus already advances on its own. The three live
+// automatic-mode phases are derived by taking the latest one reached,
+// checked newest-first — this assumes the windows are sequential
+// (registration ≤ submissions ≤ judging), which assertAutomaticDatesValid
+// guarantees on create/update.
 export function computeDisplayStatus(event: {
   status: EventStatus;
   registrationOpenAt: Date | null;
@@ -134,6 +137,32 @@ export function computeDisplayStatus(event: {
     return "submissions_open";
   }
   return "registration_open";
+}
+
+// FR-EVT-05/06 — one shared definition of "is this event actually public"
+// (draft events are hidden from everyone except a role-holder), used
+// everywhere `status !== "draft"` used to be checked directly. An event is
+// public once status has moved past draft (a manual action, either mode),
+// OR — automatic mode only — once registrationOpenAt has actually passed,
+// with no organizer action needed at all: the same "the clock is the
+// truth" rule every other automatic-mode gate already follows, and why the
+// dashboard's "Make public" button was removed for automatic mode
+// specifically (manual mode still needs it — nothing else ever advances a
+// manual event's status).
+export function isVisibleCondition() {
+  return or(
+    ne(events.status, "draft"),
+    and(isNotNull(events.registrationOpenAt), sql`${events.registrationOpenAt} <= now()`),
+  )!;
+}
+export function isEventVisible(event: {
+  status: EventStatus;
+  registrationOpenAt: Date | null;
+}): boolean {
+  return (
+    event.status !== "draft" ||
+    (event.registrationOpenAt !== null && event.registrationOpenAt.getTime() <= Date.now())
+  );
 }
 
 type LifecycleDates = Record<(typeof LIFECYCLE_DATE_FIELDS)[number], Date>;
@@ -341,6 +370,21 @@ async function assertValidStatusTransition(
         });
       }
     }
+    return;
+  }
+  // Requested explicitly: a forward move must land on the very next status
+  // in the sequence (draft -> registration_open -> submissions_open ->
+  // judging) — no skipping ahead, from the UI or a direct API call. Only
+  // reachable here with a forward move (backward already returned above);
+  // results_published/archived are handled by their own branches earlier
+  // and never reach this point.
+  if (STATUS_RANK[requestedStatus] !== STATUS_RANK[existing.status] + 1) {
+    throw new ConflictException({
+      error: {
+        code: "STATUS_MUST_BE_SEQUENTIAL",
+        message: `Status can only move forward one step at a time — from "${existing.status}" the next status is the only valid target`,
+      },
+    });
   }
 }
 
@@ -445,8 +489,8 @@ export class EventsService {
       const ownedEventIds = currentUser?.eventRoles.map((r) => r.eventId) ?? [];
       conditions.push(
         ownedEventIds.length > 0
-          ? or(ne(events.status, "draft"), inArray(events.id, ownedEventIds))!
-          : ne(events.status, "draft"),
+          ? or(isVisibleCondition(), inArray(events.id, ownedEventIds))!
+          : isVisibleCondition(),
       );
     }
     // Homepage active/past split. Requested explicitly: an event only
@@ -567,29 +611,29 @@ export class EventsService {
       [{ value: teamCount }],
       [{ value: participantCount }],
     ] = await Promise.all([
-      this.db.select({ value: count() }).from(events).where(ne(events.status, "draft")),
+      this.db.select({ value: count() }).from(events).where(isVisibleCondition()),
       this.db
         .select({ value: count() })
         .from(submissions)
         .innerJoin(teams, eq(teams.id, submissions.teamId))
         .innerJoin(events, eq(events.id, teams.eventId))
-        .where(and(eq(submissions.status, "submitted"), ne(events.status, "draft"))),
+        .where(and(eq(submissions.status, "submitted"), isVisibleCondition())),
       this.db
         .select({ value: countDistinct(eventRoles.userId) })
         .from(eventRoles)
         .innerJoin(events, eq(events.id, eventRoles.eventId))
-        .where(and(eq(eventRoles.role, "judge"), ne(events.status, "draft"))),
+        .where(and(eq(eventRoles.role, "judge"), isVisibleCondition())),
       this.db
         .select({ value: count() })
         .from(teams)
         .innerJoin(events, eq(events.id, teams.eventId))
-        .where(ne(events.status, "draft")),
+        .where(isVisibleCondition()),
       this.db
         .select({ value: countDistinct(teamMembers.userId) })
         .from(teamMembers)
         .innerJoin(teams, eq(teams.id, teamMembers.teamId))
         .innerJoin(events, eq(events.id, teams.eventId))
-        .where(ne(events.status, "draft")),
+        .where(isVisibleCondition()),
     ]);
     return { eventCount, submissionCount, judgeCount, teamCount, participantCount };
   }
@@ -604,7 +648,7 @@ export class EventsService {
     // event too and should be able to see its own draft, not just its
     // organizer. isAdmin no longer bypasses this either way.
     const visible =
-      event.status !== "draft" || currentUser?.eventRoles.some((r) => r.eventId === eventId);
+      isEventVisible(event) || currentUser?.eventRoles.some((r) => r.eventId === eventId);
 
     // A draft event a caller can't see returns 404, not 403 — its
     // existence is itself information the caller isn't entitled to.

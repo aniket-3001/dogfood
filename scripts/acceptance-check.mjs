@@ -220,6 +220,32 @@ async function main() {
   });
   record("T1", "Make event public (draft -> registration_open)", makePublic.status < 300);
 
+  // Requested explicitly ("make sure banner image URL is fully
+  // functional"), found live while checking it: bannerImageUrl only ever
+  // validated with z.string().url(), which accepts any scheme including
+  // javascript: -- exploitable wherever it's rendered as a clickable link
+  // (the same class of bug fixed for submission/profile URL fields too).
+  // httpUrl() (packages/shared/src/common.ts) now rejects anything but
+  // http(s).
+  const badBannerScheme = await organizer.patch(`/events/${eventId}`, {
+    bannerImageUrl: "javascript:alert(1)",
+  });
+  record(
+    "T1",
+    "bannerImageUrl with a javascript: scheme is rejected",
+    badBannerScheme.status === 400,
+    `HTTP ${badBannerScheme.status}`,
+  );
+  const goodBannerScheme = await organizer.patch(`/events/${eventId}`, {
+    bannerImageUrl: "https://example.com/banner.jpg",
+  });
+  record(
+    "T1",
+    "bannerImageUrl with an https:// scheme is accepted",
+    goodBannerScheme.status === 200,
+    `HTTP ${goodBannerScheme.status}`,
+  );
+
   const track = await organizer.post(`/events/${eventId}/tracks`, {
     name: "General",
     description: "",
@@ -1558,6 +1584,37 @@ async function main() {
     `HTTP ${widget.status}`,
   );
 
+  // Requested explicitly ("make sure the gallery widget is fully
+  // functional in all settings"), found live while checking it: a
+  // still-draft event's gallery/widget only ever checked
+  // galleryVisibility, never whether the event itself was visible at all
+  // (EventsService.findOne's own rule). An organizer setting
+  // galleryVisibility to "open" ahead of launch -- reasonable prep --
+  // would leak a draft event's existence and submissions to anyone who
+  // guessed the eventId, via either endpoint.
+  const draftWidgetEvent = await organizer.post("/events", {
+    name: "Draft Widget Test",
+    slug: `${slug}-draft-widget`,
+    timezone: "UTC",
+  });
+  const draftWidgetId = draftWidgetEvent.body?.id;
+  await organizer.patch(`/events/${draftWidgetId}`, { galleryVisibility: "open" });
+  const draftGallery = await participant1.get(`/events/${draftWidgetId}/gallery`);
+  record(
+    "T4",
+    "Draft event's gallery 404s for a non-role viewer even with galleryVisibility=open",
+    draftGallery.status === 404,
+    `HTTP ${draftGallery.status}`,
+  );
+  const draftWidget = await fetch(`${BASE}/events/${draftWidgetId}/gallery/widget`);
+  const draftWidgetBody = await draftWidget.text();
+  record(
+    "T4",
+    "Draft event's widget renders the 'unavailable' HTML, not real data",
+    draftWidget.status === 200 && draftWidgetBody.includes("not public"),
+    `HTTP ${draftWidget.status}`,
+  );
+
   const archiveExport = await organizer.get(`/events/${eventId}/export/archive`);
   record(
     "T4",
@@ -1611,6 +1668,44 @@ async function main() {
     "Per-resource import rejects a body with neither csv nor json",
     bulkNeitherImport.status === 400,
     `HTTP ${bulkNeitherImport.status}`,
+  );
+
+  // Requested explicitly: bulk import via CSV or JSON must reject
+  // duplicate entries the same way the live UI already does -- one person
+  // in at most one team, one person can't own two teams, one team can't
+  // have two submissions in the same track. judge9 already owns "Bulk
+  // JSON Team" (bulkJsonImport just above) — reusing that account proves
+  // the one-team-per-person rule holds across separate import calls, not
+  // just within a single file.
+  const secondTeamSameOwner = await organizer.post(`/events/${eventId}/import/teams`, {
+    json: [{ name: "Second Team Same Owner", ownerEmail: "judge9@hackpulse.local" }],
+  });
+  record(
+    "T4",
+    "Bulk import: a person who already owns a team can't own a second one (across separate import calls)",
+    secondTeamSameOwner.body?.failed === 1,
+    JSON.stringify(secondTeamSameOwner.body),
+  );
+  const sameOwnerTwoRows = await organizer.post(`/events/${eventId}/import/teams`, {
+    json: [
+      { name: "Row A Team", ownerEmail: "judge10@hackpulse.local" },
+      { name: "Row B Team", ownerEmail: "judge10@hackpulse.local" },
+    ],
+  });
+  record(
+    "T4",
+    "Bulk import: same owner in 2 rows of the SAME file — 1 succeeds, 1 fails",
+    sameOwnerTwoRows.body?.succeeded === 1 && sameOwnerTwoRows.body?.failed === 1,
+    JSON.stringify(sameOwnerTwoRows.body),
+  );
+  const dupNameWhitespace = await organizer.post(`/events/${eventId}/import/teams`, {
+    json: [{ name: "  Bulk JSON Team  ", ownerEmail: "judge8@hackpulse.local" }],
+  });
+  record(
+    "T4",
+    "Bulk import: whitespace-padded duplicate team name still caught (JSON now trims like CSV does)",
+    dupNameWhitespace.body?.failed === 1,
+    JSON.stringify(dupNameWhitespace.body),
   );
 
   const bulkCsvExport = await organizer.get(`/events/${eventId}/export/teams.csv`);
@@ -1806,6 +1901,57 @@ async function main() {
     `HTTP ${changeFutureDate.status}`,
   );
 
+  // Requested explicitly: remove the organizer dashboard's "Make public"
+  // button for automatic mode, since the event is supposed to go public
+  // on its own once registrationOpenAt passes -- which only actually
+  // worked for computed displayStatus, never for real visibility (the
+  // events list / findOne / gallery / search all checked the *stored*
+  // status column, permanently "draft" until someone clicked that
+  // button). isEventVisible/isVisibleCondition (events.service.ts) fix
+  // this: an automatic-mode event with a past registrationOpenAt is now
+  // visible even while status is still literally "draft" in the DB.
+  const autoVisEvent = await organizer.post("/events", {
+    name: "Auto Visibility Test",
+    slug: `${slug}-auto-visibility`,
+    timezone: "UTC",
+    registrationOpenAt: isoSecondsFromNow(2),
+    registrationCloseAt: isoSecondsFromNow(3),
+    submissionOpenAt: isoDaysFromNow(1),
+    submissionCloseAt: isoDaysFromNow(2),
+    judgingOpenAt: isoDaysFromNow(2),
+    judgingCloseAt: isoDaysFromNow(3),
+  });
+  const autoVisId = autoVisEvent.body?.id;
+  const visBefore = await lifecycleP1.get("/events?phase=active");
+  record(
+    "T5",
+    "Automatic mode, still draft, registrationOpenAt in the future: invisible to a non-role viewer",
+    visBefore.body?.items?.some((e) => e.id === autoVisId) !== true,
+    `HTTP ${visBefore.status}`,
+  );
+  const findOneBeforeVis = await lifecycleP1.get(`/events/${autoVisId}`);
+  record(
+    "T5",
+    "...and findOne 404s for that same non-role viewer",
+    findOneBeforeVis.status === 404,
+    `HTTP ${findOneBeforeVis.status}`,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  const visAfter = await lifecycleP1.get("/events?phase=active");
+  record(
+    "T5",
+    "Same event, status still literally 'draft', once registrationOpenAt has passed: now visible with no organizer action",
+    visAfter.body?.items?.some((e) => e.id === autoVisId) === true,
+    `HTTP ${visAfter.status}`,
+  );
+  const findOneAfterVis = await lifecycleP1.get(`/events/${autoVisId}`);
+  record(
+    "T5",
+    "...and findOne now succeeds too",
+    findOneAfterVis.status === 200,
+    `HTTP ${findOneAfterVis.status}`,
+  );
+
   const manualLifecycle = await organizer.post("/events", {
     name: "Manual Lifecycle Test",
     slug: `${slug}-manual-lifecycle`,
@@ -1829,6 +1975,29 @@ async function main() {
     "Manual mode can't flip to automatic (set a lifecycle date)",
     flipToAuto.status === 409 && flipToAuto.body?.error?.code === "LIFECYCLE_MODE_LOCKED",
     `HTTP ${flipToAuto.status}`,
+  );
+
+  // Requested explicitly: an organizer can only move manual-mode status
+  // one step forward at a time (draft -> registration_open ->
+  // submissions_open -> judging) -- not skip ahead, from the UI or a
+  // direct API call. Checked here at status=draft, the earliest point
+  // where a skip-ahead is possible.
+  const skipToJudging = await organizer.patch(`/events/${manualId}`, { status: "judging" });
+  record(
+    "T5",
+    "Manual mode: draft -> judging (skipping two steps) rejected",
+    skipToJudging.status === 409 && skipToJudging.body?.error?.code === "STATUS_MUST_BE_SEQUENTIAL",
+    `HTTP ${skipToJudging.status}, ${JSON.stringify(skipToJudging.body)}`,
+  );
+  const skipToSubmissions = await organizer.patch(`/events/${manualId}`, {
+    status: "submissions_open",
+  });
+  record(
+    "T5",
+    "Manual mode: draft -> submissions_open (skipping one step) also rejected",
+    skipToSubmissions.status === 409 &&
+      skipToSubmissions.body?.error?.code === "STATUS_MUST_BE_SEQUENTIAL",
+    `HTTP ${skipToSubmissions.status}`,
   );
 
   const manualTrack = await organizer.post(`/events/${manualId}/tracks`, {

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { httpUrl } from "../common";
+
 export const SubmissionStatus = z.enum(["draft", "submitted"]);
 export type SubmissionStatus = z.infer<typeof SubmissionStatus>;
 
@@ -13,11 +15,11 @@ export const Submission = z.object({
   name: z.string().min(1),
   tagline: z.string().default(""),
   description: z.string().default(""),
-  thumbnailUrl: z.string().url().nullable(),
-  galleryImageUrls: z.array(z.string().url()).default([]),
-  demoVideoUrl: z.string().url().nullable(),
-  repoUrl: z.string().url().nullable(),
-  liveUrl: z.string().url().nullable(),
+  thumbnailUrl: httpUrl().nullable(),
+  galleryImageUrls: z.array(httpUrl()).default([]),
+  demoVideoUrl: httpUrl().nullable(),
+  repoUrl: httpUrl().nullable(),
+  liveUrl: httpUrl().nullable(),
   techTags: z.array(z.string()).default([]),
   status: SubmissionStatus,
   submittedAt: z.string().datetime().nullable(),

@@ -15,6 +15,20 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+// Defense in depth alongside the shared httpUrl() schema validator
+// (packages/shared/src/common.ts) that now rejects non-http(s) schemes at
+// submission-creation time: this renderer hand-builds raw HTML sent into
+// someone else's iframe, so a stray javascript: URL that predates that fix
+// (or reaches here some other way) still can't end up in a clickable href.
+function isSafeHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 // FR-WIDGET-01: a minimal, theme-aware, iframe-able snapshot of the
 // gallery. Deliberately dependency-free inline HTML/CSS: an embed target
 // shouldn't need its own build step or CDN fetch to render.
@@ -31,9 +45,10 @@ export function renderGalleryWidget(
 
   const cards = submissions
     .map((s) => {
-      const thumb = s.thumbnailUrl
-        ? `<img src="${escapeHtml(s.thumbnailUrl)}" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;">`
-        : `<div style="width:100%;height:120px;background:${accent}22;border-radius:8px 8px 0 0;"></div>`;
+      const thumb =
+        s.thumbnailUrl && isSafeHttpUrl(s.thumbnailUrl)
+          ? `<img src="${escapeHtml(s.thumbnailUrl)}" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;">`
+          : `<div style="width:100%;height:120px;background:${accent}22;border-radius:8px 8px 0 0;"></div>`;
       const tags = s.techTags
         .slice(0, 4)
         .map(
@@ -41,7 +56,7 @@ export function renderGalleryWidget(
             `<span style="font-size:11px;color:${muted};border:1px solid ${muted}55;border-radius:999px;padding:2px 8px;margin-right:4px;">${escapeHtml(t)}</span>`,
         )
         .join("");
-      const link = s.liveUrl ? escapeHtml(s.liveUrl) : "#";
+      const link = s.liveUrl && isSafeHttpUrl(s.liveUrl) ? escapeHtml(s.liveUrl) : "#";
       return `
       <a href="${link}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit;">
         <div style="background:${cardBg};border-radius:8px;overflow:hidden;display:flex;flex-direction:column;">
