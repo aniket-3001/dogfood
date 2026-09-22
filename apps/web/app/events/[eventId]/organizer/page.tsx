@@ -2138,9 +2138,7 @@ export default function OrganizerPage() {
           <section>
             <h2 className="text-h2 font-semibold text-ink">Bulk export</h2>
             <p className="mt-1 text-xs leading-normal text-muted">
-              Export this event as a full archive to migrate it to another HackPulse instance. (To
-              import an archive, go to the events list — importing always creates a brand-new event,
-              never affects this one.)
+              Export this event as a full archive to migrate it to another HackPulse instance.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <a
@@ -2156,10 +2154,7 @@ export default function OrganizerPage() {
 
             <h3 className="text-sm font-semibold text-ink">Import</h3>
             <p className="mt-1 text-xs leading-normal text-muted">
-              Bulk-add teams, registrations, or submissions to <em>this</em> event via CSV or JSON
-              (an array of row objects with the same column names). Each row is validated
-              independently, so a bad row is reported instead of rejecting the whole file. The
-              format is detected from the file you pick.
+              Bulk-add teams, registrations, or submissions to <em>this</em> event via CSV or JSON.
             </p>
             <div className="mt-3 flex flex-wrap items-end gap-3">
               <div>
