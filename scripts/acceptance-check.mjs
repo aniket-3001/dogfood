@@ -2393,6 +2393,35 @@ async function main() {
       compare.status < 300,
       `HTTP ${compare.status}`,
     );
+
+    // Regression for a real bug, reported live: the notifications bell's
+    // "you have pending judging work" reminder only ever checked the
+    // rubric-mode assignment queue, which pairwise mode never populates
+    // (no assignment concept exists there, only track scope) -- a
+    // pairwise judge got that reminder never, regardless of real pending
+    // work. PairwiseService.getProgressForJudge / GET .../pairwise/progress
+    // is the fix: self-scoped, per-track count of pairs this judge hasn't
+    // compared even once yet.
+    const progress = await organizer.get(`/events/${pairwiseEvent.body.id}/pairwise/progress`);
+    const pwTrackProgress = progress.body?.find((r) => r.trackId === pwTrack.body.id);
+    record(
+      "Bonus",
+      "Pairwise mode: judge's own progress endpoint reflects the comparison just cast",
+      progress.status === 200 &&
+        !!pwTrackProgress &&
+        pwTrackProgress.remaining === pwTrackProgress.totalPairs - 1,
+      `HTTP ${progress.status}, ${JSON.stringify(progress.body)}`,
+    );
+
+    const progressAsStranger = await participant1.get(
+      `/events/${pairwiseEvent.body.id}/pairwise/progress`,
+    );
+    record(
+      "Bonus",
+      "Pairwise mode: progress endpoint denies a non-judge",
+      progressAsStranger.status === 403,
+      `HTTP ${progressAsStranger.status}`,
+    );
   } else {
     record("Bonus", "Pairwise mode: comparison recorded", false, "skipped, no pair returned");
   }

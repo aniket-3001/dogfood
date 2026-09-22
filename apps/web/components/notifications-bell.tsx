@@ -16,6 +16,12 @@ import {
 interface QueueEntry {
   assignment: { id: string; status: string };
 }
+interface PairwiseProgressEntry {
+  trackId: string;
+  trackName: string;
+  remaining: number;
+  totalPairs: number;
+}
 
 interface PendingItem {
   kind: "judging";
@@ -163,14 +169,31 @@ export function NotificationsBell() {
       const judgeEventIds = user!.eventRoles
         .filter((r) => r.role === "judge")
         .map((r) => r.eventId);
+      // Found live ("did not receive any notification on judging the
+      // submission"): this only ever checked the rubric-mode assignment
+      // queue, which pairwise mode never populates -- no assignment
+      // concept exists there, only track scope -- so a pairwise judge got
+      // this reminder never, regardless of how much work was actually
+      // waiting. Branches on scoringMode now; pairwise uses
+      // PairwiseService.getProgressForJudge's per-track "pairs not yet
+      // compared even once" count instead of assignment completion.
       const pendingPromise = Promise.all(
         judgeEventIds.map(async (eventId) => {
-          const [event, queue] = await Promise.all([
-            api.get<Event>(`/events/${eventId}`).catch(() => null),
-            api.get<QueueEntry[]>(`/events/${eventId}/judging/queue`).catch(() => []),
-          ]);
-          const count = queue.filter((q) => q.assignment.status !== "completed").length;
-          return event && count > 0
+          const event = await api.get<Event>(`/events/${eventId}`).catch(() => null);
+          if (!event) {
+            return null;
+          }
+          const count =
+            event.scoringMode === "pairwise"
+              ? await api
+                  .get<PairwiseProgressEntry[]>(`/events/${eventId}/pairwise/progress`)
+                  .then((rows) => rows.reduce((sum, r) => sum + r.remaining, 0))
+                  .catch(() => 0)
+              : await api
+                  .get<QueueEntry[]>(`/events/${eventId}/judging/queue`)
+                  .then((queue) => queue.filter((q) => q.assignment.status !== "completed").length)
+                  .catch(() => 0);
+          return count > 0
             ? ({ kind: "judging", eventId, eventName: event.name, count } as PendingItem)
             : null;
         }),

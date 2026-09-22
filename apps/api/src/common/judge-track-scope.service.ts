@@ -33,6 +33,25 @@ export class JudgeTrackScopeService {
     return !!row;
   }
 
+  // Reverse of scopedJudgesForTrack: every track a given judge is scoped to
+  // on this event. Backs PairwiseService.getProgressForJudge -- a judge's
+  // own pending-work notification needs to know which tracks are theirs
+  // without the caller supplying one up front.
+  async scopedTracksForJudge(eventId: string, judgeUserId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ trackId: judgeTrackScopes.trackId })
+      .from(judgeTrackScopes)
+      .innerJoin(eventRoles, eq(eventRoles.id, judgeTrackScopes.eventRoleId))
+      .where(
+        and(
+          eq(eventRoles.eventId, eventId),
+          eq(eventRoles.userId, judgeUserId),
+          eq(eventRoles.role, "judge"),
+        ),
+      );
+    return rows.map((r) => r.trackId);
+  }
+
   async scopedJudgesForTrack(eventId: string, trackId: string) {
     return this.db
       .select({ judgeUserId: eventRoles.userId })
