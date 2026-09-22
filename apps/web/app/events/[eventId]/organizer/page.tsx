@@ -717,13 +717,7 @@ export default function OrganizerPage() {
                       );
                     })}
                   </div>
-                ) : (
-                  <p className="mt-4 max-w-2xl text-xs leading-relaxed text-muted">
-                    This event is in manual mode: no registration/submission/judging dates were set
-                    at creation, so its status is driven entirely by the dropdown above, not a
-                    clock. That choice is permanent for this event.
-                  </p>
-                )}
+                ) : null}
 
                 <div className="mt-4 max-w-2xl">
                   <label className="block text-xs font-medium tracking-wide text-muted">
@@ -757,10 +751,6 @@ export default function OrganizerPage() {
 
           <section>
             <h2 className="text-h2 font-semibold text-ink">Judging progress</h2>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              Refreshes automatically every 30s while this page is open, so you don&rsquo;t need to
-              reload to see a judge&rsquo;s latest activity.
-            </p>
             {!progress ? (
               <LoadingState className="mt-2" />
             ) : progress.byJudge.length === 0 ? (
@@ -950,7 +940,7 @@ export default function OrganizerPage() {
           <h2 className="text-h2 font-semibold text-ink">Co-organizers</h2>
           <p className="mt-1 text-xs leading-relaxed text-muted">
             A co-organizer has the same power over this event as you do, including inviting further
-            co-organizers. They accept or decline from their notifications, same as a judge invite.
+            co-organizers. They can decline from notifications.
           </p>
           <form
             onSubmit={(e) => {
@@ -1944,8 +1934,7 @@ export default function OrganizerPage() {
             <h2 className="text-h2 font-semibold text-ink">Export</h2>
             <p className="mt-1 text-xs leading-normal text-muted">
               Every export respects your organizer access, so nothing here contains data you
-              couldn&rsquo;t otherwise see through the API. CSV and JSON carry the same rows — pick
-              whichever fits what you&rsquo;re doing with it.
+              couldn&rsquo;t otherwise see through the API. CSV and JSON carry the same rows.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {EXPORTABLE_RESOURCES.map((resource) => (
