@@ -543,7 +543,7 @@ export default function OrganizerPage() {
               <LoadingState className="mt-2" />
             ) : (
               <>
-                <div className="mt-3 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-4">
+                <div className="mt-3 grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-3">
                   <div>
                     <label className="block text-xs font-medium tracking-wide text-muted">
                       Status
@@ -1019,9 +1019,6 @@ export default function OrganizerPage() {
           {!judges.some((j) => j.userId === user?.id && j.status === "accepted") && (
             <div className="mb-6 rounded-lg border border-line bg-surface-alt p-3">
               <p className="text-sm font-medium text-ink">Judge this event yourself</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted">
-                No need to send yourself an email invite: pick tracks and start judging directly.
-              </p>
               <div className="mt-2 flex flex-wrap gap-3">
                 {tracks.map((t) => (
                   <label key={t.id} className="flex items-center gap-1.5 text-xs text-muted">
