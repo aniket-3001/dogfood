@@ -265,7 +265,10 @@ export default function EventPage() {
           <h2 className="text-h2 font-semibold text-ink">Prizes</h2>
           {/* Every prize shows which track it's for (or "Overall") plus its
               description, so a track-scoped prize doesn't look identical
-              to an event-wide one. */}
+              to an event-wide one. Found live: winnerCount (how many teams
+              actually win this prize, e.g. top 3 in a track) was only ever
+              shown on the organizer dashboard's edit form -- participants
+              had no way to know whether a prize had one winner or several. */}
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {prizes.map((p) => {
               const track = p.trackId ? tracks.find((t) => t.id === p.trackId) : null;
@@ -280,6 +283,9 @@ export default function EventPage() {
                       {track ? track.name : "Overall"}
                     </span>
                   </div>
+                  <p className="mt-1 text-xs font-medium text-muted">
+                    {p.winnerCount} winner{p.winnerCount !== 1 ? "s" : ""}
+                  </p>
                   {p.description && (
                     <p className="mt-1 text-sm leading-relaxed text-muted">{p.description}</p>
                   )}

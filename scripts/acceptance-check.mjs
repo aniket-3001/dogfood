@@ -1215,8 +1215,15 @@ async function main() {
   const ballot = await voter.get(`/events/${eventId}/ballot`);
   record("T3", "Voting ballot endpoint reachable", ballot.status === 200, `HTTP ${ballot.status}`);
 
-  const voteRes = await voter.post(`/events/${eventId}/votes`, { submissionId, votesCast: 4 });
-  record("T3", "Quadratic vote cast (4 votes)", voteRes.status < 300, `HTTP ${voteRes.status}`);
+  // Field is `votes`, not `votesCast` (CastVoteInput) — cost = sqrt(votes)
+  // per FR-VOTE-02, so 4 votes costs 2 of the fixed 10-credit budget.
+  const voteRes = await voter.post(`/events/${eventId}/votes`, { submissionId, votes: 4 });
+  record(
+    "T3",
+    "Quadratic vote cast (4 votes, cost sqrt(4)=2)",
+    voteRes.status < 300 && voteRes.body?.votesCast === 4 && voteRes.body?.costPaid === "2.000",
+    `HTTP ${voteRes.status}, ${JSON.stringify(voteRes.body)}`,
+  );
 
   const comment = await participant1.post(`/submissions/${submissionId}/comments`, {
     body: "Nice project!",
@@ -1237,6 +1244,22 @@ async function main() {
     "Vote tally hidden from non-organizer during voting window",
     tallyBeforePublish.status === 403,
     `HTTP ${tallyBeforePublish.status}`,
+  );
+
+  // Reported live: an organizer had no discoverable way to check the vote
+  // tally before publishing. The backend has always allowed it
+  // (FR-RESULT-02 only hides it from non-organizers) — this is the
+  // regression test for that, now also surfaced directly in the organizer
+  // dashboard's Results tab instead of only via the separate results page.
+  const orgTallyBeforePublish = await organizer.get(`/events/${eventId}/votes/tally`);
+  record(
+    "T3",
+    "Organizer CAN view vote tally pre-publish, with the correct total",
+    orgTallyBeforePublish.status === 200 &&
+      orgTallyBeforePublish.body?.some(
+        (r) => r.submissionId === submissionId && r.totalVotes === 4,
+      ),
+    `HTTP ${orgTallyBeforePublish.status}, ${JSON.stringify(orgTallyBeforePublish.body)}`,
   );
 
   // --- T3: FR-RESULT publish gate — no submission gets through unjudged -----
