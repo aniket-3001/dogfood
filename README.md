@@ -4,7 +4,7 @@ A self-hosted, API-first hackathon submission-and-judging portal: registration t
 
 ## Status
 
-Tiers 1–4 (Core, Judging, Public, Stretch) and three of the four bonus challenges are implemented and live-verified against a real Dockerized stack, not just unit-tested. See `.dogfood.toml` for the honest, per-tier claim; nothing there is marked done until it was actually exercised end-to-end.
+Tiers 1–4 (Core, Judging, Public, Stretch) and all four bonus challenges (Normalization Proof, Pairwise Mode, Threat Model, API First) are done. Three are live-verified against a real Dockerized stack, not just unit-tested; Threat Model is a written document, not something an HTTP acceptance check can verify. See `.dogfood.toml` for the honest, per-item claim; nothing there is marked done until it was actually exercised end-to-end (or, for Threat Model, actually written).
 
 ## Running it
 
