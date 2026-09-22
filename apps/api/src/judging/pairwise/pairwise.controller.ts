@@ -38,4 +38,14 @@ export class PairwiseController {
   rankings(@Param("eventId") eventId: string, @Query("trackId") trackId: string) {
     return this.pairwise.getRankings(eventId, trackId);
   }
+
+  // Judge-facing, self-scoped (no trackId param -- derives the caller's
+  // own scoped tracks), mirroring AssignmentsController's "queue" for
+  // rubric mode. Backs the notifications bell's pending-judging reminder
+  // for pairwise-mode events.
+  @Get("progress")
+  @Roles("judge")
+  progress(@Param("eventId") eventId: string, @CurrentUser() user: CurrentUserType) {
+    return this.pairwise.getProgressForJudge(eventId, user.id);
+  }
 }

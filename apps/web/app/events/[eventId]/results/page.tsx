@@ -165,6 +165,16 @@ export default function ResultsPage() {
         </section>
       ))}
 
+      {pairwiseWithRankings.length > 0 && (
+        <p className="max-w-lg text-xs leading-relaxed text-muted">
+          Pairwise rankings are shown per track only, with no combined &ldquo;overall&rdquo; ranking
+          across tracks (unlike rubric mode&rsquo;s overall + track breakdown above) &mdash; a
+          Bradley-Terry strength is only ever estimated within one track&rsquo;s own comparison
+          graph, so there&rsquo;s no mathematically meaningful way to put two different
+          tracks&rsquo; strengths on the same scale.
+        </p>
+      )}
+
       {results.pairwiseResults
         .filter((p) => p.rankings.length > 0)
         .map((p) => (
