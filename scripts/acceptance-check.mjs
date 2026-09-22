@@ -1860,6 +1860,27 @@ async function main() {
   await organizer.patch(`/events/${manualId}`, { status: "registration_open" });
   await organizer.patch(`/events/${manualId}`, { status: "submissions_open" });
 
+  // Regression for a real bug: manual-mode events have submissionCloseAt
+  // = null, and the events-list phase filter used to do
+  // `submissionCloseAt + interval > now()`, which is NULL (not
+  // true/false) for a null timestamp, so a WHERE clause silently dropped
+  // every manual-mode event from both "active" and "past" regardless of
+  // its actual status. The list endpoint now branches on lifecycle mode.
+  const manualActiveList = await lifecycleP1.get("/events?phase=active");
+  const manualPastListWhileActive = await lifecycleP1.get("/events?phase=past");
+  record(
+    "T5",
+    "Manual mode: event with status=submissions_open appears in phase=active",
+    manualActiveList.body?.items?.some((e) => e.id === manualId) === true,
+    `HTTP ${manualActiveList.status}`,
+  );
+  record(
+    "T5",
+    "Manual mode: event with status=submissions_open does NOT appear in phase=past",
+    manualPastListWhileActive.body?.items?.some((e) => e.id === manualId) !== true,
+    `HTTP ${manualPastListWhileActive.status}`,
+  );
+
   const manualSub = await lifecycleP1.post(`/events/${manualId}/submissions`, {
     trackId: manualTrackId,
     name: "Manual Project",
@@ -1994,6 +2015,21 @@ async function main() {
     "Status change rejected once archived (terminal state)",
     afterArchive.status === 409 && afterArchive.body?.error?.code === "EVENT_ARCHIVED",
     `HTTP ${afterArchive.status}`,
+  );
+
+  const manualPastListWhileArchived = await lifecycleP1.get("/events?phase=past");
+  const manualActiveListWhileArchived = await lifecycleP1.get("/events?phase=active");
+  record(
+    "T5",
+    "Manual mode: archived event appears in phase=past",
+    manualPastListWhileArchived.body?.items?.some((e) => e.id === manualId) === true,
+    `HTTP ${manualPastListWhileArchived.status}`,
+  );
+  record(
+    "T5",
+    "Manual mode: archived event does NOT appear in phase=active",
+    manualActiveListWhileArchived.body?.items?.some((e) => e.id === manualId) !== true,
+    `HTTP ${manualActiveListWhileArchived.status}`,
   );
 
   // --- Bonus: pairwise mode ---------------------------------------------------

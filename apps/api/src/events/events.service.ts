@@ -22,6 +22,7 @@ import {
   ilike,
   inArray,
   isNotNull,
+  isNull,
   ne,
   or,
   sql,
@@ -454,10 +455,36 @@ export class EventsService {
     // vanish from the front page the instant it closes (a participant
     // mid-demo or an organizer double-checking the gallery right after
     // close would otherwise lose the page they were just looking at).
+    // Found live: manual-mode events have submissionCloseAt permanently
+    // null, and `NULL + interval > now()` evaluates to NULL in SQL, which
+    // a WHERE clause treats as "exclude this row" — a manual event was
+    // invisible in *both* Active and Past regardless of its actual
+    // status, for anyone without a role on it. Automatic-mode events keep
+    // the timestamp check (registrationOpenAt is set); manual-mode events
+    // fall back to status, mirroring the same "submissions aren't done
+    // yet" rule with status in place of a clock.
+    const MANUAL_ACTIVE_STATUSES = ["draft", "registration_open", "submissions_open"] as const;
+    const MANUAL_PAST_STATUSES = ["judging", "results_published", "archived"] as const;
     if (opts.phase === "active") {
-      conditions.push(sql`${events.submissionCloseAt} + interval '24 hours' > now()`);
+      conditions.push(
+        or(
+          and(
+            isNotNull(events.registrationOpenAt),
+            sql`${events.submissionCloseAt} + interval '24 hours' > now()`,
+          ),
+          and(isNull(events.registrationOpenAt), inArray(events.status, MANUAL_ACTIVE_STATUSES)),
+        )!,
+      );
     } else if (opts.phase === "past") {
-      conditions.push(sql`${events.submissionCloseAt} + interval '24 hours' <= now()`);
+      conditions.push(
+        or(
+          and(
+            isNotNull(events.registrationOpenAt),
+            sql`${events.submissionCloseAt} + interval '24 hours' <= now()`,
+          ),
+          and(isNull(events.registrationOpenAt), inArray(events.status, MANUAL_PAST_STATUSES)),
+        )!,
+      );
     } else if (opts.phase === "mine" && currentUser) {
       // "Mine" = organizer or judge (eventRoles) OR a team member on the
       // event (teamMembers carries no role of its own — a participant's
