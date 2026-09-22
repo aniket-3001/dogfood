@@ -107,18 +107,27 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
         !error && <LoadingState className="mt-4" />
       ) : (
         <>
-          {/* Found live: this card only ever showed name/tagline -- no
-              description, tags, or links, so a judge had no real way to
-              actually review either project before picking one (the same
-              gap rubric-mode judging fixed a while ago; the fix was never
-              mirrored here when this component was built). Each card is a
-              flex column with the pick button pinned to the bottom
-              (mt-auto) rather than immediately after the tagline, so two
-              cards with different amounts of content -- and now there's
-              more of it -- don't leave the buttons sitting at different
-              heights next to each other; the grid's default row-stretch
-              plus h-full on each card is what makes that alignment work
-              even when one project has much more to show than the other. */}
+          {/* Found live: this card only ever showed name/tagline -- no way
+              to actually review either project before picking one. First
+              fix inlined the full description + tags + links onto the
+              card itself, but that made a narrow, half-width card look
+              cramped -- description and links stacked so tight they read
+              as one dense block ("congested"), and with a real event's
+              submissions rarely having every one of repo/live/video URLs
+              set, whichever were missing just left the card feeling even
+              more lopsided. Reworked instead to keep the card itself lean
+              (name, tagline, tags for a quick scan) and link out to the
+              existing full submission detail page for everything else --
+              same page the public gallery already uses, in a new tab so
+              the comparison flow isn't interrupted, and the one place that
+              needed a single, obvious "open" affordance in the first
+              place. Each card is a flex column with the pick button
+              pinned to the bottom (mt-auto) rather than immediately after
+              the tagline, so two cards with different amounts of content
+              don't leave the buttons sitting at different heights next to
+              each other -- the grid's default row-stretch plus h-full on
+              each card is what makes that alignment work even when one
+              project has much more to show than the other. */}
           <div className="mt-4 grid items-stretch gap-4 sm:grid-cols-2">
             {(
               [
@@ -138,11 +147,6 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
                   {sub.tagline && (
                     <p className="mt-1 text-sm leading-relaxed text-muted">{sub.tagline}</p>
                   )}
-                  {sub.description && (
-                    <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-muted">
-                      {sub.description}
-                    </p>
-                  )}
                   {sub.techTags.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
                       {sub.techTags.map((t) => (
@@ -150,38 +154,15 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
                       ))}
                     </div>
                   )}
-                  <div className="mt-2 flex flex-wrap gap-3 text-xs">
-                    {sub.repoUrl && (
-                      <a
-                        href={sub.repoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-accent hover:underline"
-                      >
-                        Repository →
-                      </a>
-                    )}
-                    {sub.liveUrl && (
-                      <a
-                        href={sub.liveUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-accent hover:underline"
-                      >
-                        Live demo →
-                      </a>
-                    )}
-                    {sub.demoVideoUrl && (
-                      <a
-                        href={sub.demoVideoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-accent hover:underline"
-                      >
-                        Demo video →
-                      </a>
-                    )}
-                  </div>
+                  <a
+                    href={`/submissions/${sub.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-testid={`pairwise-open-${side}`}
+                    className="mt-3 text-xs font-medium text-accent hover:underline"
+                  >
+                    Open full submission ↗
+                  </a>
                   <button
                     disabled={busy}
                     data-testid={`pairwise-pick-${side}`}
