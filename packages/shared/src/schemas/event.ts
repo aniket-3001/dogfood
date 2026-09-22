@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { httpUrl } from "../common";
+
 export const EventStatus = z.enum([
   "draft",
   "registration_open",
@@ -20,7 +22,7 @@ export const Event = z.object({
   slug: z.string().min(1),
   name: z.string().min(1),
   description: z.string().default(""),
-  bannerImageUrl: z.string().url().nullable().default(null),
+  bannerImageUrl: httpUrl().nullable().default(null),
   timezone: z.string(),
   // Two lifecycle modes (requested explicitly): "automatic" has all six of
   // these set and status computed from the clock; "manual" has all six

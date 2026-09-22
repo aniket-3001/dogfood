@@ -8,13 +8,15 @@ import { Avatar, LoadingState, StatusBadge, useConfirm } from "../../../../compo
 import { api, ApiError } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
 
-const EVENT_STATUSES = [
+// The four statuses a manual-mode organizer moves between directly via the
+// status dropdown, in order. results_published (Publish results button
+// only) and archived (its own precondition: only once results_published)
+// are handled separately, not part of this "one step at a time" sequence.
+const REGULAR_MANUAL_STATUSES = [
   "draft",
   "registration_open",
   "submissions_open",
   "judging",
-  "results_published",
-  "archived",
 ] as const;
 const GALLERY_VISIBILITIES = ["open", "participants_only", "hidden"] as const;
 const VOTING_MODES = ["disabled", "single_vote", "quadratic"] as const;
@@ -540,31 +542,17 @@ export default function OrganizerPage() {
                       Status
                     </label>
                     {event.registrationOpenAt !== null ? (
-                      // Automatic mode — status tracks the configured dates on
-                      // its own (see the StatusBadge below); the only two
-                      // things an organizer still does by hand are making the
-                      // event public in the first place and archiving it
-                      // afterward, since neither of those is ever implied by
-                      // a clock alone.
+                      // Automatic mode — status tracks the configured dates
+                      // on its own (see the StatusBadge below), including
+                      // going public on its own once registrationOpenAt
+                      // passes (isEventVisible on the backend); no "make
+                      // public" button here anymore. Archiving is the one
+                      // thing that still needs an explicit organizer
+                      // action, since that's never implied by a clock alone
+                      // in either mode.
                       <div className="mt-1">
                         <StatusBadge status={event.displayStatus} />
-                        {event.status === "draft" ? (
-                          <button
-                            data-testid="event-make-public"
-                            onClick={() =>
-                              run(
-                                () =>
-                                  api.patch(`/events/${eventId}`, {
-                                    status: "registration_open",
-                                  }),
-                                "Event is now public.",
-                              )
-                            }
-                            className="mt-1.5 block rounded-md border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-alt"
-                          >
-                            Make public
-                          </button>
-                        ) : event.status === "results_published" ? (
+                        {event.status === "results_published" ? (
                           <button
                             data-testid="event-archive"
                             onClick={() =>
@@ -580,11 +568,19 @@ export default function OrganizerPage() {
                         ) : null}
                       </div>
                     ) : (
-                      // Manual mode — status is the organizer's own call.
-                      // results_published is deliberately excluded from the
-                      // options: it can only be set via the Publish results
-                      // button on the Results tab, which also checks every
-                      // submission has actually been judged.
+                      // Manual mode — status is the organizer's own call,
+                      // but only one step forward at a time (backend now
+                      // rejects any forward jump that isn't the immediate
+                      // next status — requested explicitly, after finding
+                      // this dropdown let an organizer skip straight from
+                      // draft to judging). Moving backward stays offered
+                      // among the four regular statuses (still guarded
+                      // server-side, unchanged) — this only trims how far
+                      // *forward* the list reaches. results_published can't
+                      // be selected here either way (Publish results button
+                      // on the Results tab only); "archived" is offered
+                      // only once results have actually been published,
+                      // its one real precondition.
                       <select
                         data-testid="event-status-select"
                         value={event.status}
@@ -596,11 +592,25 @@ export default function OrganizerPage() {
                         }
                         className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
                       >
-                        {EVENT_STATUSES.filter((s) => s !== "results_published").map((s) => (
-                          <option key={s} value={s}>
-                            {s.replace("_", " ")}
-                          </option>
-                        ))}
+                        {event.status === "results_published" ? (
+                          <>
+                            <option value="results_published">results published</option>
+                            <option value="archived">archived</option>
+                          </>
+                        ) : event.status === "archived" ? (
+                          <option value="archived">archived</option>
+                        ) : (
+                          REGULAR_MANUAL_STATUSES.slice(
+                            0,
+                            REGULAR_MANUAL_STATUSES.indexOf(
+                              event.status as (typeof REGULAR_MANUAL_STATUSES)[number],
+                            ) + 2,
+                          ).map((s) => (
+                            <option key={s} value={s}>
+                              {s.replace("_", " ")}
+                            </option>
+                          ))
+                        )}
                       </select>
                     )}
                   </div>

@@ -54,29 +54,28 @@ interface InviteItem {
 }
 type NotificationItem = PendingItem | RankItem | WinItem | InviteItem;
 
-// Requested explicitly: notifications that don't require an explicit
-// accept/decline (judging reminders, rank/win announcements) should stop
-// appearing once someone has actually seen them, instead of resurfacing
-// on every poll forever. Invites are excluded -- they're dismissed only
-// by an explicit accept/decline action (respondToInvite), never merely by
-// being seen, since ignoring an invite isn't the same as responding to it.
+// Requested explicitly, then refined after a follow-up correction: only
+// rank/win announcements (a one-time fact about a published result, with
+// nothing further to do about it) stop reappearing once someone has
+// actually seen them. Judging reminders and invites both stay visible
+// until actually acted upon -- a reminder that a judge still has pending
+// work isn't "read and done" just because the bell was opened, the same
+// way an invite isn't resolved just by being seen. A judging item
+// disappears on its own once its underlying count reaches 0 (no items
+// left to judge), and an invite once accepted/declined
+// (respondToInvite) -- neither is ever dismissed merely by viewing.
 // There's no notifications table -- every item here is recomputed live
 // from other tables each load(), not a stored discrete event -- so "read"
-// state is tracked client-side by a stable per-item key, scoped per
-// signed-in user (multiple accounts often share a browser in this dev
-// environment). A judging reminder's key includes its count, so it
-// reappears if new submissions arrive after being dismissed at a lower
-// count, but not otherwise; win/rank keys are just the eventId, since
-// results are immutable once published.
+// state for win/rank is tracked client-side by a stable per-item key
+// (just the eventId, since a result is immutable once published), scoped
+// per signed-in user (multiple accounts often share a browser in this dev
+// environment).
 function notificationKey(item: NotificationItem): string | null {
   if (item.kind === "win") {
     return `win:${item.eventId}`;
   }
   if (item.kind === "rank") {
     return `rank:${item.eventId}`;
-  }
-  if (item.kind === "judging") {
-    return `judging:${item.eventId}:${item.count}`;
   }
   return null;
 }
