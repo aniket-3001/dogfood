@@ -162,13 +162,13 @@ Found live: this previously claimed a guard-level interceptor emitted audit even
 docker-compose.yml
 ├── postgres      (volume: pgdata, healthcheck: pg_isready)
 ├── redis         (volume: redisdata)
-├── api           (depends_on: postgres healthy, redis healthy; runs migrations on boot)
+├── api           (depends_on: postgres healthy, redis healthy; runs migrations + loads fixtures on boot)
 └── web           (depends_on: api healthy)
 ```
 
 Found live: this previously listed a separate `worker` service; `docker-compose.yml` has no such service (`grep -n "^  [a-z]" docker-compose.yml` → `postgres`, `redis`, `api`, `web` only). The BullMQ `@Processor` workers (certificate rendering, webhook delivery) run inside the `api` container itself; see ADR-007's as-built amendment below, which already documents this as a deliberate, tracked gap rather than something silently different from plan. This diagram was the one place left still describing the never-built topology as if it existed.
 
-Boot sequence inside the `api` container entrypoint: run pending Drizzle migrations → start the HTTP server. This is what makes `docker compose up` alone satisfy NFR-OPS-01: no separate "now run the migrations" step for the operator. The instance itself starts with no data at all — no pre-seeded accounts or events — and the first account ever registered is automatically promoted to admin (`auth.config.ts`'s `databaseHooks.user.create.after`), which is what lets a genuinely fresh instance bootstrap its own first organizer without a hand-run script.
+Boot sequence inside the `api` container entrypoint: run pending Drizzle migrations → load the shared reference dataset (`load-fixtures.ts`, idempotent) → start the HTTP server. This is what makes `docker compose up` alone satisfy NFR-OPS-01: no separate setup step for the operator. `load-fixtures.ts` creates one event from a fixed fixture file (the same on every copy of this portal, so a reviewer comparing deployments is comparing software, not sample data) plus a handful of accounts scoped to that event, all under reserved email domains (`@hackpulse.local`, `@example.org`). It never creates a general-purpose account for a real person to sign in as. Instead, `auth.config.ts`'s `databaseHooks.user.create.after` promotes the first _human_ account — the first registration outside those reserved domains — to admin, which is what lets a real operator bootstrap their own first organizer without a hand-run script, independent of the fixture data.
 
 ## 8. Build Roadmap
 
