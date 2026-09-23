@@ -1,9 +1,21 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { count, eq } from "drizzle-orm";
+import { count, eq, like, not, or } from "drizzle-orm";
 
 import { db } from "../db/client";
 import { user as userTable } from "../db/schema";
+
+// The two email domains load-fixtures.ts's own accounts always use
+// (dogfood-*@hackpulse.local for its four dedicated checker accounts,
+// *@example.org for every account derived from fixtures.json's own
+// team/judge data). Excluded from the "first user" count below so that
+// account never wins the admin bootstrap race just by being created
+// first at boot — see the comment on databaseHooks for why that race
+// exists at all.
+const isFixtureAccountEmail = or(
+  like(userTable.email, "%@hackpulse.local"),
+  like(userTable.email, "%@example.org"),
+)!;
 
 // ADR-005: Better Auth, self-hosted against our own Postgres instance via the
 // Drizzle adapter, no auth-as-a-service, no data leaving the container.
@@ -42,8 +54,9 @@ export const auth = betterAuth({
   // capability (only an existing admin can call
   // PATCH /users/:userId/organizer-status) — there's no pre-seeded demo
   // account to fall back on. Standard "first account is the instance
-  // admin" bootstrap instead: after any user is created, if it turns out
-  // to be the only one that exists, promote it. Every account after the
+  // admin" bootstrap instead: after any user is created, if it's the
+  // first *human* account (excluding load-fixtures.ts's own accounts —
+  // see isFixtureAccountEmail above), promote it. Every account after the
   // first registers as a plain participant, same as today. Best-effort,
   // not hardened against two people registering in the same instant on a
   // literally brand-new instance — an acceptable gap for a self-hosted,
@@ -52,7 +65,15 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (newUser) => {
-          const [{ value: total }] = await db.select({ value: count() }).from(userTable);
+          // A fixture-loader account itself: never eligible, regardless
+          // of creation order.
+          if (/@(hackpulse\.local|example\.org)$/.test(newUser.email)) {
+            return;
+          }
+          const [{ value: total }] = await db
+            .select({ value: count() })
+            .from(userTable)
+            .where(not(isFixtureAccountEmail));
           if (total === 1) {
             await db
               .update(userTable)

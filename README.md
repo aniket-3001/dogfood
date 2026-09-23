@@ -8,7 +8,7 @@ HackPulse is a self-hosted hackathon portal. It takes an event from registration
 docker compose up
 ```
 
-That one command brings up Postgres, Redis, the API, and the web app, with no seeded data at all: the instance starts genuinely empty. Open **http://localhost:3000** and register an account. The very first account created on a fresh instance is automatically promoted to admin, which can create events immediately; every account after that registers as a plain participant, the same as it would on any real deployment. An admin can then grant organizer access to any other account from that account's profile page (`PATCH /users/:userId/organizer-status`).
+That one command brings up Postgres, Redis, the API, and the web app. The instance boots with one shared reference event loaded (a fixed fixture dataset — tracks, teams, projects, judges, scores — the same on every copy of this portal, so anyone comparing two deployments is comparing the software, not the sample data), but no general demo accounts: open **http://localhost:3000**, register your own account, and it's automatically promoted to admin, since it's the first real account on the instance. It can create events immediately; every account after the first registers as a plain participant, the same as any real deployment. An admin can grant organizer access to any other account from that account's profile page (`PATCH /users/:userId/organizer-status`).
 
 ## What it does
 
@@ -29,15 +29,18 @@ That one command brings up Postgres, Redis, the API, and the web app, with no se
 
 ## Documentation
 
-| Doc                                    | What's in it                                                                   |
-| -------------------------------------- | ------------------------------------------------------------------------------ |
-| [REQUIREMENTS.md](REQUIREMENTS.md)     | Every requirement, functional and otherwise, with a stable ID                  |
-| [DATA-MODEL.md](DATA-MODEL.md)         | Schema, entity relationships, import and export paths                          |
-| [ARCHITECTURE.md](ARCHITECTURE.md)     | System design, module boundaries, request flows, decision records              |
-| [API-DESIGN.md](API-DESIGN.md)         | API conventions and a route by route map                                       |
-| [docs/openapi.yaml](docs/openapi.yaml) | The generated OpenAPI 3.0 spec, also served live at `/api/v1/docs-json`        |
-| [JUDGING.md](JUDGING.md)               | Assignment strategy and the scoring maths, defended with a real worked example |
-| [THREAT-MODEL.md](THREAT-MODEL.md)     | Named attacks, what actually stops each one, and what honestly doesn't         |
+| Doc                                               | What's in it                                                                              |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [REQUIREMENTS.md](REQUIREMENTS.md)                | Every requirement, functional and otherwise, with a stable ID                             |
+| [DATA-MODEL.md](DATA-MODEL.md)                    | Schema, entity relationships, import and export paths                                     |
+| [ARCHITECTURE.md](ARCHITECTURE.md)                | System design, module boundaries, request flows, decision records                         |
+| [API-DESIGN.md](API-DESIGN.md)                    | API conventions and a route by route map                                                  |
+| [docs/openapi.yaml](docs/openapi.yaml)            | The generated OpenAPI 3.0 spec, also served live at `/api/v1/docs-json`                   |
+| [JUDGING.md](JUDGING.md)                          | Assignment strategy and the scoring maths, defended with a real worked example            |
+| [THREAT-MODEL.md](THREAT-MODEL.md)                | Named attacks, what actually stops each one, and what honestly doesn't                    |
+| [fixtures.json](fixtures.json) / [run.py](run.py) | The shared reference dataset loaded at boot, and the acceptance checker it's read against |
+| [acceptance-report.txt](acceptance-report.txt)    | `run.py`'s real output against this repo's `.dogfood.toml`                                |
+| [.dogfood.toml](.dogfood.toml)                    | Where things are, which tiers are claimed, and how `run.py` reaches them                  |
 
 ## Stack
 
@@ -56,6 +59,7 @@ Full rationale for each choice, including a few found live along the way, is in 
 pnpm install
 docker compose up -d postgres redis   # just the two services
 pnpm --filter @hackpulse/api run db:migrate
+pnpm --filter @hackpulse/api exec tsx src/db/load-fixtures.ts
 pnpm dev:api   # apps/api on :3001
 pnpm dev:web   # apps/web on :3000
 ```
@@ -67,9 +71,12 @@ Copy `.env.example` to `apps/api/.env` first; the defaults already match the com
 ```bash
 pnpm --filter @hackpulse/api run test        # unit tests: guards, audit hash chaining, Bradley-Terry, seeded shuffle
 pnpm --filter @hackpulse/api run typecheck
+python3 run.py .dogfood.toml                 # end-to-end acceptance check against a running stack
 ```
 
 Everything in this repo was also verified live against a real running stack during development, not just unit tested: role isolation with real calls from real accounts, the audit chain against real tampering, a full archive export and import round trip, and so on. That process is what caught most of the bugs fixed along the way.
+
+`run.py`'s own `[auth]` cookies in `.dogfood.toml` are real, signed Better Auth sessions, minted when `load-fixtures.ts` last ran, not fixed constants — a fresh `docker compose up` against a clean volume mints new ones. If `run.py` reports 401s where it previously passed, search the `api` container's logs for "Test logins" and paste the freshly printed values into `.dogfood.toml`'s `[auth]` section before rerunning.
 
 ## Code quality
 

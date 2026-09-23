@@ -174,7 +174,7 @@ A single user account may hold different roles on different events (e.g., organi
 
 ### 4.1 Deployment & Operability (NFR-OPS)
 
-- **NFR-OPS-01**: `docker compose up` produces a fully working instance with no external network dependency at runtime (no cloud DB, no hosted auth, no third-party API). The instance starts with no pre-populated data; the first account registered is automatically promoted to admin so the operator can begin configuring it immediately.
+- **NFR-OPS-01**: `docker compose up` produces a fully working instance with no external network dependency at runtime (no cloud DB, no hosted auth, no third-party API). A shared reference dataset is loaded automatically; no general-purpose demo account is: the first real account registered is automatically promoted to admin so the operator can begin configuring their own event immediately.
 - **NFR-OPS-02**: The instance runs fully offline (network disabled) after images are pulled/built once.
 - **NFR-OPS-03**: Structured logs are written to stdout/stderr in a container-friendly format.
 - **NFR-OPS-04**: Database schema changes are managed through versioned, forward-only migrations runnable via one command.
@@ -232,4 +232,4 @@ Explicitly excluded:
 
 ## 8. Acceptance
 
-Conformance is verified by this project's own automated test suite (`apps/api/src/**/*.spec.ts` — the authorization guards, the audit hash chain, the Bradley-Terry solver, the normalization math, and more) plus manual, live verification against a running stack throughout development, the source of most of the fixes captured in this document and `ARCHITECTURE.md`.
+Conformance is verified two ways: this project's own automated test suite (`apps/api/src/**/*.spec.ts` — the authorization guards, the audit hash chain, the Bradley-Terry solver, the normalization math, and more), and an end-to-end acceptance check (`run.py`) that makes real HTTP requests against a running instance and reports pass/fail per capability; its output against this repo is `acceptance-report.txt`. Both, plus manual live verification against a running stack throughout development, are the source of most of the fixes captured in this document and `ARCHITECTURE.md`.

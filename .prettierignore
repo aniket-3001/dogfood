@@ -11,5 +11,10 @@ apps/api/drizzle/meta
 *.sql
 docs/openapi.yaml
 
+# The shared fixture data, kept byte-for-byte identical to the published
+# copy — a formatter rewriting it would defeat the point of loading it
+# verbatim.
+fixtures.json
+
 # Dependencies
 node_modules
