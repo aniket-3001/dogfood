@@ -5,9 +5,9 @@ import { httpUrl } from "../common";
 export const SubmissionStatus = z.enum(["draft", "submitted"]);
 export type SubmissionStatus = z.infer<typeof SubmissionStatus>;
 
-// FR-SUB: the stable submission field set (HACKATHON-BRIEF.md's reference
-// list: name, tagline, long description, thumbnail, gallery, demo video,
-// repo, live link, tech tags, track, plus custom questions).
+// FR-SUB: the stable submission field set (name, tagline, long description,
+// thumbnail, gallery, demo video, repo, live link, tech tags, track, plus
+// custom questions).
 export const Submission = z.object({
   id: z.string().uuid(),
   teamId: z.string().uuid(),

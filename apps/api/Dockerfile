@@ -15,11 +15,6 @@ RUN pnpm install --frozen-lockfile --filter @hackpulse/shared --filter @hackpuls
 FROM deps AS build
 COPY packages/shared packages/shared
 COPY apps/api apps/api
-# DOGFOOD 2026's own fixtures.json (DOGFOOD-SPEC.md File 2): seed.ts
-# resolves it relative to its own file location (../../../../fixtures.json
-# from apps/api/src/db), so it has to exist at the repo root inside the
-# image too, not just on the host running `docker build`.
-COPY fixtures.json fixtures.json
 RUN pnpm --filter @hackpulse/shared run build
 RUN pnpm --filter @hackpulse/api run build
 
@@ -28,10 +23,11 @@ ENV NODE_ENV=production
 COPY --from=build /repo/node_modules ./node_modules
 COPY --from=build /repo/packages/shared ./packages/shared
 COPY --from=build /repo/apps/api ./apps/api
-COPY --from=build /repo/fixtures.json /repo/fixtures.json
 WORKDIR /repo/apps/api
 EXPOSE 3001
 # Migrations run before every boot — idempotent, and this is what makes
 # `docker compose up` alone (no separate "now run migrations" step)
-# satisfy NFR-OPS-01.
-CMD ["sh", "-c", "node_modules/.bin/tsx src/db/migrate.ts && node_modules/.bin/tsx src/db/seed.ts && node dist/main.js"]
+# satisfy NFR-OPS-01. No seed step: the instance starts genuinely empty;
+# see auth.config.ts's databaseHooks for how the very first registered
+# account becomes this instance's admin.
+CMD ["sh", "-c", "node_modules/.bin/tsx src/db/migrate.ts && node dist/main.js"]
