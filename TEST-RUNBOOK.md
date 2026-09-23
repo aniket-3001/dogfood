@@ -9,11 +9,11 @@ Every feature in the brief, one row each, with the exact click-path or the exact
 docker compose up
 ```
 
-|             |                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------- |
-| Web app     | `http://localhost:3000`                                                             |
-| API direct  | `http://localhost:3001/api/v1` (health check: `/health`)                            |
-| Seeded data | 4 events (active, upcoming, and 2 archived); see SEED-DATA.md for exactly who's who |
+|             |                                                                                                                                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web app     | `http://localhost:3000`                                                                                                                                                                                 |
+| API direct  | `http://localhost:3001/api/v1` (health check: `/health`)                                                                                                                                                |
+| Seeded data | 6 events, covering both lifecycle modes, both scoring modes, and every phase from too-early to archived; see [SEED-DATA.md § Events at a glance](SEED-DATA.md#events-at-a-glance) for exactly who's who |
 
 **Seeded accounts**, password `helloworld` for all, 10 per role:
 
