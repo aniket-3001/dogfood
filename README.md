@@ -41,6 +41,7 @@ That one command brings up Postgres, Redis, the API, and the web app. The instan
 | [fixtures.json](fixtures.json) / [run.py](run.py) | The shared reference dataset loaded at boot, and the acceptance checker it's read against |
 | [acceptance-report.txt](acceptance-report.txt)    | `run.py`'s real output against this repo's `.dogfood.toml`                                |
 | [.dogfood.toml](.dogfood.toml)                    | Where things are, which tiers are claimed, and how `run.py` reaches them                  |
+| [VERIFICATION.md](VERIFICATION.md)                | Step by step: clone this, boot it, and independently confirm every claim above is real    |
 
 ## Stack
 
