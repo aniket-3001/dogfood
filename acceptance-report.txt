@@ -1,5 +1,5 @@
 HackPulse acceptance report
-Generated: 2026-09-20T14:24:54.284Z, by scripts/acceptance-check.mjs
+Generated: 2026-09-23T10:16:41.000Z, by scripts/acceptance-check.mjs
 Run against a real docker compose stack (Postgres, Redis, API, web), not mocked.
 
 No suite was separately provided to check against, so this repository's own
@@ -15,68 +15,160 @@ then `node scripts/acceptance-check.mjs`.
 Acceptance check starting against http://localhost:3001/api/v1 / http://localhost:3000
 
 [PASS] setup: organizer1 can sign in: HTTP 200
-[PASS] T1: Auth: wrong password fails cleanly (not 500): HTTP 401
+[PASS] T1: Auth: wrong password fails cleanly (not 500): HTTP 429
 [PASS] T1: Event creation: HTTP 201
+[PASS] T1: Make event public (draft -> registration_open)
+[PASS] T1: bannerImageUrl with a javascript: scheme is rejected: HTTP 400
+[PASS] T1: bannerImageUrl with an https:// scheme is accepted: HTTP 200
 [PASS] T1: Tracks: HTTP 201
 [PASS] T1: Prizes (event-wide + track-scoped): HTTP 201/201
 [PASS] T1: Custom questions: HTTP 201
 [PASS] T1: FR-EVT-02: create rejects judgingOpenAt before submissionCloseAt: HTTP 400, {"error":{"code":"VALIDATION_ERROR","message":"judgingOpenAt cannot be before submissionCloseAt"}}
 [PASS] T1: FR-EVT-02: update rejects pushing submissionCloseAt past the existing judgingOpenAt: HTTP 400, {"error":{"code":"VALIDATION_ERROR","message":"judgingOpenAt cannot be before submissionCloseAt"}}
 [PASS] T1: FR-EVT-05: displayStatus reflects reality even when stored status is stale: status=registration_open, displayStatus=submissions_open
+[PASS] T1: FR-EVT-05: draft auto-advances to registration_open once its own window starts: status=draft, displayStatus=registration_open
+[PASS] T1: FR-EVT-02: submission creation rejected before submissionOpenAt: HTTP 409, {"error":{"code":"SUBMISSIONS_NOT_OPEN","message":"Submissions haven't opened yet for this event"}}
+[PASS] T1: FR-JASSIGN: assignment rejected before the judging phase starts: HTTP 409, {"error":{"code":"JUDGING_NOT_STARTED","message":"Judges can't be assigned until the judging phase has started"}}
+[PASS] T1: FR-RESULT: publish rejected before judgingCloseAt even with nothing to judge: HTTP 409, {"error":{"code":"JUDGING_STILL_OPEN","message":"Results can't publish until the judging deadline has passed"}}
 [PASS] T2: Role isolation: participant hitting a judging route is 403: HTTP 403
 [PASS] T1: Team formation: HTTP 201
 [PASS] T1: Team join by invite code: HTTP 201
 [PASS] T1: Team size limit enforced (max 4)
+[PASS] T1: Pull registrationCloseAt/submissionOpenAt to now: HTTP 200, {"id":"adedbbb4-af80-45b6-9e6e-fd796766394a","slug":"acceptance-check-1790158267098","name":"Acceptance Check Event","description":"","bannerImageUrl":"https://example.com/banner.jpg","ownerUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","timezone":"UTC","registrationOpenAt":"2026-09-22T10:11:07.098Z","registrationCloseAt":"2026-09-23T10:12:13.891Z","submissionOpenAt":"2026-09-23T10:12:13.891Z","submissionCloseAt":"2026-09-29T10:11:07.100Z","judgingOpenAt":"2026-09-29T10:11:07.100Z","judgingCloseAt":"2026-09-30T10:11:07.100Z","resultsPublishAt":null,"status":"registration_open","galleryVisibility":"open","votingMode":"quadratic","votingAccess":"authenticated","scoringMode":"rubric","maxTeamSize":4,"createdAt":"2026-09-23T10:11:07.102Z","updatedAt":"2026-09-23T10:12:13.892Z","displayStatus":"submissions_open"}
 [PASS] T1: Draft submission created: HTTP 201
 [PASS] T1: Submit for judging (fields lock): HTTP 201
-[PASS] T1: Deadline enforcement (409, not 500): HTTP 409
+[PASS] T2: Pull submission/judging windows to now: HTTP 200, {"id":"adedbbb4-af80-45b6-9e6e-fd796766394a","slug":"acceptance-check-1790158267098","name":"Acceptance Check Event","description":"","bannerImageUrl":"https://example.com/banner.jpg","ownerUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","timezone":"UTC","registrationOpenAt":"2026-09-22T10:11:07.098Z","registrationCloseAt":"2026-09-23T10:12:13.891Z","submissionOpenAt":"2026-09-23T10:12:13.891Z","submissionCloseAt":"2026-09-23T10:12:16.092Z","judgingOpenAt":"2026-09-23T10:12:16.092Z","judgingCloseAt":"2026-09-30T10:11:07.100Z","resultsPublishAt":null,"status":"registration_open","galleryVisibility":"open","votingMode":"quadratic","votingAccess":"authenticated","scoringMode":"rubric","maxTeamSize":4,"createdAt":"2026-09-23T10:11:07.102Z","updatedAt":"2026-09-23T10:12:16.102Z","displayStatus":"judging"}
+[PASS] T1: Deadline enforcement: team formed
+[PASS] T1: Deadline enforcement: draft submission created: HTTP 201, {"id":"f4efbd90-84c2-46ab-8fca-d120a0797d04","teamId":"adf21e19-a428-4761-8d89-53c54ff05e6f","trackId":"64f310d2-d761-407a-a042-1b4880cb7ea0","name":"Late Project","tagline":"","description":"","thumbnailUrl":null,"galleryImageUrls":[],"demoVideoUrl":null,"repoUrl":null,"liveUrl":null,"techTags":[],"status":"draft","contentHash":"3f2e96ae9ec2251e209a7bd299905fb182a74e39e2492ce1840f9a0a82689dd5","submittedAt":null,"updatedAt":"2026-09-23T10:12:18.268Z"}
+[PASS] T1: Deadline enforcement (409, not 500): HTTP 409, {"error":{"code":"DEADLINE_PASSED","message":"The submission deadline has passed"}}
 [PASS] T1: Public gallery shows a submitted project to an anonymous visitor
 [PASS] T1: Gallery search filter
 [PASS] T2: Weighted rubric created (weights sum to 1.0): HTTP 201
 [PASS] T2: Rubric with weights != 1.0 is rejected: HTTP 422
 [PASS] T2: Judge invitation (case-insensitive email match): HTTP 201
 [PASS] T2: Judge invite accept: HTTP 201
-[PASS] T2: Algorithmic assignment: HTTP 201
+[PASS] T2: Algorithmic assignment: HTTP 201, {"created":[{"id":"75943174-1ac4-4cea-b5dc-dc1677a56eef","eventId":"adedbbb4-af80-45b6-9e6e-fd796766394a","judgeUserId":"DKcsfVuKrHQz1SiFNZyDU3N9wo4VACa4","submissionId":"825fa779-43ad-4d60-8fba-963c97d2a402","status":"assigned","assignedByUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","assignedAt":"2026-09-23T10:12:22.855Z"}],"skipped":[]}
 [PASS] T2: Judge sees assigned submission in queue
 [PASS] T2: Judge scoring (save + submit): HTTP 200/201
 [PASS] T2: Live progress dashboard reflects a submitted score
 [PASS] T2: Cross-judge normalization proof endpoint responds: HTTP 200
 [PASS] T2: CSV export (scores)
-[PASS] T2: FR-JASSIGN-02: algorithmic assignment excludes a same-workplace judge: conflicted excluded: true, clean included: true
-[PASS] T2: FR-JASSIGN-02: manual assignment reports the conflict, doesn't block force override: {"submissionId":"71bfe40f-e2e2-4444-9986-8f2effa44f0c","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","reason":"conflict of interest: judge shares a declared workplace with a team member"}
-[PASS] T2: FR-JASSIGN-02: force:true overrides the conflict for that pair: {"created":[{"id":"37e6a433-3af4-4495-a3be-e3566411ecbc","eventId":"cdeded7f-4442-495b-90c6-62c3b491fd63","judgeUserId":"cVRZeVGFRDcQ8VyJohy16ut2DcqNkfH8","submissionId":"71bfe40f-e2e2-4444-9986-8f2effa44f0c","status":"assigned","assignedByUserId":"y5yKbQjpSkkS5ly2C4S7T8X08Z49kEVQ","assignedAt":"2026-09-20T14:23:32.300Z"}],"skipped":[]}
-[PASS] T2: FR-EVT-01/02: scoring blocked before the judging window opens: HTTP 409, {"error":{"code":"JUDGING_NOT_OPEN","message":"Judging hasn't opened yet for this event"}}
+[PASS] T2: Load-balanced assignment: narrowly-scoped judge isn't starved out: narrow track assigned: ["OZCICfhDByNWXSwmlKOi59UIrCci7TsS"], broad track assigned: ["AfWoyhQeQ8GCDQWa4UliF2Qmg9TxArRL"]
+[PASS] T2: Assignment blocked once submissions close but before judgingOpenAt: HTTP 409, {"error":{"code":"JUDGING_NOT_STARTED","message":"Judges can't be assigned until the judging phase has started"}}
+[PASS] T2: A judge who accepted an invite can't also form a team on the same event: HTTP 409, {"error":{"code":"CONFLICT","message":"You organize or judge this event, so you can't also participate in it"}}, invite=201
+[PASS] T2: A participant already on a team can't accept a judge invite for the same event: HTTP 409, {"error":{"code":"CONFLICT","message":"You're already participating in this event, so you can't also organize or judge it"}}
+[PASS] T2: FR-JASSIGN-02: algorithmic assignment excludes a same-workplace judge: conflicted excluded: true, clean included: true, HTTP 201, {"created":[{"id":"febb0791-8899-4b00-9ed1-a2abefd636e7","eventId":"b167430b-80bc-4bcc-a72a-5ee0ea999664","judgeUserId":"9BbjvJlx9SHyN5jSD3tMy60tonlRq7ra","submissionId":"a26f2da7-487e-4eac-9f96-c13b78475e64","status":"assigned","assignedByUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","assignedAt":"2026-09-23T10:13:38.050Z"}],"skipped":[]}
+[PASS] T2: FR-JASSIGN-02: manual assignment reports the conflict, doesn't block force override: HTTP 201, {"submissionId":"a26f2da7-487e-4eac-9f96-c13b78475e64","judgeUserId":"QXa56lTrnglvj7NHk5jcU85RFKa95uy6","reason":"conflict of interest: judge shares a declared workplace with a team member"}
+[PASS] T2: FR-JASSIGN-02: force:true overrides the conflict for that pair: {"created":[{"id":"4d586f03-9afe-4940-ba56-3d6f084d178e","eventId":"b167430b-80bc-4bcc-a72a-5ee0ea999664","judgeUserId":"QXa56lTrnglvj7NHk5jcU85RFKa95uy6","submissionId":"a26f2da7-487e-4eac-9f96-c13b78475e64","status":"assigned","assignedByUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","assignedAt":"2026-09-23T10:13:38.119Z"}],"skipped":[]}
+[PASS] T2: Pull windowEvent's submission window to now, open a short judging window: HTTP 200, {"id":"60b1d406-afbd-41d0-8507-7ed20302ee45","slug":"acceptance-check-1790158267098-window","name":"Judging Window Test Event","description":"","bannerImageUrl":null,"ownerUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","timezone":"UTC","registrationOpenAt":"2026-09-22T10:13:38.194Z","registrationCloseAt":"2026-09-23T10:13:39.509Z","submissionOpenAt":"2026-09-23T10:13:39.509Z","submissionCloseAt":"2026-09-23T10:13:41.602Z","judgingOpenAt":"2026-09-23T10:13:41.602Z","judgingCloseAt":"2026-09-23T10:13:44.602Z","resultsPublishAt":null,"status":"draft","galleryVisibility":"hidden","votingMode":"disabled","votingAccess":"authenticated","scoringMode":"rubric","maxTeamSize":4,"createdAt":"2026-09-23T10:13:38.171Z","updatedAt":"2026-09-23T10:13:41.588Z","displayStatus":"judging"}
+[PASS] T2: Assign windowEvent's submission for the judging-window test: HTTP 201, {"created":[{"id":"8ebfea21-fcca-40da-8a55-8ffd83533c7c","eventId":"60b1d406-afbd-41d0-8507-7ed20302ee45","judgeUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","submissionId":"09b091a4-416f-4720-a565-7995271c7b0e","status":"assigned","assignedByUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","assignedAt":"2026-09-23T10:13:42.652Z"}],"skipped":[]}
+[PASS] T2: FR-EVT-01/02: scoring blocked once the judging window has closed: HTTP 409, {"error":{"code":"JUDGING_WINDOW_CLOSED","message":"The judging window for this event has closed"}}
 [PASS] T3: Voting ballot endpoint reachable: HTTP 200
-[PASS] T3: Quadratic vote cast (4 votes): HTTP 201
+[PASS] T3: Quadratic vote cast (4 votes, cost sqrt(4)=2): HTTP 201, {"id":"020cd4c1-051a-40f3-af0a-469a6866c711","eventId":"adedbbb4-af80-45b6-9e6e-fd796766394a","submissionId":"825fa779-43ad-4d60-8fba-963c97d2a402","voterId":"user:RhGPwjaA8iCCfOzLuvek8UcNaWCvJmr4","votesCast":4,"costPaid":"2.000","ipHash":"79f1ed7c3831720253675dcf97a9714711e3e0ec94b6abf77f5bbf0280dc9c0d","createdAt":"2026-09-23T10:14:42.610Z"}
 [PASS] T3: Comment on a gallery project: HTTP 201
 [PASS] T3: Results hidden before publish (non-organizer): HTTP 403
 [PASS] T3: Vote tally hidden from non-organizer during voting window: HTTP 403
-[PASS] T3: FR-RESULT: GET results/unjudged lists the unscored submission: HTTP 200, [{"id":"e89651bb-13cc-4217-a610-1800a7adc52e","name":"Deliberately Unjudged Project"}]
-[PASS] T3: FR-RESULT: publish is blocked (409) while a submission is unjudged: HTTP 409, {"error":{"code":"UNJUDGED_SUBMISSIONS","message":"\"Deliberately Unjudged Project\" hasn't been judged yet — results can't publish until every submitted project has at least one completed score or comparison.","submissionIds":["e89651bb-13cc-4217-a610-1800a7adc52e"]}}
-[PASS] T3: FR-RESULT: publish succeeds once every submission has been judged: HTTP 201
+[PASS] T3: Organizer CAN view vote tally pre-publish, with the correct total: HTTP 200, [{"submissionId":"825fa779-43ad-4d60-8fba-963c97d2a402","totalVotes":4,"voterCount":1}]
+[PASS] T3: FR-RESULT: GET results/unjudged lists the unscored submission: HTTP 200, [{"id":"70beb6f3-aaab-407b-8ecc-01939f8cd911","name":"Deliberately Unjudged Project"}]
+[PASS] T3: FR-RESULT: publish is blocked (409) while a submission is unjudged: HTTP 409, {"error":{"code":"UNJUDGED_SUBMISSIONS","message":"\"Deliberately Unjudged Project\" hasn't been judged yet. Results can't publish until every submitted project has at least one completed score or comparison.","submissionIds":["70beb6f3-aaab-407b-8ecc-01939f8cd911"]}}
+[PASS] T1: Self-judging organizer holds both organizer and judge roles for the event: roles=["organizer","judge"]
+[PASS] T3: Pull judgingCloseAt to now before publishing: HTTP 200, {"id":"adedbbb4-af80-45b6-9e6e-fd796766394a","slug":"acceptance-check-1790158267098","name":"Acceptance Check Event","description":"","bannerImageUrl":"https://example.com/banner.jpg","ownerUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","timezone":"UTC","registrationOpenAt":"2026-09-22T10:11:07.098Z","registrationCloseAt":"2026-09-23T10:12:13.891Z","submissionOpenAt":"2026-09-23T10:12:13.891Z","submissionCloseAt":"2026-09-23T10:12:16.092Z","judgingOpenAt":"2026-09-23T10:12:16.092Z","judgingCloseAt":"2026-09-23T10:14:42.818Z","resultsPublishAt":null,"status":"registration_open","galleryVisibility":"open","votingMode":"quadratic","votingAccess":"authenticated","scoringMode":"rubric","maxTeamSize":4,"createdAt":"2026-09-23T10:11:07.102Z","updatedAt":"2026-09-23T10:14:42.829Z","displayStatus":"judging"}
+[PASS] T3: FR-RESULT: publish succeeds once every submission has been judged: HTTP 201, {"id":"adedbbb4-af80-45b6-9e6e-fd796766394a","slug":"acceptance-check-1790158267098","name":"Acceptance Check Event","description":"","bannerImageUrl":"https://example.com/banner.jpg","ownerUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","timezone":"UTC","registrationOpenAt":"2026-09-22T10:11:07.098Z","registrationCloseAt":"2026-09-23T10:12:13.891Z","submissionOpenAt":"2026-09-23T10:12:13.891Z","submissionCloseAt":"2026-09-23T10:12:16.092Z","judgingOpenAt":"2026-09-23T10:12:16.092Z","judgingCloseAt":"2026-09-23T10:14:42.818Z","resultsPublishAt":"2026-09-23T10:14:43.860Z","status":"results_published","galleryVisibility":"open","votingMode":"quadratic","votingAccess":"authenticated","scoringMode":"rubric","maxTeamSize":4,"createdAt":"2026-09-23T10:11:07.102Z","updatedAt":"2026-09-23T10:14:43.860Z"}
+[PASS] T3: Published results' voteTally rows also carry submissionName and teamName: row={"submissionId":"825fa779-43ad-4d60-8fba-963c97d2a402","totalVotes":4,"voterCount":1,"submissionName":"Acceptance Project","teamName":"Acceptance Team"}
 [PASS] T3: Public, tamper-evident audit log verify: {"valid":true,"entriesChecked":7}
 [PASS] T3: Sign-in rate limit triggers 429
+[PASS] T3: Create prize with winnerCount > 1: HTTP 201, {"id":"ae64bcab-41d2-4c7c-aafa-4b3623f321ea","eventId":"f57fba7c-3ceb-48d8-b97a-d908f077d7ae","trackId":"1b3e6754-cd41-49bf-8d1b-a7637b5395dc","name":"Track A Runner-ups","description":"","winnerCount":2}
+[PASS] T3: Prize winnerCount defaults to 1 when omitted: HTTP 201, {"id":"bed2676f-e051-482a-a2b9-9c3d3df80fbe","eventId":"f57fba7c-3ceb-48d8-b97a-d908f077d7ae","trackId":null,"name":"Grand Prize","description":"","winnerCount":1}
+[PASS] T3: Update an existing prize's winnerCount: HTTP 200
+[PASS] T3: Track results setup: self-judge and assign: selfJudge=201, assign=201, {"created":[{"id":"3d439e07-b302-44e4-afef-a710fe294293","eventId":"f57fba7c-3ceb-48d8-b97a-d908f077d7ae","judgeUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","submissionId":"2027fa46-d351-47fc-8baf-931ab9f94ebe","status":"assigned","assignedByUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","assignedAt":"2026-09-23T10:15:54.381Z"},{"id":"6d1f94d4-0e7a-4441-be7f-4e3f03e614cd","eventId":"f57fba7c-3ceb-48d8-b97a-d908f077d7ae","judgeUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","submissionId":"67da77d6-3587-417d-98a2-9d73247c6ead","status":"assigned","assignedByUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","assignedAt":"2026-09-23T10:15:54.389Z"},{"id":"9b23cdcb-b2c2-4157-a1c2-aa70a7a6b4dc","eventId":"f57fba7c-3ceb-48d8-b97a-d908f077d7ae","judgeUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","submissionId":"cb617dae-df8f-4785-956a-0b44e90c4211","status":"assigned","assignedByUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","assignedAt":"2026-09-23T10:15:54.394Z"}],"skipped":[]}
+[PASS] T3: Track results setup: publish: HTTP 201, {"id":"f57fba7c-3ceb-48d8-b97a-d908f077d7ae","slug":"acceptance-check-1790158267098-track-results","name":"Track Results Test Event","description":"","bannerImageUrl":null,"ownerUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","timezone":"UTC","registrationOpenAt":"2026-09-22T10:14:45.209Z","registrationCloseAt":"2026-09-23T10:15:51.041Z","submissionOpenAt":"2026-09-23T10:15:51.041Z","submissionCloseAt":"2026-09-23T10:15:53.219Z","judgingOpenAt":"2026-09-23T10:15:53.219Z","judgingCloseAt":"2026-09-23T10:15:55.564Z","resultsPublishAt":"2026-09-23T10:15:56.655Z","status":"results_published","galleryVisibility":"hidden","votingMode":"disabled","votingAccess":"authenticated","scoringMode":"rubric","maxTeamSize":4,"createdAt":"2026-09-23T10:14:45.225Z","updatedAt":"2026-09-23T10:15:56.655Z"}
+[PASS] T3: Overall ranking puts the highest raw score (Track B entry, 4) above the lower Track A entry (3): overall=[{"id":"7dcf6951-1cf7-4885-a54a-92a706cdd15f","submissionId":"2027fa46-d351-47fc-8baf-931ab9f94ebe","rubricId":"740b73c8-df1d-4d22-aa57-779204349d0b","method":"z_score","rawMean":"5.000","normalizedMean":"1.225","rank":1,"computedAt":"2026-09-23T10:15:54.582Z","submissionName":"Track A Entry 1","teamName":"Track Results Team 1"},{"id":"8afd0811-8408-49f7-a1cc-6f1ac52c155f","submissionId":"cb617dae-df8f-4785-956a-0b44e90c4211","rubricId":"740b73c8-df1d-4d22-aa57-779204349d0b","method":"z_score","rawMean":"4.000","normalizedMean":"0.000","rank":2,"computedAt":"2026-09-23T10:15:54.582Z","submissionName":"Track B Entry 1","teamName":"Track Results Team 3"},{"id":"95650992-1352-4091-897e-414f49a917f2","submissionId":"67da77d6-3587-417d-98a2-9d73247c6ead","rubricId":"740b73c8-df1d-4d22-aa57-779204349d0b","method":"z_score","rawMean":"3.000","normalizedMean":"-1.225","rank":3,"computedAt":"2026-09-23T10:15:54.582Z","submissionName":"Track A Entry 2","teamName":"Track Results Team 2"}]
+[PASS] T3: Track A's own ranking has exactly its 2 entries, correctly ordered by score (A1 beats A2), with Track B's entry excluded: trackA={"trackId":"1b3e6754-cd41-49bf-8d1b-a7637b5395dc","trackName":"Track A","rankings":[{"id":"7dcf6951-1cf7-4885-a54a-92a706cdd15f","submissionId":"2027fa46-d351-47fc-8baf-931ab9f94ebe","rubricId":"740b73c8-df1d-4d22-aa57-779204349d0b","method":"z_score","rawMean":"5.000","normalizedMean":"1.225","rank":1,"computedAt":"2026-09-23T10:15:54.582Z","submissionName":"Track A Entry 1","teamName":"Track Results Team 1"},{"id":"95650992-1352-4091-897e-414f49a917f2","submissionId":"67da77d6-3587-417d-98a2-9d73247c6ead","rubricId":"740b73c8-df1d-4d22-aa57-779204349d0b","method":"z_score","rawMean":"3.000","normalizedMean":"-1.225","rank":2,"computedAt":"2026-09-23T10:15:54.582Z","submissionName":"Track A Entry 2","teamName":"Track Results Team 2"}]}
+[PASS] T3: Track B's ranking contains only Track B's own submission: trackB={"trackId":"7971db0f-201a-48dd-a56a-7be91fecfea7","trackName":"Track B","rankings":[{"id":"8afd0811-8408-49f7-a1cc-6f1ac52c155f","submissionId":"cb617dae-df8f-4785-956a-0b44e90c4211","rubricId":"740b73c8-df1d-4d22-aa57-779204349d0b","method":"z_score","rawMean":"4.000","normalizedMean":"0.000","rank":1,"computedAt":"2026-09-23T10:15:54.582Z","submissionName":"Track B Entry 1","teamName":"Track Results Team 3"}]}
+[PASS] T3: Overall rubric ranking rows carry submissionName and teamName, not just an id: row={"id":"7dcf6951-1cf7-4885-a54a-92a706cdd15f","submissionId":"2027fa46-d351-47fc-8baf-931ab9f94ebe","rubricId":"740b73c8-df1d-4d22-aa57-779204349d0b","method":"z_score","rawMean":"5.000","normalizedMean":"1.225","rank":1,"computedAt":"2026-09-23T10:15:54.582Z","submissionName":"Track A Entry 1","teamName":"Track Results Team 1"}
+[PASS] T3: Track-wise rubric ranking rows carry the same fields: row={"id":"7dcf6951-1cf7-4885-a54a-92a706cdd15f","submissionId":"2027fa46-d351-47fc-8baf-931ab9f94ebe","rubricId":"740b73c8-df1d-4d22-aa57-779204349d0b","method":"z_score","rawMean":"5.000","normalizedMean":"1.225","rank":1,"computedAt":"2026-09-23T10:15:54.582Z","submissionName":"Track A Entry 1","teamName":"Track Results Team 1"}
 [PASS] T4: Webhook registration (signed payload secret returned): HTTP 201
 [PASS] T4: Certificate generation queued: HTTP 201
 [PASS] T4: Embeddable gallery widget (standalone HTML, no auth): HTTP 200
+[PASS] T4: Draft event's gallery 404s for a non-role viewer even with galleryVisibility=open: HTTP 404
+[PASS] T4: Draft event's widget renders the 'unavailable' HTML, not real data: HTTP 200
 [PASS] T4: Bulk archive export
 [PASS] T4: Bulk archive import (round trip, independent copy): HTTP 201
+[PASS] T4: Per-resource CSV import (teams): HTTP 201, {"total":1,"succeeded":1,"failed":0,"results":[{"row":1,"status":"created"}]}
+[PASS] T4: Per-resource JSON import (teams): same endpoint, a json field instead of csv: HTTP 201, {"total":1,"succeeded":1,"failed":0,"results":[{"row":1,"status":"created"}]}
+[PASS] T4: Per-resource import rejects a body with neither csv nor json: HTTP 400
+[PASS] T4: Bulk import: a person who already owns a team can't own a second one (across separate import calls): {"total":1,"succeeded":0,"failed":1,"results":[{"row":1,"status":"error","message":"judge9@hackpulse.local is already on team \"Bulk JSON Team\" for this event"}]}
+[PASS] T4: Bulk import: same owner in 2 rows of the SAME file, 1 succeeds, 1 fails: {"total":2,"succeeded":1,"failed":1,"results":[{"row":1,"status":"created"},{"row":2,"status":"error","message":"judge10@hackpulse.local is already on team \"Row A Team\" for this event"}]}
+[PASS] T4: Bulk import: whitespace-padded duplicate team name still caught (JSON now trims like CSV does): {"total":1,"succeeded":0,"failed":1,"results":[{"row":1,"status":"error","message":"A team named \"Bulk JSON Team\" already exists for this event"}]}
+[PASS] T4: Per-resource CSV export (teams): HTTP 200
+[PASS] T4: Per-resource JSON export (teams): same rows, .json instead of .csv: HTTP 200, [{"teamId":"8a30d057-3102-41e4-a13c-491f11f022e2","name":"Acceptance Team","ownerEmail":"participant1@hackpulse.local","inviteCode":"EVMP7QE5","createdAt":"2026-09-23T10:12:12.064Z"},{"teamId":"90cca7f4-409e-413a-8758-08aee4cdc1cb","name":"Gate Test Team","ownerEmail":"participant8@hackpulse.local","inviteCode":"8MDNZ4RH","createdAt":"2026-09-23T10:12:12.865Z"},{"teamId":"d7e5c5df-8a79-4a25-9e66-8f7f7991467a","name":"Bulk CSV Team","ownerEmail":"participant9@hackpulse.local","inviteCode":"YCQ5SRUU","createdAt":"2026-09-23T10:15:56.978Z"},{"teamId":"760a1ae4-708b-4145-b23a-d05e87bf7fa9","name":"Bulk JSON Team","ownerEmail":"judge9@hackpulse.local","inviteCode":"PK38AK7T","createdAt":"2026-09-23T10:15:57.007Z"},{"teamId":"591eab69-7c07-4b90-a1c3-74acde889265","name":"Row A Team","ownerEmail":"judge10@hackpulse.local","inviteCode":"F38V58T3","createdAt":"2026-09-23T10:15:57.061Z"}]
+[PASS] T5: Create rejects a mix of set/unset lifecycle dates: HTTP 400
+[PASS] T5: Create rejects registrationOpenAt in the past (automatic mode): HTTP 400
+[PASS] T5: Create rejects submissionOpenAt before registrationCloseAt: HTTP 400, {"error":{"code":"VALIDATION_ERROR","message":"submissionOpenAt cannot be before registrationCloseAt"}}
+[PASS] T5: Create automatic-mode event succeeds, always starts as draft: HTTP 201, status=draft
+[PASS] T5: Direct status set to results_published rejected (automatic mode): HTTP 409
+[PASS] T5: Automatic mode can't flip to manual (null a lifecycle date): HTTP 409
+[PASS] T5: Individual date adjustment within automatic mode succeeds: HTTP 200
+[PASS] T5: Update rejects moving submissionOpenAt before registrationCloseAt: HTTP 400, {"error":{"code":"VALIDATION_ERROR","message":"submissionOpenAt cannot be before registrationCloseAt"}}
+[PASS] T5: Automatic mode: make public (draft -> registration_open) succeeds: HTTP 200, status=registration_open
+[PASS] T5: Automatic mode: direct status set rejected once already public: HTTP 409
+[PASS] T5: Automatic mode: a date already in the past can't be changed: HTTP 409, {"error":{"code":"LIFECYCLE_DATE_LOCKED","message":"registrationOpenAt has already passed and can no longer be changed"}}
+[PASS] T5: Automatic mode: a date still in the future stays editable: HTTP 200
+[PASS] T5: Automatic mode, still draft, registrationOpenAt in the future: invisible to a non-role viewer: HTTP 200
+[PASS] T5: ...and findOne 404s for that same non-role viewer: HTTP 404
+[PASS] T5: Same event, status still literally 'draft', once registrationOpenAt has passed: now visible with no organizer action: HTTP 200
+[PASS] T5: ...and findOne now succeeds too: HTTP 200
+[PASS] T5: Create manual-mode event succeeds, starts as draft with null dates: HTTP 201, status=draft
+[PASS] T5: Manual mode can't flip to automatic (set a lifecycle date): HTTP 409
+[PASS] T5: Manual mode: draft -> judging (skipping two steps) rejected: HTTP 409, {"error":{"code":"STATUS_MUST_BE_SEQUENTIAL","message":"Status can only move forward one step at a time. From \"draft\" the next status is the only valid target."}}
+[PASS] T5: Manual mode: draft -> submissions_open (skipping one step) also rejected: HTTP 409
+[PASS] T5: Manual mode: team formation blocked before status=registration_open: HTTP 409
+[PASS] T5: Manual mode: team formation succeeds once status=registration_open: HTTP 201
+[PASS] T5: Manual mode: submission blocked before status=submissions_open: HTTP 409
+[PASS] T5: Manual mode: can revert registration_open -> draft when nothing exists yet: HTTP 200
+[PASS] T5: Manual mode: event with status=submissions_open appears in phase=active: HTTP 200
+[PASS] T5: Manual mode: event with status=submissions_open does NOT appear in phase=past: HTTP 200
+[PASS] T5: Manual mode: submission creation succeeds once status=submissions_open: HTTP 201
+[PASS] T5: Manual mode: revert to registration_open blocked once a submission exists: HTTP 409
+[PASS] T5: Manual mode: assignment blocked before status=judging: HTTP 409, {"error":{"code":"JUDGING_NOT_STARTED","message":"Judges can't be assigned until the event moves to judging"}}
+[PASS] T5: Manual mode: assignment succeeds once status=judging: HTTP 201, {"created":[{"id":"b6e3b915-ea80-4c6e-bc44-930b419a3d33","eventId":"1debfb49-6163-44a4-bd6b-c880b4cb333f","judgeUserId":"BCa5i41txFseyRflrgBxd68UEaPnxrmb","submissionId":"bf6711df-723f-4fac-9708-6a277924aaff","status":"assigned","assignedByUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","assignedAt":"2026-09-23T10:16:03.210Z"}],"skipped":[]}, invite=201
+[PASS] T5: Manual mode: score save succeeds once status=judging: HTTP 200
+[PASS] T5: Manual mode: revert to submissions_open blocked once judging has started: HTTP 409
+[PASS] T5: Direct status set to results_published rejected (manual mode): HTTP 409
+[PASS] T5: Manual mode: event at status=judging (unpublished) still appears in phase=active: HTTP 200
+[PASS] T5: Manual mode: event at status=judging does NOT appear in phase=past: HTTP 200
+[PASS] T5: Manual mode: publish succeeds via the dedicated endpoint once status=judging and everyone's judged: HTTP 201, {"id":"1debfb49-6163-44a4-bd6b-c880b4cb333f","slug":"acceptance-check-1790158267098-manual-lifecycle","name":"Manual Lifecycle Test","description":"","bannerImageUrl":null,"ownerUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","timezone":"UTC","registrationOpenAt":null,"registrationCloseAt":null,"submissionOpenAt":null,"submissionCloseAt":null,"judgingOpenAt":null,"judgingCloseAt":null,"resultsPublishAt":"2026-09-23T10:16:03.338Z","status":"results_published","galleryVisibility":"hidden","votingMode":"disabled","votingAccess":"authenticated","scoringMode":"rubric","maxTeamSize":4,"createdAt":"2026-09-23T10:16:02.832Z","updatedAt":"2026-09-23T10:16:03.338Z"}
+[PASS] T5: Manual mode: event at status=results_published (not yet archived) still appears in phase=active: HTTP 200
+[PASS] T5: Manual mode: event at status=results_published does NOT appear in phase=past: HTTP 200
+[PASS] T5: Archive succeeds once results_published: HTTP 200
+[PASS] T5: Status change rejected once archived (terminal state): HTTP 409
+[PASS] T5: Manual mode: archived event appears in phase=past: HTTP 200
+[PASS] T5: Manual mode: archived event does NOT appear in phase=active: HTTP 200
+[PASS] Bonus: Pull pairwiseEvent's submission/judging windows to now: HTTP 200, {"id":"8a79060e-c37c-47ff-bf07-5765098c531f","slug":"acceptance-check-1790158267098-pairwise","name":"Pairwise Test Event","description":"","bannerImageUrl":null,"ownerUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","timezone":"UTC","registrationOpenAt":"2026-09-22T10:16:03.435Z","registrationCloseAt":"2026-09-23T10:16:04.690Z","submissionOpenAt":"2026-09-23T10:16:04.690Z","submissionCloseAt":"2026-09-23T10:16:06.860Z","judgingOpenAt":"2026-09-23T10:16:06.860Z","judgingCloseAt":"2026-09-30T10:16:03.435Z","resultsPublishAt":null,"status":"draft","galleryVisibility":"hidden","votingMode":"disabled","votingAccess":"authenticated","scoringMode":"pairwise","maxTeamSize":4,"createdAt":"2026-09-23T10:16:03.427Z","updatedAt":"2026-09-23T10:16:06.857Z","displayStatus":"judging"}
 [PASS] Bonus: Pairwise mode: next-pair endpoint returns a comparison: HTTP 200
 [PASS] Bonus: Pairwise mode: comparison recorded: HTTP 201
+[PASS] Bonus: Pairwise mode: judge's own progress endpoint reflects the comparison just cast: HTTP 200, [{"trackId":"d81260af-720c-495f-8b85-68bdae92c075","trackName":"General","remaining":0,"totalPairs":1}]
+[PASS] Bonus: Pairwise mode: progress endpoint denies a non-judge: HTTP 403
+[PASS] Bonus: Pairwise mode: fully-compared track returns ALL_PAIRS_COMPARED, not a fake next pair: HTTP 409, {"error":{"code":"ALL_PAIRS_COMPARED","message":"You've compared every pair in this track. Nothing left to judge here."}}
+[PASS] Bonus: Pairwise mode: compare() rejects a repeat of an already-compared pair: HTTP 409, {"error":{"code":"ALREADY_COMPARED","message":"You've already compared this pair."}}
+[PASS] Bonus: Pairwise mode: organizer-progress shows the fully-compared track as 1/1: HTTP 200, {"judgeUserId":"eDfVC1rYKHXggulWLmArXKlCJZt8aZpO","judgeName":"Organizer 1","trackId":"d81260af-720c-495f-8b85-68bdae92c075","trackName":"General","completed":1,"total":1}
+[PASS] Bonus: Pairwise mode: organizer-progress denies a non-organizer: HTTP 403
+[PASS] Bonus: Pairwise ranking rows carry submissionName and teamName, not just an id: row={"id":"4ae4bda1-f948-4955-b275-1b69b626b2f2","eventId":"8a79060e-c37c-47ff-bf07-5765098c531f","trackId":"d81260af-720c-495f-8b85-68bdae92c075","submissionId":"059d7772-ef5d-49fa-af8a-a3a145222072","btStrength":"1.695621","rank":1,"ciLow":"1.695621","ciHigh":"1.695621","computedAt":"2026-09-23T10:16:07.924Z","submissionName":"Pairwise Project A","teamName":"Pairwise Team A"}
 [PASS] Bonus: Pairwise mode: TrackScopeGuard denies a judge scoped to a different track on this same event: HTTP 403
-[PASS] Bonus: API First: OpenAPI spec served live with real paths: HTTP 200, 79 paths
+[PASS] Bonus: API First: OpenAPI spec served live with real paths: HTTP 200, 81 paths
 [PASS] smoke: Web app root reachable: HTTP 200
 
 === Tier-by-tier summary ===
 setup: 1/1 passed
-T1: 16/16 passed
-T2: 15/15 passed
-T3: 10/10 passed
-T4: 5/5 passed
-Bonus: 4/4 passed
+T1: 27/27 passed
+T2: 22/22 passed
+T3: 23/23 passed
+T4: 15/15 passed
+T5: 42/42 passed
+Bonus: 12/12 passed
 smoke: 1/1 passed
 
-Total: 52/52 checks passed.
+Total: 143/143 checks passed.
 
 This is a self-built script exercising the same API the UI calls, not the organizers'
 published acceptance suite (which does not exist yet as of this writing, see .dogfood.toml).

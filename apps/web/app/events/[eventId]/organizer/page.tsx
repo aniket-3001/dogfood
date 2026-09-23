@@ -732,7 +732,7 @@ export default function OrganizerPage() {
                             defaultValue={toLocalInputValue(value)}
                             disabled={isPast}
                             min={min ? toLocalInputValue(min) : undefined}
-                            title={isPast ? "Already passed — can no longer be changed" : undefined}
+                            title={isPast ? "Already passed, can no longer be changed" : undefined}
                             onBlur={(e) => {
                               const raw = e.target.value;
                               if (!raw) {
@@ -1935,7 +1935,7 @@ export default function OrganizerPage() {
                 className="mt-3 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-sm leading-relaxed text-ink"
               >
                 {unjudged.length} submitted project{unjudged.length === 1 ? " hasn't" : "s haven't"}{" "}
-                been judged yet — publishing is blocked until every submission has at least one
+                been judged yet, publishing is blocked until every submission has at least one
                 completed score or comparison.
                 <ul className="mt-1.5 list-inside list-disc">
                   {unjudged.map((s) => (

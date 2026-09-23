@@ -164,7 +164,7 @@ export default function NewEventPage() {
             How should this event&rsquo;s status change over time?
           </label>
           <p className="mt-1 text-xs leading-relaxed text-muted">
-            Permanent once the event is created — it can&rsquo;t switch later.
+            Permanent once the event is created, it can&rsquo;t switch later.
           </p>
           <div className="mt-2 space-y-2">
             <label className="flex items-start gap-2 text-sm text-ink">
@@ -177,7 +177,7 @@ export default function NewEventPage() {
                 className="mt-0.5"
               />
               <span>
-                <span className="font-medium">Automatic</span> — set the six dates below now; status
+                <span className="font-medium">Automatic</span>: set the six dates below now, status
                 tracks them on its own.
               </span>
             </label>
@@ -191,7 +191,7 @@ export default function NewEventPage() {
                 className="mt-0.5"
               />
               <span>
-                <span className="font-medium">Manual</span> — no dates; move status by hand from the
+                <span className="font-medium">Manual</span>: no dates, move status by hand from the
                 organizer dashboard as the event progresses.
               </span>
             </label>

@@ -1694,7 +1694,7 @@ async function main() {
   });
   record(
     "T4",
-    "Per-resource JSON import (teams) — same endpoint, a json field instead of csv",
+    "Per-resource JSON import (teams): same endpoint, a json field instead of csv",
     bulkJsonImport.status < 300 && bulkJsonImport.body?.succeeded === 1,
     `HTTP ${bulkJsonImport.status}, ${JSON.stringify(bulkJsonImport.body)}`,
   );
@@ -1730,7 +1730,7 @@ async function main() {
   });
   record(
     "T4",
-    "Bulk import: same owner in 2 rows of the SAME file — 1 succeeds, 1 fails",
+    "Bulk import: same owner in 2 rows of the SAME file, 1 succeeds, 1 fails",
     sameOwnerTwoRows.body?.succeeded === 1 && sameOwnerTwoRows.body?.failed === 1,
     JSON.stringify(sameOwnerTwoRows.body),
   );
@@ -1756,7 +1756,7 @@ async function main() {
   const bulkJsonExport = await organizer.get(`/events/${eventId}/export/teams.json`);
   record(
     "T4",
-    "Per-resource JSON export (teams) — same rows, .json instead of .csv",
+    "Per-resource JSON export (teams): same rows, .json instead of .csv",
     bulkJsonExport.status === 200 &&
       Array.isArray(bulkJsonExport.body) &&
       bulkJsonExport.body.some((t) => t.name === "Bulk CSV Team"),
