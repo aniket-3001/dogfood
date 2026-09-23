@@ -17,13 +17,13 @@ That one command brings up Postgres, Redis, the API, and the web app, already se
 | Judge       | `judge1@hackpulse.local` through `judge10@hackpulse.local`             |
 | Participant | `participant1@hackpulse.local` through `participant10@hackpulse.local` |
 
-The seed also creates 6 events covering the shape of the product: rubric judging and pairwise judging, both lifecycle modes (dates fixed in advance, or moved by hand), and events at every phase from too early to judge to fully archived with results published. See **[SEED-DATA.md](SEED-DATA.md)** for exactly who's who and what to try first.
+The seed also creates 6 events covering the shape of the product: rubric judging and pairwise judging, both lifecycle modes (dates fixed in advance, or moved by hand), and events at every phase from too early to judge to fully archived with results published. See **[SEED-DATA.md § Events at a glance](SEED-DATA.md#events-at-a-glance)** for exactly who's who and what to try first.
 
 ## What it does
 
 - **Auth and roles**: session-based sign in, with a role model (visitor, participant, judge, organizer, admin) enforced by the backend, not just hidden in the UI. A person can hold different roles on different events.
 - **Events, teams, submissions**: full draft to submit lifecycle with real deadline enforcement, custom submission questions, and a public gallery with search and configurable visibility.
-- **Judging, two ways**: weighted rubric scoring with per-judge normalization, or head to head pairwise comparison with a Bradley-Terry ranking, whichever an organizer picks per event. See **[JUDGING.md](JUDGING.md)** for the actual maths, worked through on real data.
+- **Judging, two ways**: weighted rubric scoring with per-judge normalization, or head to head pairwise comparison with a Bradley-Terry ranking, whichever an organizer picks per event. See **[JUDGING.md § Worked example](JUDGING.md#worked-example-real-numbers-from-a-live-run-reproducible-on-demand)** for the actual maths, worked through on real data.
 - **Two ways to run an event**: automatic mode (set six dates up front, everything advances on its own) or manual mode (an organizer moves the event through its lifecycle by hand). Both are fully supported, not one real path and one afterthought.
 - **Community features**: voting (single vote or quadratic), comments, and results that stay hidden from everyone but organizers until explicitly published.
 - **Integrity**: a tamper-evident, hash-chained audit log with a public endpoint to verify it, plus rate limiting on the endpoints that matter. See **[THREAT-MODEL.md](THREAT-MODEL.md)** for what's covered and what honestly isn't.
@@ -31,10 +31,8 @@ The seed also creates 6 events covering the shape of the product: rubric judging
 
 ## What it does not do yet
 
-Being upfront about the edges, rather than letting you find them yourself:
-
 - No email delivery of any kind. Judge invites grant a role to an existing account directly, there's no password reset email flow either. This is a deliberate consequence of running with no external services, not an oversight.
-- Background jobs (webhook delivery, certificate rendering) run in the same process as the API rather than a separate worker, so they don't get their own failure isolation under heavy load. See ARCHITECTURE.md for the detail.
+- Background jobs (webhook delivery, certificate rendering) run in the same process as the API rather than a separate worker, so they don't get their own failure isolation under heavy load. See [ARCHITECTURE.md § 2 Containers](ARCHITECTURE.md#2-containers) for the detail.
 - No automated judge collusion detection, only the normalization method's built in resistance to a single degenerate judge.
 - The web UI is functional but plain, and covers the everyday path rather than every corner of the API (certificate download, webhook management, and bulk import and export all exist and are tested through the API, just not through a UI page yet).
 
@@ -64,7 +62,7 @@ Being upfront about the edges, rather than letting you find them yourself:
 - **Queue**: BullMQ and Redis, for certificate rendering and webhook delivery.
 - **Monorepo**: pnpm workspaces (`apps/api`, `apps/web`, `packages/shared`).
 
-Full rationale for each choice, including a few found live along the way, is in ARCHITECTURE.md.
+Full rationale for each choice, including a few found live along the way, is in [ARCHITECTURE.md § 9 Architecture Decision Records](ARCHITECTURE.md#9-architecture-decision-records).
 
 ## Local development (without Docker)
 
@@ -89,7 +87,7 @@ node scripts/acceptance-check.mjs            # tier by tier check against a live
 
 Everything in this repo was also verified live against a real running stack during development, not just unit tested: role isolation with real calls from real accounts, the audit chain against real tampering, a full archive export and import round trip, and so on. That process is what caught most of the bugs fixed along the way.
 
-`scripts/acceptance-check.mjs` automates the same checklist TEST-RUNBOOK.md lays out by hand, run against a real stack rather than anything mocked. Its last saved output is `acceptance-report.txt`; rerun it yourself rather than taking the saved copy's word for it.
+`scripts/acceptance-check.mjs` automates the same checklist [TEST-RUNBOOK.md](TEST-RUNBOOK.md) lays out by hand, run against a real stack rather than anything mocked. Its last saved output is `acceptance-report.txt`; rerun it yourself rather than taking the saved copy's word for it.
 
 ## Code quality
 
