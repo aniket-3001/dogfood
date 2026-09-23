@@ -27,10 +27,10 @@ base_url = "http://localhost:3001/api/v1"
 # you've rebuilt from a clean volume, replace these four lines with what
 # your own boot just printed (search the `api` container's logs for
 # "DOGFOOD 2026 test logins").
-organizer   = "Cookie: __Secure-hackpulse.session_token=JgzP7hiN7KZoZerme2BsSXr3RoAj3fMU.baSMWhZXsAhMcSQlQbErgx5aPGIx1u4Mt0iX0jI%2FKno%3D"
-judge_a     = "Cookie: __Secure-hackpulse.session_token=XU7LqqDpaX5TQPO37Q0mMl6UuqbD7CBJ.Yy1gdXsYGZ1c4qE9unSNwBHhA%2Br%2FPBHdv9kTxgedq6U%3D"
-judge_b     = "Cookie: __Secure-hackpulse.session_token=oS7stG29yd332a1Xz4N9VI4Hic0rcTvI.lNQqRN0CN6ekozjn4ObFqV2auewv%2BnUOVQI6ydgG8x0%3D"
-participant = "Cookie: __Secure-hackpulse.session_token=G90njIxyHDpYw09iHSEIRRpAXs8NV3N8.w241no5zmhfOruQ7FMDuwBJ2Z0oXODruKWtHcY2b5o8%3D"
+organizer   = "Cookie: __Secure-hackpulse.session_token=GtXpscLBnoVr0L0sDdu0MSzHo3gbecQV.2qG6odFLpsHOJFm%2FJH1ASJ%2B1OdyJUmQUP%2FBp%2Bx4fxQc%3D"
+judge_a     = "Cookie: __Secure-hackpulse.session_token=VLhugwtNfw0joXkddJvGqhYHXbxEMufN.elLrvPlsaFxNlCLEIy3yyn5pSU5XoCBFSuyM3rXhEX4%3D"
+judge_b     = "Cookie: __Secure-hackpulse.session_token=sZ5tdPHxudhbJ6ln2t9RrND6Ld8MDJQC.SC8hJB%2BTszU6UhN1otHOLl3R0GFLDa6tRrt4bzTxfgY%3D"
+participant = "Cookie: __Secure-hackpulse.session_token=9TtGMCjb5KiHfbmkB1UEDKJzEqjbFMUS.yzcG7vfv7Z8S8J0%2FaoHeL%2FYayqlzYxl2UGJg1igQlCg%3D"
 
 [routes]
 # All four point at the fixtures.json-backed "Sample Hack 2026" event
@@ -38,17 +38,25 @@ participant = "Cookie: __Secure-hackpulse.session_token=G90njIxyHDpYw09iHSEIRRpA
 # events (SEED-DATA.md) -- so "project from fixtures shown" actually finds
 # a fixtures.json title, and the event's submissionCloseAt is the fixture's
 # own (already-past) value, not a computed one.
-gallery      = "/events/94d3e69e-5cbf-4c7d-a852-05fa57f0ced3/gallery"
-submit       = "/events/94d3e69e-5cbf-4c7d-a852-05fa57f0ced3/submissions"
+#
+# The event id and the assignment id below are pinned (seed.ts's
+# FIXTURE_EVENT_ID / FIXTURE_JUDGE_A_ASSIGNMENT_ID), not Postgres's usual
+# random uuids -- proven necessary live: two consecutive fresh
+# `docker compose up` runs produced two different random event ids before
+# this was pinned, which would have left these routes stale for anyone
+# else's fresh clone. Pinned, these lines never need to change again on any
+# future reseed; only [auth] above does.
+gallery      = "/events/d06f00d0-0000-4000-8000-000000000000/gallery"
+submit       = "/events/d06f00d0-0000-4000-8000-000000000000/submissions"
 # judge_scores and peer_scores are deliberately the *same* URL: one real
 # assignment (dogfood-judge-a's completed score on fixtures.json's prj_01,
 # "Glass Signal"), read as its own judge (200) vs. as dogfood-judge-b, who
 # is scoped to the same track but never assigned this submission (401/403,
 # AssignmentOwnershipGuard) -- exactly DOGFOOD-SPEC.md's own description of
 # this check ("the url that, in your portal, would return judge A's scores").
-judge_scores = "/judging/scores/1236da1b-a7ec-458b-997c-ff6bee337d32"
-peer_scores  = "/judging/scores/1236da1b-a7ec-458b-997c-ff6bee337d32"
-csv_export   = "/events/94d3e69e-5cbf-4c7d-a852-05fa57f0ced3/export/scores.csv"
+judge_scores = "/judging/scores/d06f00d0-0000-4000-8000-00000000a001"
+peer_scores  = "/judging/scores/d06f00d0-0000-4000-8000-00000000a001"
+csv_export   = "/events/d06f00d0-0000-4000-8000-000000000000/export/scores.csv"
 
 [tiers]
 # run.py only checks T1/T2 (DOGFOOD-SPEC.md File 3); claimed here honestly

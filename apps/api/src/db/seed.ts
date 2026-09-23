@@ -228,10 +228,15 @@ async function assignAndScore(
   judgeUser: UserRow,
   organizer: UserRow,
   criterionValues: number[] | null,
+  // Only ever set by loadDogfoodFixtures, to pin the one assignment
+  // .dogfood.toml's [routes] points run.py at to a fixed id — every other
+  // caller omits this and gets the normal random one.
+  opts?: { id?: string },
 ) {
   const [assignment] = await db
     .insert(judgeAssignments)
     .values({
+      ...(opts?.id ? { id: opts.id } : {}),
       eventId,
       judgeUserId: judgeUser.id,
       submissionId: submission.id,
@@ -416,6 +421,21 @@ interface FixtureFile {
 
 const FIXTURE_EVENT_SLUG = "sample-hack-2026";
 
+// Pinned, not left to Postgres's defaultRandom(): DOGFOOD-SPEC.md's own
+// design only ever has the *auth* headers change per boot ("make your seed
+// script print these... when the portal boots") — nothing suggests
+// .dogfood.toml's [routes] should need re-copying too. A random uuid here
+// would silently break that: this exact function proved it live (two
+// consecutive fresh `docker compose up` runs produced two different event
+// ids), which would leave a stranger's fresh clone pointed at routes that
+// 404 until they noticed and fixed .dogfood.toml by hand. Fixed ids make
+// [routes] genuinely a "write once" ten lines, matching FIG.01's framing;
+// only [auth] ever needs refreshing from what boot just printed, which is
+// unavoidable with real session auth and is the one thing DOGFOOD-SPEC.md
+// actually describes as a per-boot step.
+const FIXTURE_EVENT_ID = "d06f00d0-0000-4000-8000-000000000000";
+const FIXTURE_JUDGE_A_ASSIGNMENT_ID = "d06f00d0-0000-4000-8000-00000000a001";
+
 /** "priya1@example.org" -> "Priya" — fixtures.json gives team rosters as
  * bare emails, never names, so a display name has to be derived from the
  * local part for the one member (the first) who becomes a real account
@@ -479,6 +499,7 @@ async function loadDogfoodFixtures(): Promise<void> {
   const [event] = await db
     .insert(events)
     .values({
+      id: FIXTURE_EVENT_ID,
       slug: FIXTURE_EVENT_SLUG,
       name: fixture.event.name,
       description:
@@ -711,6 +732,7 @@ async function loadDogfoodFixtures(): Promise<void> {
     checkerJudgeA,
     organizer,
     [4, 4, 4],
+    { id: FIXTURE_JUDGE_A_ASSIGNMENT_ID },
   );
 
   // judge_b is scoped to the *same* track but assigned to a *different*
