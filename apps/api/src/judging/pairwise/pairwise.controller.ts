@@ -48,4 +48,15 @@ export class PairwiseController {
   progress(@Param("eventId") eventId: string, @CurrentUser() user: CurrentUserType) {
     return this.pairwise.getProgressForJudge(eventId, user.id);
   }
+
+  // Organizer-facing, every judge on every track -- mirrors
+  // AssignmentsController's "progress" for rubric mode. Backs the
+  // organizer dashboard's "Judging progress" section for pairwise-mode
+  // events, which previously showed nothing (it only ever read the
+  // rubric-mode assignment table).
+  @Get("organizer-progress")
+  @Roles("organizer")
+  organizerProgress(@Param("eventId") eventId: string) {
+    return this.pairwise.getProgressForOrganizer(eventId);
+  }
 }

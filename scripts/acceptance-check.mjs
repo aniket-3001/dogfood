@@ -2422,6 +2422,73 @@ async function main() {
       progressAsStranger.status === 403,
       `HTTP ${progressAsStranger.status}`,
     );
+
+    // Regression for a real bug, reported live ("the judge is stuck in a
+    // loop... these comparisons keep repeating, neither does the
+    // notification go away"): pwTrack has exactly 2 submissions (1 total
+    // pair), already exhausted by the single comparison above. GET .../next
+    // used to fall back to re-serving a pair once every pair had been
+    // seen -- and since its "least-compared" tiebreak recomputes fresh
+    // counts on every call, voting on an already-compared pair again just
+    // shifted which pair looked "least compared" next, so it quietly
+    // rotated through every pair forever instead of settling on one
+    // repeat. Now a clear, distinct signal instead of a fake pair.
+    const exhaustedNext = await organizer.get(
+      `/events/${pairwiseEvent.body.id}/pairwise/next?trackId=${pwTrack.body.id}`,
+    );
+    record(
+      "Bonus",
+      "Pairwise mode: fully-compared track returns ALL_PAIRS_COMPARED, not a fake next pair",
+      exhaustedNext.status === 409 && exhaustedNext.body?.error?.code === "ALL_PAIRS_COMPARED",
+      `HTTP ${exhaustedNext.status}, ${JSON.stringify(exhaustedNext.body)}`,
+    );
+
+    // Defense in depth alongside the above: compare() itself also
+    // rejects a repeat of a pair this judge already voted on, not just
+    // relying on next() never offering it again.
+    const repeatCompare = await organizer.post(
+      `/events/${pairwiseEvent.body.id}/pairwise/compare`,
+      {
+        trackId: pwTrack.body.id,
+        submissionA: nextPair.body.submissionA.id,
+        submissionB: nextPair.body.submissionB.id,
+        winner: "b",
+      },
+    );
+    record(
+      "Bonus",
+      "Pairwise mode: compare() rejects a repeat of an already-compared pair",
+      repeatCompare.status === 409 && repeatCompare.body?.error?.code === "ALREADY_COMPARED",
+      `HTTP ${repeatCompare.status}, ${JSON.stringify(repeatCompare.body)}`,
+    );
+
+    // Organizer-facing analog of AssignmentsController's "progress" for
+    // rubric mode -- reported live ("nothing is shown on judging progress
+    // ... either"): that section only ever read judgeAssignments, which
+    // pairwise mode never populates, so it silently showed "No
+    // assignments yet" for a pairwise event regardless of real progress.
+    const orgProgress = await organizer.get(
+      `/events/${pairwiseEvent.body.id}/pairwise/organizer-progress`,
+    );
+    const orgProgressRow = orgProgress.body?.find((r) => r.trackId === pwTrack.body.id);
+    record(
+      "Bonus",
+      "Pairwise mode: organizer-progress shows the fully-compared track as 1/1",
+      orgProgress.status === 200 &&
+        !!orgProgressRow &&
+        orgProgressRow.completed === 1 &&
+        orgProgressRow.total === 1,
+      `HTTP ${orgProgress.status}, ${JSON.stringify(orgProgressRow)}`,
+    );
+    const orgProgressAsStranger = await participant1.get(
+      `/events/${pairwiseEvent.body.id}/pairwise/organizer-progress`,
+    );
+    record(
+      "Bonus",
+      "Pairwise mode: organizer-progress denies a non-organizer",
+      orgProgressAsStranger.status === 403,
+      `HTTP ${orgProgressAsStranger.status}`,
+    );
   } else {
     record("Bonus", "Pairwise mode: comparison recorded", false, "skipped, no pair returned");
   }
