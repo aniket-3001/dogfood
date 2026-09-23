@@ -38,20 +38,23 @@ The seed also creates 6 events covering the shape of the product: rubric judging
 
 ## Documentation
 
-| Doc                                            | What's in it                                                                   |
-| ---------------------------------------------- | ------------------------------------------------------------------------------ |
-| [HACKATHON-BRIEF.md](HACKATHON-BRIEF.md)       | The original brief this project is built against                               |
-| [REQUIREMENTS.md](REQUIREMENTS.md)             | Every requirement, functional and otherwise, with a stable ID                  |
-| [DATA-MODEL.md](DATA-MODEL.md)                 | Schema, entity relationships, import and export paths                          |
-| [ARCHITECTURE.md](ARCHITECTURE.md)             | System design, module boundaries, request flows, decision records              |
-| [API-DESIGN.md](API-DESIGN.md)                 | API conventions and a route by route map                                       |
-| [docs/openapi.yaml](docs/openapi.yaml)         | The generated OpenAPI 3.0 spec, also served live at `/api/v1/docs-json`        |
-| [JUDGING.md](JUDGING.md)                       | Assignment strategy and the scoring maths, defended with a real worked example |
-| [THREAT-MODEL.md](THREAT-MODEL.md)             | Named attacks, what actually stops each one, and what honestly doesn't         |
-| [SEED-DATA.md](SEED-DATA.md)                   | Exactly what the seeded demo contains and who to sign in as to try what        |
-| [TEST-RUNBOOK.md](TEST-RUNBOOK.md)             | Every feature, one row each, with the click path or the API call to prove it   |
-| [acceptance-report.txt](acceptance-report.txt) | The last saved run of this project's own acceptance suite, tier by tier        |
-| [.dogfood.toml](.dogfood.toml)                 | The tiers and bonus items actually claimed, and how each one was verified      |
+| Doc                                                                            | What's in it                                                                                                           |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| [HACKATHON-BRIEF.md](HACKATHON-BRIEF.md)                                       | The original brief this project is built against                                                                       |
+| [DOGFOOD-SPEC.md](DOGFOOD-SPEC.md)                                             | The organizers' own mechanical contract: `.dogfood.toml`, `fixtures.json`, `run.py`, `acceptance-report.txt`           |
+| [REQUIREMENTS.md](REQUIREMENTS.md)                                             | Every requirement, functional and otherwise, with a stable ID                                                          |
+| [DATA-MODEL.md](DATA-MODEL.md)                                                 | Schema, entity relationships, import and export paths                                                                  |
+| [ARCHITECTURE.md](ARCHITECTURE.md)                                             | System design, module boundaries, request flows, decision records                                                      |
+| [API-DESIGN.md](API-DESIGN.md)                                                 | API conventions and a route by route map                                                                               |
+| [docs/openapi.yaml](docs/openapi.yaml)                                         | The generated OpenAPI 3.0 spec, also served live at `/api/v1/docs-json`                                                |
+| [JUDGING.md](JUDGING.md)                                                       | Assignment strategy and the scoring maths, defended with a real worked example                                         |
+| [THREAT-MODEL.md](THREAT-MODEL.md)                                             | Named attacks, what actually stops each one, and what honestly doesn't                                                 |
+| [SEED-DATA.md](SEED-DATA.md)                                                   | Exactly what the seeded demo contains and who to sign in as to try what                                                |
+| [TEST-RUNBOOK.md](TEST-RUNBOOK.md)                                             | Every feature, one row each, with the click path or the API call to prove it                                           |
+| [fixtures.json](fixtures.json) / [run.py](run.py)                              | The organizers' own shared fixture data and checker (DOGFOOD-SPEC.md Files 2/3), used verbatim, not modified           |
+| [acceptance-report.txt](acceptance-report.txt)                                 | `run.py`'s real output against this repo's `.dogfood.toml` — the organizers' required, independently-run checker       |
+| [acceptance-report-hackpulse-suite.txt](acceptance-report-hackpulse-suite.txt) | This project's own broader suite (`scripts/acceptance-check.mjs`), covering T3/T4/T5/Bonus beyond what `run.py` checks |
+| [.dogfood.toml](.dogfood.toml)                                                 | The tiers and bonus items actually claimed, and how each one was verified                                              |
 
 ## Stack
 
@@ -82,12 +85,15 @@ Copy `.env.example` to `apps/api/.env` first; the defaults already match the com
 ```bash
 pnpm --filter @hackpulse/api run test        # unit tests: guards, audit hash chaining, Bradley-Terry, seeded shuffle
 pnpm --filter @hackpulse/api run typecheck
-node scripts/acceptance-check.mjs            # tier by tier check against a live docker compose stack
+python3 run.py .dogfood.toml                 # the organizers' own required checker (DOGFOOD-SPEC.md)
+node scripts/acceptance-check.mjs            # this project's own broader suite, T1-T5 + Bonus
 ```
 
 Everything in this repo was also verified live against a real running stack during development, not just unit tested: role isolation with real calls from real accounts, the audit chain against real tampering, a full archive export and import round trip, and so on. That process is what caught most of the bugs fixed along the way.
 
-`scripts/acceptance-check.mjs` automates the same checklist [TEST-RUNBOOK.md](TEST-RUNBOOK.md) lays out by hand, run against a real stack rather than anything mocked. Its last saved output is `acceptance-report.txt`; rerun it yourself rather than taking the saved copy's word for it.
+Two acceptance reports exist for two different checkers. `run.py` is DOGFOOD-SPEC.md's own required checker; its real output against this repo's `.dogfood.toml` is `acceptance-report.txt`. `scripts/acceptance-check.mjs` is this project's own broader suite, written before `run.py`/`fixtures.json` were available and kept on as supplementary coverage for T3/T4/T5/Bonus, which `run.py` doesn't attempt; its output is `acceptance-report-hackpulse-suite.txt`. Rerun either yourself rather than taking the saved copy's word for it.
+
+One caveat specific to `run.py`: `.dogfood.toml`'s `[auth]` cookies are real, signed Better Auth sessions minted when the seed script last ran, not fixed constants — a fresh `docker compose up` against a clean volume mints new ones. If `run.py` reports 401s where it previously passed, copy the fresh values the `api` container just printed (search its logs for "DOGFOOD 2026 test logins") into `.dogfood.toml`'s `[auth]` section before rerunning; this is the "six minutes of work" step DOGFOOD-SPEC.md's own story describes, not a workaround.
 
 ## Code quality
 

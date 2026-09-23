@@ -11,5 +11,13 @@ apps/api/drizzle/meta
 *.sql
 docs/openapi.yaml
 
+# DOGFOOD 2026's own files (DOGFOOD-SPEC.md, fixtures.json, run.py), kept
+# byte-for-byte identical to what the organizers published — "used
+# verbatim, not modified" only means something if nothing here, including
+# a formatter, ever rewrites them. run.py is Python, outside Prettier's
+# scope anyway, so it needs no explicit entry.
+DOGFOOD-SPEC.md
+fixtures.json
+
 # Dependencies
 node_modules
