@@ -186,23 +186,39 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
                       ))}
                     </div>
                   )}
-                  <a
-                    href={`/submissions/${sub.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    data-testid={`pairwise-open-${side}`}
-                    className="mt-3 text-xs font-medium text-accent hover:underline"
-                  >
-                    Open full submission ↗
-                  </a>
-                  <button
-                    disabled={busy}
-                    data-testid={`pairwise-pick-${side}`}
-                    onClick={() => vote(side)}
-                    className="mt-auto w-full rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
-                  >
-                    This one is better
-                  </button>
+                  {/* Found live ("alignment of the view full submission
+                      button is very congested... if one project has a
+                      bigger description and one has smaller, the button is
+                      not aligned properly"): mt-auto was only ever on the
+                      pick button, so it stayed bottom-aligned across the
+                      two cards, but the link right above it still sat
+                      wherever the variable-length tagline/tags happened to
+                      end -- misaligned between two cards whenever one had
+                      more to show than the other. Grouping the link and
+                      the button into one mt-auto block fixes both at once:
+                      the whole block is what gets pushed to the bottom
+                      (using the flex-1 space the shorter card's lighter
+                      content above leaves free), and the link sits at a
+                      fixed distance above the button within it either way. */}
+                  <div className="mt-auto pt-3">
+                    <a
+                      href={`/submissions/${sub.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      data-testid={`pairwise-open-${side}`}
+                      className="block text-xs font-medium text-accent hover:underline"
+                    >
+                      Open full submission ↗
+                    </a>
+                    <button
+                      disabled={busy}
+                      data-testid={`pairwise-pick-${side}`}
+                      onClick={() => vote(side)}
+                      className="mt-3 w-full rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-dark disabled:opacity-50"
+                    >
+                      This one is better
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}

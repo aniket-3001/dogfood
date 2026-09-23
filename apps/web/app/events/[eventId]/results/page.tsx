@@ -6,8 +6,17 @@ import { useEffect, useState } from "react";
 import { LoadingState } from "../../../../components/ui";
 import { api, ApiError } from "../../../../lib/api";
 
+// Found live ("only the submission id is showing up... no one will be
+// able to make out what this even means"): every row here used to carry
+// nothing but submissionId, rendered as an 8-character truncated hex
+// string with no way to tell which actual project or team it was. The
+// backend now joins submission name and team name into every ranking/
+// tally row it assembles (ResultsService.assemble/submissionInfoMap), so
+// every one of these interfaces just needs the two extra fields.
 interface RubricRanking {
   submissionId: string;
+  submissionName: string;
+  teamName: string;
   rawMean: string;
   normalizedMean: string;
   rank: number;
@@ -26,6 +35,8 @@ interface RubricResult {
 }
 interface PairwiseRanking {
   submissionId: string;
+  submissionName: string;
+  teamName: string;
   btStrength: string;
   rank: number;
   ciLow: string;
@@ -38,6 +49,8 @@ interface PairwiseResult {
 }
 interface VoteTallyRow {
   submissionId: string;
+  submissionName: string;
+  teamName: string;
   totalVotes: number;
   voterCount: number;
 }
@@ -45,6 +58,18 @@ interface ResultsResponse {
   rubricResults: RubricResult[];
   pairwiseResults: PairwiseResult[];
   voteTally: VoteTallyRow[];
+}
+
+// Shared by every table below: submission name as the primary line, team
+// name underneath it -- both visible at once, requested explicitly ("the
+// name of the project and team name should be visible in results").
+function SubmissionCell({ name, teamName }: { name: string; teamName: string }) {
+  return (
+    <td className="py-1">
+      <div className="font-medium text-ink">{name}</div>
+      <div className="text-xs text-muted">{teamName}</div>
+    </td>
+  );
 }
 
 export default function ResultsPage() {
@@ -125,7 +150,7 @@ export default function ResultsPage() {
               {r.rankings.map((row) => (
                 <tr key={row.submissionId} className="border-t border-line">
                   <td className="py-1">{row.rank}</td>
-                  <td className="py-1 font-mono text-xs">{row.submissionId.slice(0, 8)}</td>
+                  <SubmissionCell name={row.submissionName} teamName={row.teamName} />
                   <td className="py-1">{Number(row.rawMean).toFixed(2)}</td>
                   <td className="py-1">{Number(row.normalizedMean).toFixed(2)}</td>
                 </tr>
@@ -153,7 +178,7 @@ export default function ResultsPage() {
                   {t.rankings.map((row) => (
                     <tr key={row.submissionId} className="border-t border-line">
                       <td className="py-1">{row.rank}</td>
-                      <td className="py-1 font-mono text-xs">{row.submissionId.slice(0, 8)}</td>
+                      <SubmissionCell name={row.submissionName} teamName={row.teamName} />
                       <td className="py-1">{Number(row.rawMean).toFixed(2)}</td>
                       <td className="py-1">{Number(row.normalizedMean).toFixed(2)}</td>
                     </tr>
@@ -193,7 +218,7 @@ export default function ResultsPage() {
                 {p.rankings.map((row) => (
                   <tr key={row.submissionId} className="border-t border-line">
                     <td className="py-1">{row.rank}</td>
-                    <td className="py-1 font-mono text-xs">{row.submissionId.slice(0, 8)}</td>
+                    <SubmissionCell name={row.submissionName} teamName={row.teamName} />
                     <td className="py-1">{Number(row.btStrength).toFixed(3)}</td>
                     <td className="py-1">
                       [{Number(row.ciLow).toFixed(2)}, {Number(row.ciHigh).toFixed(2)}]
@@ -221,7 +246,7 @@ export default function ResultsPage() {
             <tbody>
               {results.voteTally.map((row) => (
                 <tr key={row.submissionId} className="border-t border-line">
-                  <td className="py-1 font-mono text-xs">{row.submissionId.slice(0, 8)}</td>
+                  <SubmissionCell name={row.submissionName} teamName={row.teamName} />
                   <td className="py-1">{row.totalVotes}</td>
                   <td className="py-1">{row.voterCount}</td>
                 </tr>
