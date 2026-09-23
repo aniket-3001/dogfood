@@ -5,44 +5,12 @@ import type { Database } from "../db/client";
 import { judgeAssignments, normalizedResults, scores, user } from "../db/schema";
 import { DB } from "../db/tokens";
 import { latestByKey } from "./latest-by-key.util";
-
-// Below this, a judge's per-submission z-scores are treated as identical
-// for divergence purposes: avoids flagging "-0.28 vs -0.31" as somehow
-// different from a true tie due to floating-point noise.
-const NEAR_ZERO_VARIANCE_THRESHOLD = 0.001;
-// Fewer shared submissions than this and a correlation coefficient is
-// mostly noise (with 2 points, correlation is always exactly +1 or -1).
-const MIN_SHARED_SUBMISSIONS_FOR_CORRELATION = 3;
-// Pearson correlation below this between a judge's own z-scores and their
-// peers' mean z-score on the same submissions is treated as "systematic
-// divergence," not just disagreement: a judge who's simply pickier scores
-// everything lower but still ranks submissions the same way as peers,
-// which normalization already corrects for; this catches a judge whose
-// *relative ordering* of submissions runs opposite to consensus.
-const DIVERGENCE_CORRELATION_THRESHOLD = -0.3;
-
-function pearsonCorrelation(a: number[], b: number[]): number {
-  const n = a.length;
-  const meanA = a.reduce((s, v) => s + v, 0) / n;
-  const meanB = b.reduce((s, v) => s + v, 0) / n;
-  let cov = 0;
-  let varA = 0;
-  let varB = 0;
-  for (let i = 0; i < n; i++) {
-    const da = a[i] - meanA;
-    const db = b[i] - meanB;
-    cov += da * db;
-    varA += da * da;
-    varB += db * db;
-  }
-  // Either side has zero variance (e.g. a near-zero-variance judge, whose
-  // z-scores are already flagged separately): no ordering signal to
-  // correlate, so no divergence claim either way.
-  if (varA === 0 || varB === 0) {
-    return 0;
-  }
-  return cov / Math.sqrt(varA * varB);
-}
+import {
+  computeJudgeStats,
+  computeNormalizedRanking,
+  detectOutlierJudges,
+  groupByJudge,
+} from "./normalization-math";
 
 /**
  * Cross-judge normalization (FR-NORM). Method: per-judge z-score.
@@ -83,68 +51,24 @@ export class NormalizationService {
       .where(and(eq(scores.rubricId, rubricId), eq(scores.status, "submitted")));
   }
 
-  private groupByJudge(
-    submitted: { judgeUserId: string; rawWeightedScore: string | null }[],
-  ): Map<string, number[]> {
-    const byJudge = new Map<string, number[]>();
-    for (const row of submitted) {
-      const arr = byJudge.get(row.judgeUserId) ?? [];
-      arr.push(Number(row.rawWeightedScore));
-      byJudge.set(row.judgeUserId, arr);
-    }
-    return byJudge;
-  }
-
-  private computeJudgeStats(
-    byJudge: Map<string, number[]>,
-  ): Map<string, { mean: number; stddev: number }> {
-    const judgeStats = new Map<string, { mean: number; stddev: number }>();
-    for (const [judgeId, values] of byJudge) {
-      const mean = values.reduce((a, b) => a + b, 0) / values.length;
-      const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
-      judgeStats.set(judgeId, { mean, stddev: Math.sqrt(variance) });
-    }
-    return judgeStats;
-  }
-
   async recompute(rubricId: string) {
     const submitted = await this.fetchSubmittedScores(rubricId);
     if (submitted.length === 0) {
       return;
     }
 
-    const byJudge = this.groupByJudge(submitted);
-    const judgeStats = this.computeJudgeStats(byJudge);
-
-    const bySubmission = new Map<string, { raw: number[]; normalized: number[] }>();
-    for (const row of submitted) {
-      const raw = Number(row.rawWeightedScore);
-      const stats = judgeStats.get(row.judgeUserId)!;
-      const normalized = stats.stddev === 0 ? 0 : (raw - stats.mean) / stats.stddev;
-      const entry = bySubmission.get(row.submissionId) ?? { raw: [], normalized: [] };
-      entry.raw.push(raw);
-      entry.normalized.push(normalized);
-      bySubmission.set(row.submissionId, entry);
-    }
-
-    const aggregated = [...bySubmission.entries()]
-      .map(([submissionId, { raw, normalized }]) => ({
-        submissionId,
-        rawMean: raw.reduce((a, b) => a + b, 0) / raw.length,
-        normalizedMean: normalized.reduce((a, b) => a + b, 0) / normalized.length,
-      }))
-      .sort((a, b) => b.normalizedMean - a.normalizedMean);
+    const judgeStats = computeJudgeStats(groupByJudge(submitted));
+    const aggregated = computeNormalizedRanking(submitted, judgeStats);
 
     await this.db.transaction(async (tx) => {
-      for (let i = 0; i < aggregated.length; i++) {
-        const a = aggregated[i];
+      for (const a of aggregated) {
         await tx.insert(normalizedResults).values({
           submissionId: a.submissionId,
           rubricId,
           method: "z_score",
           rawMean: a.rawMean.toString(),
           normalizedMean: a.normalizedMean.toString(),
-          rank: i + 1,
+          rank: a.rank,
         });
       }
     });
@@ -192,81 +116,23 @@ export class NormalizationService {
       return [];
     }
 
-    const byJudge = this.groupByJudge(submitted);
-    const judgeStats = this.computeJudgeStats(byJudge);
-
-    // z-score per (judge, submission), plus the inverse index (per
-    // submission, every judge's z) needed to compute each judge's peers'
-    // mean without them.
-    const zByJudge = new Map<string, Map<string, number>>();
-    const judgesBySubmission = new Map<string, { judgeUserId: string; z: number }[]>();
-    for (const row of submitted) {
-      const stats = judgeStats.get(row.judgeUserId)!;
-      const raw = Number(row.rawWeightedScore);
-      const z = stats.stddev === 0 ? 0 : (raw - stats.mean) / stats.stddev;
-
-      const inner = zByJudge.get(row.judgeUserId) ?? new Map();
-      inner.set(row.submissionId, z);
-      zByJudge.set(row.judgeUserId, inner);
-
-      const peers = judgesBySubmission.get(row.submissionId) ?? [];
-      peers.push({ judgeUserId: row.judgeUserId, z });
-      judgesBySubmission.set(row.submissionId, peers);
+    const judgeStats = computeJudgeStats(groupByJudge(submitted));
+    const flagged = detectOutlierJudges(submitted, judgeStats);
+    if (flagged.length === 0) {
+      return [];
     }
 
-    const judgeIds = [...byJudge.keys()];
     const names = await this.db
       .select({ id: user.id, name: user.name })
       .from(user)
-      .where(inArray(user.id, judgeIds));
+      .where(
+        inArray(
+          user.id,
+          flagged.map((f) => f.judgeUserId),
+        ),
+      );
     const nameById = new Map(names.map((n) => [n.id, n.name]));
 
-    const flagged: {
-      judgeUserId: string;
-      judgeName: string;
-      scoreCount: number;
-      nearZeroVariance: boolean;
-      divergesFromPeers: boolean;
-      correlationWithPeers: number | null;
-    }[] = [];
-
-    for (const judgeId of judgeIds) {
-      const stats = judgeStats.get(judgeId)!;
-      const scoreCount = byJudge.get(judgeId)!.length;
-      const nearZeroVariance = scoreCount >= 2 && stats.stddev < NEAR_ZERO_VARIANCE_THRESHOLD;
-
-      const mine: number[] = [];
-      const peerMeans: number[] = [];
-      for (const [submissionId, z] of zByJudge.get(judgeId)!) {
-        const others = judgesBySubmission
-          .get(submissionId)!
-          .filter((p) => p.judgeUserId !== judgeId);
-        if (others.length === 0) {
-          continue;
-        }
-        mine.push(z);
-        peerMeans.push(others.reduce((s, p) => s + p.z, 0) / others.length);
-      }
-
-      let correlationWithPeers: number | null = null;
-      let divergesFromPeers = false;
-      if (mine.length >= MIN_SHARED_SUBMISSIONS_FOR_CORRELATION) {
-        correlationWithPeers = pearsonCorrelation(mine, peerMeans);
-        divergesFromPeers = correlationWithPeers < DIVERGENCE_CORRELATION_THRESHOLD;
-      }
-
-      if (nearZeroVariance || divergesFromPeers) {
-        flagged.push({
-          judgeUserId: judgeId,
-          judgeName: nameById.get(judgeId) ?? judgeId,
-          scoreCount,
-          nearZeroVariance,
-          divergesFromPeers,
-          correlationWithPeers,
-        });
-      }
-    }
-
-    return flagged;
+    return flagged.map((f) => ({ ...f, judgeName: nameById.get(f.judgeUserId) ?? f.judgeUserId }));
   }
 }
