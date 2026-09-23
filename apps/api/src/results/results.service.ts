@@ -46,10 +46,14 @@ export class ResultsService {
   // same score that produced the overall rank) needs no schema change and
   // stays consistent with the overall ranking by construction, since
   // they're the same underlying numbers.
-  private async computeTrackRankings(
-    eventId: string,
-    rankings: { submissionId: string; rawMean: string; normalizedMean: string; rank: number }[],
-  ) {
+  // Generic over T (not just the four bare fields) so extra fields a
+  // caller's rows already carry -- submissionName/teamName, added by
+  // withNames in assemble() below -- are reflected in this method's own
+  // return type too, not just present at runtime via the {...row} spread
+  // further down.
+  private async computeTrackRankings<
+    T extends { submissionId: string; rawMean: string; normalizedMean: string; rank: number },
+  >(eventId: string, rankings: T[]) {
     if (rankings.length === 0) {
       return [];
     }
@@ -89,11 +93,43 @@ export class ResultsService {
     );
   }
 
+  // Found live ("only the submission id is showing up... no one will be
+  // able to make out what this even means"): every ranking/tally row
+  // this service assembles only ever carried submissionId -- none of
+  // normalization.getResults/pairwise.getRankings/voting.getTally join
+  // out to a readable name, since each is also used elsewhere for raw
+  // computation where an id is all that's needed. One join here, in the
+  // single place that actually builds the results *page's* payload,
+  // rather than widening those three services' own return shapes (other
+  // callers of theirs don't need this and shouldn't have to carry it).
+  private async submissionInfoMap(
+    eventId: string,
+  ): Promise<Map<string, { submissionName: string; teamName: string }>> {
+    const rows = await this.db
+      .select({ id: submissions.id, name: submissions.name, teamName: teams.name })
+      .from(submissions)
+      .innerJoin(teams, eq(teams.id, submissions.teamId))
+      .where(eq(teams.eventId, eventId));
+    return new Map(rows.map((r) => [r.id, { submissionName: r.name, teamName: r.teamName }]));
+  }
+
   private async assemble(eventId: string) {
+    const info = await this.submissionInfoMap(eventId);
+    const withNames = <T extends { submissionId: string }>(rows: T[]) =>
+      rows.map((r) => ({
+        ...r,
+        submissionName: info.get(r.submissionId)?.submissionName ?? "Unknown submission",
+        teamName: info.get(r.submissionId)?.teamName ?? "Unknown team",
+      }));
+
     const eventRubrics = await this.db.select().from(rubrics).where(eq(rubrics.eventId, eventId));
     const rubricResults = await Promise.all(
       eventRubrics.map(async (r) => {
-        const rankings = await this.normalization.getResults(r.id);
+        // withNames before computeTrackRankings, not after: its own row
+        // spread ({...row, rank: i + 1}) then carries submissionName/
+        // teamName through into trackRankings for free, so both the
+        // overall and per-track tables share one enrichment pass.
+        const rankings = withNames(await this.normalization.getResults(r.id));
         return {
           rubricId: r.id,
           rubricName: r.name,
@@ -111,11 +147,11 @@ export class ResultsService {
       eventTracks.map(async (t) => ({
         trackId: t.id,
         trackName: t.name,
-        rankings: await this.pairwise.getRankings(eventId, t.id),
+        rankings: withNames(await this.pairwise.getRankings(eventId, t.id)),
       })),
     );
 
-    const voteTally = await this.voting.getTally(eventId, true);
+    const voteTally = withNames(await this.voting.getTally(eventId, true));
     return { rubricResults, pairwiseResults, voteTally };
   }
 

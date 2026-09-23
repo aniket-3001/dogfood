@@ -1372,6 +1372,19 @@ async function main() {
     `HTTP ${publishAfterScoring.status}, ${JSON.stringify(publishAfterScoring.body)}`,
   );
 
+  const publishedResults = await organizer.get(`/events/${eventId}/results`);
+  const publishedVoteRow = publishedResults.body?.voteTally?.find(
+    (r) => r.submissionId === submissionId,
+  );
+  record(
+    "T3",
+    "Published results' voteTally rows also carry submissionName and teamName",
+    typeof publishedVoteRow?.submissionName === "string" &&
+      publishedVoteRow.submissionName.length > 0 &&
+      typeof publishedVoteRow?.teamName === "string",
+    `row=${JSON.stringify(publishedVoteRow)}`,
+  );
+
   const auditVerify = await fetch(`${BASE}/events/${eventId}/audit-log/verify`).then((r) =>
     r.json(),
   );
@@ -1553,6 +1566,29 @@ async function main() {
     "Track B's ranking contains only Track B's own submission",
     trTrackBResult?.rankings?.length === 1 && trTrackBResult.rankings[0]?.submissionId === trSubB1,
     `trackB=${JSON.stringify(trTrackBResult)}`,
+  );
+
+  // Regression for a real bug, reported live ("only the submission id is
+  // showing up... no one will be able to make out what this even means"):
+  // every ranking row used to carry submissionId alone. Checked here
+  // (overall + track-wise, and further below for pairwise + vote tally)
+  // since ResultsService.assemble's submissionInfoMap join is the one
+  // shared enrichment point for all four.
+  const trOverallRow = trOverall.find((r) => r.submissionId === trSubA1);
+  record(
+    "T3",
+    "Overall rubric ranking rows carry submissionName and teamName, not just an id",
+    trOverallRow?.submissionName === "Track A Entry 1" &&
+      typeof trOverallRow?.teamName === "string" &&
+      trOverallRow.teamName.length > 0,
+    `row=${JSON.stringify(trOverallRow)}`,
+  );
+  const trTrackRow = trTrackAResult?.rankings?.find((r) => r.submissionId === trSubA1);
+  record(
+    "T3",
+    "Track-wise rubric ranking rows carry the same fields",
+    trTrackRow?.submissionName === "Track A Entry 1" && typeof trTrackRow?.teamName === "string",
+    `row=${JSON.stringify(trTrackRow)}`,
   );
 
   // --- T4: Webhooks, certificates, judge record, widget, bulk archive -------
@@ -2488,6 +2524,23 @@ async function main() {
       "Pairwise mode: organizer-progress denies a non-organizer",
       orgProgressAsStranger.status === 403,
       `HTTP ${orgProgressAsStranger.status}`,
+    );
+
+    // Regression for a real bug, reported live ("only the submission id
+    // is showing up... no one will be able to make out what this even
+    // means"): pairwise ranking rows used to carry submissionId alone,
+    // same root cause as the rubric-mode checks earlier in T3.
+    const pwResults = await organizer.get(`/events/${pairwiseEvent.body.id}/results`);
+    const pwRankingRow = pwResults.body?.pairwiseResults
+      ?.find((p) => p.trackId === pwTrack.body.id)
+      ?.rankings?.find((r) => r.submissionId === pwSubA.body.id);
+    record(
+      "Bonus",
+      "Pairwise ranking rows carry submissionName and teamName, not just an id",
+      pwRankingRow?.submissionName === "Pairwise Project A" &&
+        typeof pwRankingRow?.teamName === "string" &&
+        pwRankingRow.teamName.length > 0,
+      `row=${JSON.stringify(pwRankingRow)}`,
     );
   } else {
     record("Bonus", "Pairwise mode: comparison recorded", false, "skipped, no pair returned");
