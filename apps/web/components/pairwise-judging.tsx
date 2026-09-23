@@ -17,6 +17,15 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
   const [trackId, setTrackId] = useState(tracks[0]?.id ?? "");
   const [pair, setPair] = useState<PairwisePair | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Found live ("the judge is stuck in a loop... these comparisons keep
+  // repeating"): GET .../pairwise/next used to always return *some* pair
+  // even once every pair in the track had already been compared, quietly
+  // rotating through all of them forever -- indistinguishable from a real
+  // bug to a judge who'd genuinely finished. The backend now returns
+  // ALL_PAIRS_COMPARED once that happens; this is a distinct, positive
+  // "you're done" state, not an error, so it gets its own flag rather
+  // than sharing `error`'s red-text treatment.
+  const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [comparedCount, setComparedCount] = useState(0);
 
@@ -25,11 +34,16 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
       return;
     }
     setError(null);
+    setDone(false);
     setPair(null);
     api
       .get<PairwisePair>(`/events/${eventId}/pairwise/next?trackId=${forTrackId}`)
       .then(setPair)
       .catch((e) => {
+        if (e instanceof ApiError && e.code === "ALL_PAIRS_COMPARED") {
+          setDone(true);
+          return;
+        }
         setError(e instanceof ApiError ? e.message : "Failed to load a pair to compare");
       });
   };
@@ -55,6 +69,17 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
       setComparedCount((n) => n + 1);
       loadNext(trackId);
     } catch (e) {
+      // ALREADY_COMPARED is the backend's own defense-in-depth guard for
+      // this same pair -- shouldn't normally be reachable through this
+      // UI (getNextPair already stops offering a compared pair first),
+      // but if a race ever does hit it, treat it the same as "someone
+      // else already recorded this" rather than a real failure: just
+      // move on to whatever's actually next instead of showing red text
+      // for something the judge didn't do anything wrong to cause.
+      if (e instanceof ApiError && e.code === "ALREADY_COMPARED") {
+        loadNext(trackId);
+        return;
+      }
       setError(e instanceof ApiError ? e.message : "Failed to record that comparison");
     } finally {
       setBusy(false);
@@ -103,7 +128,14 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
         </p>
       )}
 
-      {!pair ? (
+      {done ? (
+        <p data-testid="pairwise-done" className="mt-4 text-sm leading-relaxed text-ink">
+          You&rsquo;ve compared every pair in this track. Nothing left to judge here
+          {tracks.length > 1
+            ? " — pick another track above, or check back once more submissions come in."
+            : "."}
+        </p>
+      ) : !pair ? (
         !error && <LoadingState className="mt-4" />
       ) : (
         <>

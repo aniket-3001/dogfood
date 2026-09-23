@@ -94,6 +94,21 @@ interface Progress {
   unassignedCount: number;
 }
 
+// Reported live ("nothing is shown on judging progress and per-submission
+// coverage either"): Progress above reads judgeAssignments, which
+// pairwise-mode events never populate, so both sections silently showed
+// "No assignments yet" no matter how much real comparing had happened.
+// One row per (judge, track) -- see PairwiseService.getProgressForOrganizer
+// for why that's a better shape here than rubric mode's one-row-per-judge.
+interface PairwiseProgressRow {
+  judgeUserId: string;
+  judgeName: string;
+  trackId: string;
+  trackName: string;
+  completed: number;
+  total: number;
+}
+
 interface CriterionDraft {
   name: string;
   weight: number;
@@ -216,6 +231,7 @@ export default function OrganizerPage() {
   const [organizers, setOrganizers] = useState<EventRoleListEntry[]>([]);
   const [rubrics, setRubrics] = useState<Rubric[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [pairwiseProgress, setPairwiseProgress] = useState<PairwiseProgressRow[] | null>(null);
   const [unjudged, setUnjudged] = useState<{ id: string; name: string }[]>([]);
   const [voteTally, setVoteTally] = useState<
     { submissionId: string; totalVotes: number; voterCount: number }[]
@@ -334,6 +350,11 @@ export default function OrganizerPage() {
       .get<Progress>(`/events/${eventId}/judging/progress`)
       .then(setProgress)
       .catch(() => {});
+  const loadPairwiseProgress = () =>
+    api
+      .get<PairwiseProgressRow[]>(`/events/${eventId}/pairwise/organizer-progress`)
+      .then(setPairwiseProgress)
+      .catch(() => {});
   const loadUnjudged = () =>
     api
       .get<{ id: string; name: string }[]>(`/events/${eventId}/results/unjudged`)
@@ -374,6 +395,7 @@ export default function OrganizerPage() {
     loadOrganizers();
     loadRubrics();
     loadProgress();
+    loadPairwiseProgress();
     loadUnjudged();
     loadEvent();
     loadManualSubmissions();
@@ -399,6 +421,7 @@ export default function OrganizerPage() {
   useEffect(() => {
     const id = setInterval(() => {
       loadProgress();
+      loadPairwiseProgress();
       loadUnjudged();
       loadVoteTally();
     }, 30_000);
@@ -422,6 +445,7 @@ export default function OrganizerPage() {
       loadOrganizers();
       loadRubrics();
       loadProgress();
+      loadPairwiseProgress();
       loadUnjudged();
       loadEvent();
       return true;
@@ -769,7 +793,82 @@ export default function OrganizerPage() {
 
           <section>
             <h2 className="text-h2 font-semibold text-ink">Judging progress</h2>
-            {!progress ? (
+            {event?.scoringMode === "pairwise" ? (
+              // Reported live ("nothing is shown on judging progress...
+              // either"): this used to just fall through to the rubric
+              // table below, which reads judgeAssignments -- a table
+              // pairwise mode never writes to at all -- so it silently
+              // showed "No assignments yet" no matter how much real
+              // comparing had happened. One row per (judge, track): a
+              // judge's coverage is inherently track-scoped here, so
+              // collapsing two tracks into one total the way rubric mode
+              // does would hide which specific track still needs
+              // attention.
+              <>
+                {!pairwiseProgress ? (
+                  <LoadingState className="mt-2" />
+                ) : pairwiseProgress.length === 0 ? (
+                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                    No judges scoped to a track yet.
+                  </p>
+                ) : (
+                  <table
+                    data-testid="pairwise-progress-by-judge"
+                    className="mt-3 w-full max-w-lg text-sm"
+                  >
+                    <thead>
+                      <tr className="text-left text-muted">
+                        <th className="pb-1">Judge</th>
+                        <th className="pb-1">Track</th>
+                        <th className="pb-1">Compared</th>
+                        <th className="pb-1">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pairwiseProgress.map((row) => {
+                        const label =
+                          row.completed === 0
+                            ? "Not started"
+                            : row.completed >= row.total
+                              ? "Done"
+                              : "In progress";
+                        const badgeClass =
+                          row.completed === 0
+                            ? "bg-danger-soft text-danger"
+                            : row.completed >= row.total
+                              ? "bg-success-soft text-success"
+                              : "bg-accent-soft text-accent-dark";
+                        return (
+                          <tr
+                            key={`${row.judgeUserId}-${row.trackId}`}
+                            className="border-t border-line"
+                          >
+                            <td className="py-1">
+                              <span className="flex items-center gap-2">
+                                <Avatar name={row.judgeName} size={20} />
+                                {row.judgeName}
+                              </span>
+                            </td>
+                            <td className="py-1">{row.trackName}</td>
+                            <td className="py-1">
+                              {row.completed} / {row.total}
+                            </td>
+                            <td className="py-1">
+                              <span
+                                data-testid={`pairwise-judge-status-${row.judgeUserId}-${row.trackId}`}
+                                className={`rounded-full px-2 py-0.5 text-xs font-medium ${badgeClass}`}
+                              >
+                                {label}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </>
+            ) : !progress ? (
               <LoadingState className="mt-2" />
             ) : progress.byJudge.length === 0 ? (
               <p className="mt-2 text-sm leading-relaxed text-muted">No assignments yet.</p>
@@ -825,7 +924,21 @@ export default function OrganizerPage() {
 
           <section>
             <h2 className="text-h2 font-semibold text-ink">Per-submission coverage</h2>
-            {!progress ? (
+            {event?.scoringMode === "pairwise" ? (
+              // Requested explicitly, once it was clear per-submission
+              // coverage doesn't translate cleanly to pairwise mode: a
+              // submission's "coverage" there isn't a single number the
+              // way rubric mode's assigned/completed count is -- it's how
+              // many of its pairs each individual judge has compared,
+              // which the Judging progress table above already shows from
+              // the judge's side. Saying so explicitly instead of showing
+              // an empty table or forcing a number that wouldn't mean
+              // what it looks like it means.
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Per-submission coverage isn&rsquo;t tracked the same way in pairwise mode -- see
+                Judging progress above for each judge&rsquo;s comparison coverage per track.
+              </p>
+            ) : !progress ? (
               <LoadingState className="mt-2" />
             ) : progress.bySubmission.length === 0 ? (
               <p className="mt-2 text-sm leading-relaxed text-muted">No assignments yet.</p>
