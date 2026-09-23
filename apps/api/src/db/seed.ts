@@ -159,7 +159,11 @@ interface SubmissionContent {
   tagline: string;
   description: string;
   techTags: string[];
-  imageSeed: string;
+  // Optional (the first four events always set it): omitting it leaves
+  // thumbnailUrl null, exercising ThumbnailOrInitials' own no-image
+  // fallback instead of a real photo -- a real code path the original
+  // four events never demonstrate, since every one of them has an image.
+  imageSeed?: string;
   repoSeed: string;
 }
 
@@ -189,7 +193,7 @@ async function createTeamWithSubmission(
       name: content.name,
       tagline: content.tagline,
       description: content.description,
-      thumbnailUrl: THUMBNAIL(content.imageSeed),
+      thumbnailUrl: content.imageSeed ? THUMBNAIL(content.imageSeed) : null,
       techTags: content.techTags,
       repoUrl: `https://github.com/example/${content.repoSeed}`,
       liveUrl: `https://${content.repoSeed}.example.com`,
@@ -973,12 +977,245 @@ async function main() {
     void trackHealth;
   }
 
+  // --- Event 5: Night Market Makers -- manual mode, rubric, judging ------
+  // The first four events are all automatic mode; this and the next one
+  // exist specifically to cover manual mode too (requested explicitly:
+  // "automated status, manual status, normal judging, pairwise judging").
+  // All six lifecycle timestamps are omitted (manual mode's own signal,
+  // FR-EVT-06), status is set directly to "judging" (seed.ts writes rows
+  // straight to the DB, sidestepping the API's own sequential-status rule
+  // -- see the file header comment), and every assignment below is left
+  // unscored on purpose: a judge signing in should find a real, untouched
+  // queue to work through, not an already-finished example.
+  {
+    const [event] = await db
+      .insert(events)
+      .values({
+        slug: "night-market-makers",
+        name: "Night Market Makers",
+        description:
+          "A manual-mode hackathon for local commerce and civic tools, run entirely on the organizer's own clock rather than pre-set dates. Judging is open now.",
+        // No bannerImageUrl -- demonstrates EventBannerOrDefault's own
+        // no-image fallback, a real code path none of the first four
+        // events exercise (every one of them has a real banner set).
+        ownerUserId: org1.id,
+        timezone: "America/Denver",
+        status: "judging",
+        galleryVisibility: "open",
+        votingMode: "disabled",
+        votingAccess: "authenticated",
+        scoringMode: "rubric",
+        maxTeamSize: 4,
+      })
+      .returning();
+    await db.insert(eventRoles).values({ eventId: event.id, userId: org1.id, role: "organizer" });
+
+    const trackRetail = await createTrack(
+      event.id,
+      "Retail & Commerce",
+      "Tools for small shops, markets, and the people who run them.",
+      0,
+    );
+    const trackCivic = await createTrack(
+      event.id,
+      "Civic Tech",
+      "Software that makes a local government or community service easier to use.",
+      1,
+    );
+
+    await db.insert(prizes).values([
+      {
+        eventId: event.id,
+        trackId: null,
+        name: "Grand Prize",
+        description: "$2,500, split across the winning team.",
+      },
+      // winnerCount: 2 -- deliberately the one prize in the seed data with
+      // more than one winner, so that feature (FR-EVT-01) is actually
+      // demonstrated out of the box instead of only reachable by editing
+      // a prize yourself. Every other seeded prize defaults to 1.
+      {
+        eventId: event.id,
+        trackId: trackRetail.id,
+        name: "Best in Retail & Commerce",
+        description: "$750 each, awarded to the top two entries in this track.",
+        winnerCount: 2,
+      },
+    ]);
+
+    const rubric = await createRubric(event.id, "Main Rubric", 1, 5, [
+      {
+        name: "Technical Execution",
+        description: "Does it work, and is it built well?",
+        weight: 0.4,
+      },
+      { name: "Innovation", description: "How original is the approach?", weight: 0.35 },
+      { name: "Presentation", description: "How clearly is the project explained?", weight: 0.25 },
+    ]);
+
+    const subQueue = await createTeamWithSubmission(
+      event.id,
+      trackRetail.id,
+      "Corner Stall",
+      p(1),
+      p(6),
+      {
+        name: "QueueLess",
+        tagline:
+          "Lets a market stall take orders and payment before the customer reaches the front",
+        description:
+          "QueueLess gives a small stall a single shareable link where a customer can browse what's left, order, and pay from their own phone while still in line, so the person at the front just hands over a bag instead of running the whole transaction there.",
+        techTags: ["typescript", "next.js", "stripe"],
+        repoSeed: "queueless",
+      },
+      new Date(),
+    );
+    const subPothole = await createTeamWithSubmission(
+      event.id,
+      trackCivic.id,
+      "Civic Signal",
+      p(2),
+      p(7),
+      {
+        name: "PotholeReport",
+        tagline:
+          "Turns a photo of a pothole into a routed, trackable request to the right city department",
+        description:
+          "PotholeReport takes a photo and a location, figures out which city department actually owns that stretch of road, and files a trackable request on the reporter's behalf, following up automatically if it goes quiet.",
+        techTags: ["python", "postgis", "react"],
+        repoSeed: "potholereport",
+      },
+      new Date(),
+    );
+
+    await addJudge(event.id, j(7), [trackRetail.id, trackCivic.id]);
+    await addJudge(event.id, j(8), [trackRetail.id, trackCivic.id]);
+    // Both judges assigned to both submissions, nothing scored yet -- a
+    // real, untouched queue for whoever signs in as judge7 or judge8 to
+    // work through, the manual-mode/rubric-judging analog of Spring
+    // Builders 2026's "too early to judge anything" end of the spectrum.
+    for (const sub of [subQueue, subPothole]) {
+      await assignAndScore(event.id, sub, rubric, j(7), org1, null);
+      await assignAndScore(event.id, sub, rubric, j(8), org1, null);
+    }
+  }
+
+  // --- Event 6: Late Night Builders -- manual mode, pairwise, judging ----
+  {
+    const [event] = await db
+      .insert(events)
+      .values({
+        slug: "late-night-builders",
+        name: "Late Night Builders",
+        description:
+          "A small, manual-mode game jam judged entirely by head-to-head comparison rather than a scorecard. Judging is open now.",
+        // No bannerImageUrl here either, same reasoning as Night Market
+        // Makers above.
+        ownerUserId: org2.id,
+        timezone: "Europe/London",
+        status: "judging",
+        // participants_only -- deliberately the one seeded event using
+        // this gallery setting; the other four use "open" or "hidden".
+        galleryVisibility: "participants_only",
+        votingMode: "disabled",
+        votingAccess: "authenticated",
+        scoringMode: "pairwise",
+        maxTeamSize: 4,
+      })
+      .returning();
+    await db.insert(eventRoles).values({ eventId: event.id, userId: org2.id, role: "organizer" });
+
+    // One track, three submissions -- three possible pairs, deliberately
+    // simpler than Open Source Weekend's two-track pairwise setup, so
+    // there's a second, smaller shape of pairwise event in the seed data
+    // too, not just a second copy of the same one.
+    const trackGames = await createTrack(
+      event.id,
+      "Games & Play",
+      "Anything genuinely playable by the end of the weekend.",
+      0,
+    );
+
+    await db.insert(prizes).values([
+      {
+        eventId: event.id,
+        trackId: null,
+        name: "Grand Prize",
+        description: "$1,500, split across the winning team.",
+      },
+    ]);
+
+    const subPixel = await createTeamWithSubmission(
+      event.id,
+      trackGames.id,
+      "Couch Coop",
+      p(3),
+      p(8),
+      {
+        name: "PixelDrift",
+        tagline: "A four-player couch racer where the track redraws itself every lap",
+        description:
+          "PixelDrift is a local-multiplayer racer where the track's own geometry shifts a little after every lap, so memorizing a racing line only helps for so long. Built for four controllers on one screen.",
+        techTags: ["godot", "gdscript"],
+        repoSeed: "pixeldrift",
+      },
+      new Date(),
+    );
+    const subEcho = await createTeamWithSubmission(
+      event.id,
+      trackGames.id,
+      "Static Bloom",
+      p(4),
+      p(9),
+      {
+        name: "EchoQuest",
+        tagline:
+          "A text adventure narrated by a small generated soundscape instead of static music",
+        description:
+          "EchoQuest is a text adventure where each room's ambience (footsteps, weather, distant voices) is generated from the room's own description, instead of one looping soundtrack playing under everything.",
+        techTags: ["typescript", "web-audio-api"],
+        repoSeed: "echoquest",
+      },
+      new Date(),
+    );
+    const subTiny = await createTeamWithSubmission(
+      event.id,
+      trackGames.id,
+      "Small Scale Games",
+      p(5),
+      p(10),
+      {
+        name: "TinyRealm",
+        tagline: "A city builder that fits entirely on one screen, no camera panning at all",
+        description:
+          "TinyRealm is a city builder deliberately capped at a map size that fits on one screen at all times, forcing every placement decision to trade off against something else already there instead of just building further out.",
+        techTags: ["typescript", "canvas"],
+        repoSeed: "tinyrealm",
+      },
+      new Date(),
+    );
+
+    await addJudge(event.id, j(9), [trackGames.id]);
+    await addJudge(event.id, j(10), [trackGames.id]);
+    void subPixel;
+    void subEcho;
+    void subTiny;
+    // No comparisons cast here on purpose (unlike Open Source Weekend,
+    // which is fully judged and archived): this is the fresh, "nothing
+    // compared yet" pairwise queue, for judge9 or judge10 to actually
+    // work through themselves rather than just read an already-finished
+    // example. Bradley-Terry rankings only get computed once real
+    // comparisons exist to compute them from.
+  }
+
   // eslint-disable-next-line no-console
-  console.log("Seed complete: 40 accounts + 4 events (Cascade Hacks 2026, Winter AI Sprint 2025,");
+  console.log("Seed complete: 40 accounts + 6 events (Cascade Hacks 2026, Winter AI Sprint 2025,");
   // eslint-disable-next-line no-console
   console.log(
-    "  Open Source Weekend, Spring Builders 2026). Password for all accounts: " + PASSWORD,
+    "  Open Source Weekend, Spring Builders 2026, Night Market Makers, Late Night Builders).",
   );
+  // eslint-disable-next-line no-console
+  console.log("  Password for all accounts: " + PASSWORD);
   // eslint-disable-next-line no-console
   console.log("  participant1..10@hackpulse.local");
   // eslint-disable-next-line no-console

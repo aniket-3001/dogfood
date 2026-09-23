@@ -96,7 +96,7 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
     <div className="max-w-3xl">
       <h1 className="text-h1 font-semibold text-ink">Pairwise comparison</h1>
       <p className="mt-1 text-sm leading-relaxed text-muted">
-        Pick whichever project is better. There&rsquo;s no absolute score to get right here — just
+        Pick whichever project is better. There&rsquo;s no absolute score to get right here, just
         keep comparing and a ranking builds itself from your choices.
       </p>
 
@@ -132,7 +132,7 @@ export function PairwiseJudging({ eventId, tracks }: { eventId: string; tracks: 
         <p data-testid="pairwise-done" className="mt-4 text-sm leading-relaxed text-ink">
           You&rsquo;ve compared every pair in this track. Nothing left to judge here
           {tracks.length > 1
-            ? " — pick another track above, or check back once more submissions come in."
+            ? ". Pick another track above, or check back once more submissions come in."
             : "."}
         </p>
       ) : !pair ? (

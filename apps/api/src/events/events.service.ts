@@ -343,7 +343,7 @@ async function assertValidStatusTransition(
         throw new ConflictException({
           error: {
             code: "SUBMISSIONS_EXIST",
-            message: "Can't move back to registration — submissions already exist",
+            message: "Can't move back to registration, submissions already exist",
           },
         });
       }
@@ -365,7 +365,7 @@ async function assertValidStatusTransition(
         throw new ConflictException({
           error: {
             code: "JUDGING_STARTED",
-            message: "Can't move back — judging has already started",
+            message: "Can't move back, judging has already started",
           },
         });
       }
@@ -382,7 +382,7 @@ async function assertValidStatusTransition(
     throw new ConflictException({
       error: {
         code: "STATUS_MUST_BE_SEQUENTIAL",
-        message: `Status can only move forward one step at a time — from "${existing.status}" the next status is the only valid target`,
+        message: `Status can only move forward one step at a time. From "${existing.status}" the next status is the only valid target.`,
       },
     });
   }

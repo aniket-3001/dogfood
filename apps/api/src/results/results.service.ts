@@ -245,8 +245,8 @@ export class ResultsService {
           code: "UNJUDGED_SUBMISSIONS",
           message:
             unjudged.length === 1
-              ? `"${unjudged[0].name}" hasn't been judged yet — results can't publish until every submitted project has at least one completed score or comparison.`
-              : `${unjudged.length} submitted projects haven't been judged yet — results can't publish until every submitted project has at least one completed score or comparison.`,
+              ? `"${unjudged[0].name}" hasn't been judged yet. Results can't publish until every submitted project has at least one completed score or comparison.`
+              : `${unjudged.length} submitted projects haven't been judged yet. Results can't publish until every submitted project has at least one completed score or comparison.`,
           submissionIds: unjudged.map((s) => s.id),
         },
       });

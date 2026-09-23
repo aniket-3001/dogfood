@@ -37,18 +37,19 @@ Legend for **Role**: `-` = any (including visitor), `P` = participant (team memb
 
 ### Events (`/events`): FR-EVT
 
-| Method & Path                                   | Role              | Notes                                     |
-| ----------------------------------------------- | ----------------- | ----------------------------------------- |
-| POST `/events`                                  | any authenticated | creator becomes `organizer`               |
-| GET `/events`                                   | -                 | public events only for non-members        |
-| GET `/events/:eventId`                          | -                 | visibility per `gallery_visibility`       |
-| PATCH `/events/:eventId`                        | O,A               | structural-change constraints (FR-EVT-03) |
-| POST `/events/:eventId/tracks`                  | O,A               |                                           |
-| PATCH/DELETE `/events/:eventId/tracks/:trackId` | O,A               |                                           |
-| POST `/events/:eventId/prizes`                  | O,A               |                                           |
-| POST `/events/:eventId/custom-questions`        | O,A               |                                           |
-| POST `/events/:eventId/organizers`              | O,A               | grant organizer role                      |
-| POST `/events/:eventId/judges`                  | O,A               | invite + scope to tracks, FR-JASSIGN-01   |
+| Method & Path                                   | Role              | Notes                                                                                                                                                                                               |
+| ----------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST `/events`                                  | any authenticated | creator becomes `organizer`                                                                                                                                                                         |
+| GET `/events`                                   | -                 | draft events hidden from non-members; `?phase=active\|past\|mine` filters the list; an automatic-mode draft becomes visible on its own once `registrationOpenAt` passes, no organizer action needed |
+| GET `/events/:eventId`                          | -                 | same visibility rule as the list above; gallery visibility (open, participants_only, hidden) is a separate, narrower setting on top, see the gallery routes below                                   |
+| PATCH `/events/:eventId`                        | O,A               | structural-change constraints (FR-EVT-03)                                                                                                                                                           |
+| POST `/events/:eventId/tracks`                  | O,A               |                                                                                                                                                                                                     |
+| PATCH/DELETE `/events/:eventId/tracks/:trackId` | O,A               |                                                                                                                                                                                                     |
+| POST `/events/:eventId/prizes`                  | O,A               | `winnerCount` defaults to 1                                                                                                                                                                         |
+| PATCH/DELETE `/events/:eventId/prizes/:prizeId` | O,A               |                                                                                                                                                                                                     |
+| POST `/events/:eventId/custom-questions`        | O,A               |                                                                                                                                                                                                     |
+| POST `/events/:eventId/organizers`              | O,A               | grant organizer role                                                                                                                                                                                |
+| POST `/events/:eventId/judges`                  | O,A               | invite + scope to tracks, FR-JASSIGN-01                                                                                                                                                             |
 
 ### Teams (`/events/:eventId/teams`): FR-TEAM
 
@@ -72,10 +73,10 @@ Legend for **Role**: `-` = any (including visitor), `P` = participant (team memb
 
 ### Gallery (`/events/:eventId/gallery`): FR-GAL
 
-| Method & Path                              | Role               | Notes                                          |
-| ------------------------------------------ | ------------------ | ---------------------------------------------- |
-| GET `/gallery?search=&track=&tag=&cursor=` | - (per visibility) |                                                |
-| GET `/gallery/widget`                      | -                  | embeddable, FR-WIDGET-01, CORS-open, cacheable |
+| Method & Path                              | Role               | Notes                                                                                |
+| ------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------ |
+| GET `/gallery?search=&track=&tag=&cursor=` | - (per visibility) | 404 if the event itself isn't visible yet, regardless of `gallery_visibility`        |
+| GET `/gallery/widget`                      | -                  | embeddable, FR-WIDGET-01, CORS-open, cacheable; same event-visibility check as above |
 
 ### Judging (`/events/:eventId/judging`): FR-JASSIGN, FR-SCORE
 
@@ -91,11 +92,13 @@ Legend for **Role**: `-` = any (including visitor), `P` = participant (team memb
 
 ### Pairwise (`/events/:eventId/pairwise`): FR-PAIR
 
-| Method & Path            | Role                      | Notes                                  |
-| ------------------------ | ------------------------- | -------------------------------------- |
-| GET `/pairwise/next`     | J                         | server selects the pair                |
-| POST `/pairwise/compare` | J                         | `{ submissionA, submissionB, winner }` |
-| GET `/pairwise/rankings` | O,A (public post-publish) | includes confidence interval           |
+| Method & Path                      | Role                      | Notes                                                                                  |
+| ---------------------------------- | ------------------------- | -------------------------------------------------------------------------------------- |
+| GET `/pairwise/next`               | J                         | server selects the pair; 409 once every pair is compared                               |
+| POST `/pairwise/compare`           | J                         | `{ submissionA, submissionB, winner }`, 409 on a repeat of the same pair               |
+| GET `/pairwise/rankings`           | O,A (public post-publish) | includes confidence interval                                                           |
+| GET `/pairwise/progress`           | J                         | self scoped, pairs not yet compared per track, drives the pending judging notification |
+| GET `/pairwise/organizer-progress` | O,A                       | every judge, every track, the pairwise analog of the rubric progress table             |
 
 ### Results (`/events/:eventId/results`): FR-RESULT, FR-NORM
 
@@ -117,12 +120,12 @@ Legend for **Role**: `-` = any (including visitor), `P` = participant (team memb
 
 ### Export / Import (`/events/:eventId/export`, `/import`): FR-EXP, FR-BULK
 
-| Method & Path                 | Role                              | Notes                                                                                                   |
-| ----------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| GET `/export/{resource}.csv`  | O,A (scoped to what they can see) | resource ∈ registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log |
-| GET `/export/archive`         | O,A                               | full-event JSON archive, FR-BULK-02                                                                     |
-| POST `/import/archive`        | O,A                               | round-trips with the above                                                                              |
-| POST `/import/{resource}.csv` | O,A                               | per-row validation report                                                                               |
+| Method & Path                           | Role                              | Notes                                                                                                                                                              |
+| --------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET `/export/{resource}.csv` or `.json` | O,A (scoped to what they can see) | resource ∈ registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log; format picked by the file extension, same rows either way |
+| GET `/export/archive`                   | O,A                               | full-event JSON archive only, FR-BULK-02                                                                                                                           |
+| POST `/import/archive`                  | O,A                               | JSON only; round-trips with the above; always creates a brand-new event, never modifies an existing one                                                            |
+| POST `/import/{resource}`               | O,A                               | body is `{ csv: string }` or `{ json: object[] }`; per-row validation report either way                                                                            |
 
 ### Certificates (`/events/:eventId/certificates`): FR-CERT
 

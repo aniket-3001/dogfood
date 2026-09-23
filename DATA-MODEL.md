@@ -59,23 +59,23 @@ Runtime authorization never trusts `user.isAdmin` etc. by re-deriving it per req
 
 ### `events` (FR-EVT)
 
-| Column                                       | Type                                                                                          | Notes                                        |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| id                                           | uuid PK                                                                                       |                                              |
-| slug                                         | text unique                                                                                   | URL-safe                                     |
-| name                                         | text                                                                                          |                                              |
-| description                                  | text                                                                                          |                                              |
-| owner_user_id                                | uuid FK → users                                                                               | primary organizer                            |
-| timezone                                     | text                                                                                          |                                              |
-| registration_open_at / registration_close_at | timestamptz                                                                                   |                                              |
-| submission_open_at / submission_close_at     | timestamptz                                                                                   | enforced server-side, FR-SUB-03              |
-| judging_open_at / judging_close_at           | timestamptz                                                                                   |                                              |
-| results_publish_at                           | timestamptz nullable                                                                          | manual publish overrides this if set earlier |
-| status                                       | enum(`draft`,`registration_open`,`submissions_open`,`judging`,`results_published`,`archived`) | FR-EVT-05                                    |
-| gallery_visibility                           | enum(`open`,`participants_only`,`hidden`)                                                     | FR-GAL-03                                    |
-| voting_mode                                  | enum(`disabled`,`single_vote`,`quadratic`)                                                    | FR-VOTE-02                                   |
-| voting_access                                | enum(`open_link`,`email_gated`,`authenticated`)                                               | FR-VOTE-01                                   |
-| scoring_mode                                 | enum(`rubric`,`pairwise`)                                                                     | per event or overridden per track            |
+| Column                                       | Type                                                                                          | Notes                                                                                |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| id                                           | uuid PK                                                                                       |                                                                                      |
+| slug                                         | text unique                                                                                   | URL-safe                                                                             |
+| name                                         | text                                                                                          |                                                                                      |
+| description                                  | text                                                                                          |                                                                                      |
+| owner_user_id                                | uuid FK → users                                                                               | primary organizer                                                                    |
+| timezone                                     | text                                                                                          |                                                                                      |
+| registration_open_at / registration_close_at | timestamptz nullable                                                                          | all six null together means manual mode (FR-EVT-06): status is moved by hand instead |
+| submission_open_at / submission_close_at     | timestamptz nullable                                                                          | enforced server-side when set, FR-SUB-03                                             |
+| judging_open_at / judging_close_at           | timestamptz nullable                                                                          |                                                                                      |
+| results_publish_at                           | timestamptz nullable                                                                          | manual publish overrides this if set earlier                                         |
+| status                                       | enum(`draft`,`registration_open`,`submissions_open`,`judging`,`results_published`,`archived`) | FR-EVT-05                                                                            |
+| gallery_visibility                           | enum(`open`,`participants_only`,`hidden`)                                                     | FR-GAL-03                                                                            |
+| voting_mode                                  | enum(`disabled`,`single_vote`,`quadratic`)                                                    | FR-VOTE-02                                                                           |
+| voting_access                                | enum(`open_link`,`email_gated`,`authenticated`)                                               | FR-VOTE-01                                                                           |
+| scoring_mode                                 | enum(`rubric`,`pairwise`)                                                                     | event-wide, never mixed per track                                                    |
 
 ### `event_roles` (FR-ROLE, FR-JASSIGN-01)
 
@@ -107,7 +107,9 @@ A judge with no rows here is scoped to no tracks (deny by default).
 
 ### `prizes` (FR-EVT-01)
 
-| id, event_id FK, track_id FK nullable, name, description |
+| id, event_id FK, track_id FK nullable, name, description, winner_count int default 1 (check >= 1) |
+
+`winner_count`: how many ranked entries within this prize's scope (that track's ranking if `track_id` is set, the overall ranking otherwise) actually win it, e.g. top 3 rather than just first place. See FR-RESULT-06 for how this determines who's actually notified as a winner.
 
 ### `custom_questions` (FR-EVT-04)
 
@@ -274,7 +276,7 @@ One Ed25519 keypair per instance, generated lazily on first certificate issuance
 
 ## 3. Import / Export Paths (FR-BULK, NFR-PORT-01)
 
-- **CSV export** (implemented, `apps/api/src/bulk/export.service.ts`): one endpoint per resource in FR-EXP-01 (registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log), joined for human readability (a judge's email, not a bare user id) rather than a raw table dump.
+- **Per-resource export/import** (implemented, `apps/api/src/bulk/export.service.ts`/`csv-import.service.ts`): one endpoint per resource in FR-EXP-01 (registrations, teams, submissions, assignments, scores, normalized-results, votes, audit-log), joined for human readability (a judge's email, not a bare user id) rather than a raw table dump. CSV and JSON are both accepted on import and both offered on export, same rows either way, picked by file extension; import applies the identical per-row validation regardless of which format a row came from. Duplicate handling on import matches what the live UI already enforces: a person can join at most one team per event, one team name per event, one submission per team per track.
 - **Full-event archive export/import** (implemented, `apps/api/src/bulk/archive.service.ts`): a single JSON document containing the event's structure and substantive product data: tracks, prizes, custom questions, rubrics and criteria, teams and members, submissions and custom answers, judge assignments, scores and criterion scores, votes, and comments. Deliberately **out of scope for the archive**, with reasons:
   - `normalized_results` / `pairwise_rankings`: derived, cached computation, not source data; regenerable by recomputing from the raw scores/comparisons the archive _does_ carry.
   - `audit_log_entries`: append-only and instance-specific by construction (ADR-009); importing one into a freshly-created event would fabricate a history that never happened on that instance.
