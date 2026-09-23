@@ -1,7 +1,9 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { count, eq } from "drizzle-orm";
 
 import { db } from "../db/client";
+import { user as userTable } from "../db/schema";
 
 // ADR-005: Better Auth, self-hosted against our own Postgres instance via the
 // Drizzle adapter, no auth-as-a-service, no data leaving the container.
@@ -33,6 +35,32 @@ export const auth = betterAuth({
       canOrganizeEvents: { type: "boolean", required: false, defaultValue: false, input: false },
       locale: { type: "string", required: false, defaultValue: "en" },
       timezone: { type: "string", required: false, defaultValue: "UTC" },
+    },
+  },
+  // On a fresh instance nobody can create an event (EventsService.create
+  // requires isAdmin or canOrganizeEvents) or grant anyone else that
+  // capability (only an existing admin can call
+  // PATCH /users/:userId/organizer-status) — there's no pre-seeded demo
+  // account to fall back on. Standard "first account is the instance
+  // admin" bootstrap instead: after any user is created, if it turns out
+  // to be the only one that exists, promote it. Every account after the
+  // first registers as a plain participant, same as today. Best-effort,
+  // not hardened against two people registering in the same instant on a
+  // literally brand-new instance — an acceptable gap for a self-hosted,
+  // single-operator deployment, not a multi-tenant service.
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (newUser) => {
+          const [{ value: total }] = await db.select({ value: count() }).from(userTable);
+          if (total === 1) {
+            await db
+              .update(userTable)
+              .set({ isAdmin: true, canOrganizeEvents: true })
+              .where(eq(userTable.id, newUser.id));
+          }
+        },
+      },
     },
   },
   advanced: {

@@ -9,8 +9,7 @@
     "**/.next/**",
     "**/coverage/**",
     "**/*.spec.ts",
-    "apps/api/drizzle/**",
-    "apps/api/src/db/seed.ts"
+    "apps/api/drizzle/**"
   ],
   "absolute": true
 }

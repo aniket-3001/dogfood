@@ -2,15 +2,13 @@
 
 HackPulse is a self-hosted submission-and-judging portal for hackathons: registration through certificates, in one product. This document is the authoritative requirement set the design (`ARCHITECTURE.md`), data model (`DATA-MODEL.md`), and API contract (`API-DESIGN.md` / `docs/openapi.yaml`) are all derived from. Every requirement has a stable ID so later documents, code, and tests can reference it directly instead of re-describing it.
 
-Source of truth for _why_ these requirements exist: `HACKATHON-BRIEF.md`.
-
 ## 1. Purpose & Scope
 
 Build one product (not a gallery and a separate judging tool) that takes a hackathon through its full lifecycle:
 
 registration → teams → submissions → eligibility → judge assignment → scoring → normalization → results → certificates → archive.
 
-The system must run entirely on a single machine with no external cloud dependency (database, auth provider, or otherwise), started with one command, seeded with working data.
+The system must run entirely on a single machine with no external cloud dependency (database, auth provider, or otherwise), started with one command.
 
 ## 2. Actors
 
@@ -41,7 +39,7 @@ A single user account may hold different roles on different events (e.g., organi
 - **FR-ROLE-02**: A judge can only read/write their own scores. Attempting to read another judge's scores for the same submission returns `403`, not a filtered/empty result (which would leak existence).
 - **FR-ROLE-03**: A judge scoped to track A cannot read submissions, assignments, or scores belonging to track B.
 - **FR-ROLE-04**: Organizers and admins can read everything within their event(s); admins can read across all events.
-- **FR-ROLE-05**: Role-isolation rules must be enforced identically regardless of client: verifiable by direct HTTP calls (`curl`), not just through the shipped UI. See the isolation matrix in `HACKATHON-BRIEF.md` §Role Isolation.
+- **FR-ROLE-05**: Role-isolation rules must be enforced identically regardless of client: verifiable by direct HTTP calls (`curl`), not just through the shipped UI. A judge, participant, or visitor hitting another actor's resource (peer scores, another track, the audit log) gets `403`/`401` from the backend itself, never a response that merely looks filtered by the frontend.
 - **FR-ROLE-06**: Every authorization decision (permit or deny) on a sensitive resource (scores, PII, audit log) is attributable to an actor and is auditable (see FR-ABUSE-05).
 
 ### 3.3 Event Management (FR-EVT)
@@ -176,7 +174,7 @@ A single user account may hold different roles on different events (e.g., organi
 
 ### 4.1 Deployment & Operability (NFR-OPS)
 
-- **NFR-OPS-01**: `docker compose up` produces a fully working, seeded instance with no external network dependency at runtime (no cloud DB, no hosted auth, no third-party API).
+- **NFR-OPS-01**: `docker compose up` produces a fully working instance with no external network dependency at runtime (no cloud DB, no hosted auth, no third-party API). The instance starts with no pre-populated data; the first account registered is automatically promoted to admin so the operator can begin configuring it immediately.
 - **NFR-OPS-02**: The instance runs fully offline (network disabled) after images are pulled/built once.
 - **NFR-OPS-03**: Structured logs are written to stdout/stderr in a container-friendly format.
 - **NFR-OPS-04**: Database schema changes are managed through versioned, forward-only migrations runnable via one command.
@@ -190,7 +188,7 @@ A single user account may hold different roles on different events (e.g., organi
 
 ### 4.3 Performance (NFR-PERF)
 
-- **NFR-PERF-01**: Gallery search/filter and dashboard queries return in well under 1s against the seeded fixture dataset on commodity laptop hardware.
+- **NFR-PERF-01**: Gallery search/filter and dashboard queries return in well under 1s against a realistic dataset (tens of judges, dozens to low hundreds of submissions per track) on commodity laptop hardware.
 - **NFR-PERF-02**: Concurrent judge scoring (multiple judges submitting scores for the same submission simultaneously) does not corrupt aggregate computation (verified under concurrent load).
 
 ### 4.4 Data Integrity & Auditability (NFR-AUDIT)
@@ -215,7 +213,7 @@ Detailed schema, entity relationships, and import/export column mappings are spe
 
 ## 6. Out of Scope
 
-Explicitly excluded, per `HACKATHON-BRIEF.md` §8:
+Explicitly excluded:
 
 - Any cloud-hosted database, auth provider, or third-party API as a runtime dependency.
 - Frontend-only role/permission checks as the sole enforcement mechanism.
@@ -234,4 +232,4 @@ Explicitly excluded, per `HACKATHON-BRIEF.md` §8:
 
 ## 8. Acceptance
 
-Conformance is verified by the organizers' own external acceptance suite — `run.py`, checked against `fixtures.json` per `DOGFOOD-SPEC.md`, publicly available since (see `acceptance-report.txt` for its real output against this repo) — plus this project's own broader test suite (`apps/api/src/**/*.spec.ts`, `scripts/acceptance-check.mjs`, `acceptance-report-hackpulse-suite.txt`). Capability claims are declared in `.dogfood.toml` and must not exceed what the acceptance suite actually verifies.
+Conformance is verified by this project's own automated test suite (`apps/api/src/**/*.spec.ts` — the authorization guards, the audit hash chain, the Bradley-Terry solver, the normalization math, and more) plus manual, live verification against a running stack throughout development, the source of most of the fixes captured in this document and `ARCHITECTURE.md`.

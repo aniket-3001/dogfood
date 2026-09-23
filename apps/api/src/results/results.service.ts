@@ -228,10 +228,10 @@ export class ResultsService {
   }
 
   // FR-RESULT: publishing with an unjudged submission would silently show
-  // a blank ranking for it, the exact "looks done but isn't" failure
-  // .dogfood.toml's honesty-first posture exists to avoid. Checked here,
-  // not just the UI, since FR-API-01 means it has to hold for a direct
-  // API call too.
+  // a blank ranking for it, the exact "looks done but isn't" failure this
+  // project's honesty-first posture exists to avoid. Checked here, not
+  // just the UI, since FR-API-01 means it has to hold for a direct API
+  // call too.
   async publish(eventId: string, currentUser: CurrentUser) {
     const [event] = await this.db.select().from(events).where(eq(events.id, eventId));
     if (!event) {

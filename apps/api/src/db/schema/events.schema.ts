@@ -58,7 +58,7 @@ export const events = pgTable(
     votingMode: votingModeEnum("voting_mode").notNull().default("disabled"),
     votingAccess: votingAccessEnum("voting_access").notNull().default("authenticated"),
     scoringMode: scoringModeEnum("scoring_mode").notNull().default("rubric"),
-    // FR-TEAM-02 / Rule 07 in HACKATHON-BRIEF.md ("Team Size 1-4").
+    // FR-TEAM-02 (team size 1-4).
     maxTeamSize: integer("max_team_size").notNull().default(4),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

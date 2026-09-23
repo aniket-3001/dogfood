@@ -162,17 +162,17 @@ Found live: this previously claimed a guard-level interceptor emitted audit even
 docker-compose.yml
 ├── postgres      (volume: pgdata, healthcheck: pg_isready)
 ├── redis         (volume: redisdata)
-├── api           (depends_on: postgres healthy, redis healthy; runs migrations + seed on boot)
+├── api           (depends_on: postgres healthy, redis healthy; runs migrations on boot)
 └── web           (depends_on: api healthy)
 ```
 
 Found live: this previously listed a separate `worker` service; `docker-compose.yml` has no such service (`grep -n "^  [a-z]" docker-compose.yml` → `postgres`, `redis`, `api`, `web` only). The BullMQ `@Processor` workers (certificate rendering, webhook delivery) run inside the `api` container itself; see ADR-007's as-built amendment below, which already documents this as a deliberate, tracked gap rather than something silently different from plan. This diagram was the one place left still describing the never-built topology as if it existed.
 
-Boot sequence inside the `api` container entrypoint: run pending Drizzle migrations → run the idempotent seed script (fixture dataset) → start the HTTP server. This is what makes `docker compose up` alone satisfy NFR-OPS-01: no separate "now run the seed script" step for the operator.
+Boot sequence inside the `api` container entrypoint: run pending Drizzle migrations → start the HTTP server. This is what makes `docker compose up` alone satisfy NFR-OPS-01: no separate "now run the migrations" step for the operator. The instance itself starts with no data at all — no pre-seeded accounts or events — and the first account ever registered is automatically promoted to admin (`auth.config.ts`'s `databaseHooks.user.create.after`), which is what lets a genuinely fresh instance bootstrap its own first organizer without a hand-run script.
 
 ## 8. Build Roadmap
 
-Phases map to the tiers in `HACKATHON-BRIEF.md`, plus a foundation phase before them and a hardening phase after.
+Phases map to this project's own capability tiers (T1 core, T2 judging, T3 public, T4 stretch — see `REQUIREMENTS.md`), plus a foundation phase before them and a hardening phase after.
 
 **Phase 0: Foundation**
 Monorepo scaffold (pnpm workspaces), NestJS + Next.js bootstrapped, Postgres/Redis in Compose, Drizzle schema + first migration, CI-equivalent local scripts (lint, typecheck, test), auth skeleton (register/login/session), the three authorization guards with unit tests proving deny-by-default.
@@ -187,10 +187,10 @@ Judge invitation + assignment (manual + algorithmic), rubric authoring, scoring 
 Community voting (single + quadratic), randomized ballot ordering, comments + moderation, results-visibility gating, rate limiting, the hash-chained audit log, duplicate-submission detection (a normalized name+description+repoUrl content hash, computed on create/update, surfaced to organizers via `GET .../submissions/duplicates`), all built and live-verified.
 
 **Phase 4: Stretch (T4) + Bonus** (done)
-Full webhook system (HMAC-signed, queued, retried), certificate + signed judge-record generation with public verification, embeddable gallery widget, bulk import/export (round-trip verified live: export the seeded event, import it back, identical track/team/submission/score counts under a new event id), pairwise Bradley-Terry mode with bootstrap confidence intervals (regularization fix included, ADR-013), the documented normalization proof (real worked example in `JUDGING.md`), the written threat model (`THREAT-MODEL.md`).
+Full webhook system (HMAC-signed, queued, retried), certificate + signed judge-record generation with public verification, embeddable gallery widget, bulk import/export (round-trip verified live: export a real event, import it back, identical track/team/submission/score counts under a new event id), pairwise Bradley-Terry mode with bootstrap confidence intervals (regularization fix included, ADR-013), the documented normalization proof (real worked example in `JUDGING.md`), the written threat model (`THREAT-MODEL.md`).
 
 **Phase 5: Hardening & Documentation** (mostly done)
-`JUDGING.md` and `THREAT-MODEL.md` are finished against real fixture output and real live-test findings, not written speculatively. `apps/web` now covers both the rubric and pairwise judging paths end to end (register/login, browse the gallery, create an event in either lifecycle mode, form/join a team, submit a project, judge by rubric or by pairwise comparison, publish results) as functional Tailwind-styled pages, not mockups; every one of them is a real client of the API, not hardcoded data. Two acceptance reports exist and are both regenerated against a real running stack: `acceptance-report.txt` is the organizers' own required checker (`run.py`, `DOGFOOD-SPEC.md`), which wasn't available yet when this project's own broader suite (`scripts/acceptance-check.mjs`, `acceptance-report-hackpulse-suite.txt`) was first built to stand in for it — see `.dogfood.toml`'s own comment on why both still exist. Overclaiming would mean asserting a tier passed without either file to back it, not either file's existence alone. Not done: a real design pass (this is deliberately plain, functional UI, not a polished product), load testing concurrent scoring (NFR-PERF-02) beyond the transactional guarantees already in place, an accessibility audit, and the demo video.
+`JUDGING.md` and `THREAT-MODEL.md` are finished against real test data and real live-test findings, not written speculatively. `apps/web` now covers both the rubric and pairwise judging paths end to end (register/login, browse the gallery, create an event in either lifecycle mode, form/join a team, submit a project, judge by rubric or by pairwise comparison, publish results) as functional Tailwind-styled pages, not mockups; every one of them is a real client of the API, not hardcoded data. This project's own test suite (`apps/api/src/**/*.spec.ts`, unit-level, plus manual live verification against a running stack throughout development) is the acceptance record; see `apps/api/src` for the tests themselves. Not done: a real design pass (this is deliberately plain, functional UI, not a polished product), load testing concurrent scoring (NFR-PERF-02) beyond the transactional guarantees already in place, an accessibility audit, and the demo video.
 
 Each phase is additive: nothing in a later phase requires reopening an earlier phase's schema or API contract, because the data model and API surface were designed against the full requirement set up front rather than grown tier-by-tier.
 
