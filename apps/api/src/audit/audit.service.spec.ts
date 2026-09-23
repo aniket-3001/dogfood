@@ -45,7 +45,12 @@ function makeChain(eventId: string, actions: string[]): Row[] {
       prevHash,
     };
     const entryHash = hashOf(base);
-    rows.push({ id: `id-${i}`, ...base, entryHash, createdAt: new Date(2026, 0, i + 1) });
+    rows.push({
+      id: `id-${i}`,
+      ...base,
+      entryHash,
+      createdAt: new Date(Date.UTC(2026, 8, 25, 18, 29, i)),
+    });
     prevHash = entryHash;
   }
   return rows;
