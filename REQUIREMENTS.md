@@ -234,4 +234,4 @@ Explicitly excluded, per `HACKATHON-BRIEF.md` §8:
 
 ## 8. Acceptance
 
-Conformance is verified by an external acceptance suite (format to be published) plus this project's own test suite (`tests/`). Capability claims are declared in `.dogfood.toml` and must not exceed what the acceptance suite actually verifies.
+Conformance is verified by the organizers' own external acceptance suite — `run.py`, checked against `fixtures.json` per `DOGFOOD-SPEC.md`, publicly available since (see `acceptance-report.txt` for its real output against this repo) — plus this project's own broader test suite (`apps/api/src/**/*.spec.ts`, `scripts/acceptance-check.mjs`, `acceptance-report-hackpulse-suite.txt`). Capability claims are declared in `.dogfood.toml` and must not exceed what the acceptance suite actually verifies.
