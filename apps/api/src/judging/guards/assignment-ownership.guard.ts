@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import { eq } from "drizzle-orm";
 
+import { AuditService } from "../../audit/audit.service";
 import { isEventOrganizer } from "../../common/auth/is-event-organizer";
 import type { Database } from "../../db/client";
 import { judgeAssignments } from "../../db/schema";
@@ -27,10 +28,18 @@ interface RequestLike {
  * (AssignmentsService), ownership of the assignment *is* track scope
  * here. A mismatch is 403 for an authenticated stranger, 404 for a
  * nonexistent assignment, never a filtered/empty success.
+ *
+ * FR-ROLE-06: the 403 branch below is itself a "deny" decision on a
+ * sensitive resource (scores) and must be auditable, same as the 200
+ * path already is via ScoringService. The 404 branch isn't logged: there's
+ * no existing sensitive resource to have made a decision about yet.
  */
 @Injectable()
 export class AssignmentOwnershipGuard implements CanActivate {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly audit: AuditService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<RequestLike>();
@@ -57,6 +66,14 @@ export class AssignmentOwnershipGuard implements CanActivate {
     }
 
     if (assignment.judgeUserId !== user.id) {
+      await this.audit.log({
+        eventId: assignment.eventId,
+        actorUserId: user.id,
+        action: "score.access_denied",
+        resourceType: "judge_assignment",
+        resourceId: assignmentId,
+        metadata: { submissionId: assignment.submissionId },
+      });
       throw new ForbiddenException();
     }
 
