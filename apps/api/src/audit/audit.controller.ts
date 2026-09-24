@@ -13,8 +13,10 @@ export class AuditController {
   // Deliberately not @Roles("organizer"): admin gets a read-only bypass
   // here, the oversight capability needed to investigate a dispute without
   // full organizer control over someone else's event.
+  // FR-ROLE-06: the 403 below is a deny decision on a sensitive resource
+  // (the audit log itself) and must be auditable, same as any other.
   @Get()
-  list(
+  async list(
     @Param("eventId") eventId: string,
     @Query("since") since: string | undefined,
     @Query("action") action: string | undefined,
@@ -23,6 +25,13 @@ export class AuditController {
     @CurrentUser() user: CurrentUserType,
   ) {
     if (!isEventOrganizer(user, eventId) && !user.isAdmin) {
+      await this.audit.log({
+        eventId,
+        actorUserId: user.id,
+        action: "audit_log.access_denied",
+        resourceType: "event",
+        resourceId: eventId,
+      });
       throw new ForbiddenException();
     }
     return this.audit.list(eventId, {
@@ -54,8 +63,10 @@ export class AuditController {
 export class AuditGlobalController {
   constructor(private readonly audit: AuditService) {}
 
+  // FR-ROLE-06: same reasoning as AuditController.list above, logged to
+  // the GLOBAL partition (eventId: null) since there's no event to scope it to.
   @Get()
-  list(
+  async list(
     @Query("since") since: string | undefined,
     @Query("action") action: string | undefined,
     @Query("cursor") cursor: string | undefined,
@@ -63,6 +74,13 @@ export class AuditGlobalController {
     @CurrentUser() user: CurrentUserType,
   ) {
     if (!user.isAdmin) {
+      await this.audit.log({
+        eventId: null,
+        actorUserId: user.id,
+        action: "audit_log.access_denied",
+        resourceType: "instance",
+        resourceId: "GLOBAL",
+      });
       throw new ForbiddenException();
     }
     return this.audit.list(null, {
@@ -76,8 +94,15 @@ export class AuditGlobalController {
   // Not @Public() like the per-event verify: entriesChecked reveals
   // instance-wide activity, not any one organizer's event.
   @Get("verify")
-  verify(@CurrentUser() user: CurrentUserType) {
+  async verify(@CurrentUser() user: CurrentUserType) {
     if (!user.isAdmin) {
+      await this.audit.log({
+        eventId: null,
+        actorUserId: user.id,
+        action: "audit_log.access_denied",
+        resourceType: "instance",
+        resourceId: "GLOBAL",
+      });
       throw new ForbiddenException();
     }
     return this.audit.verifyChain(null);
