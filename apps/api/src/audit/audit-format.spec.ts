@@ -126,6 +126,38 @@ describe("describeAuditEntry", () => {
     expect(described.resourceLabel).toBe("Security");
   });
 
+  it("falls back to 'a track' (not 'Unknown user') when the track can't be resolved", () => {
+    const described = describeAuditEntry(
+      row({
+        action: "track_scope.access_denied",
+        resourceType: "track",
+        resourceId: "ghost-track",
+      }),
+      emptyLookups(),
+    );
+    expect(described.resourceLabel).toBe("a track");
+  });
+
+  it("falls back to 'a submission' (not 'Unknown user') when a deadline-rejected submission can't be resolved", () => {
+    const described = describeAuditEntry(
+      row({
+        action: "submission.deadline_rejected",
+        resourceType: "submission",
+        resourceId: "ghost-submission",
+      }),
+      emptyLookups(),
+    );
+    expect(described.resourceLabel).toBe("a submission");
+  });
+
+  it("falls back to 'an account' (not 'Unknown user') when an auth event's account can't be resolved", () => {
+    const described = describeAuditEntry(
+      row({ action: "auth.sign_in", resourceType: "user", resourceId: "ghost-user" }),
+      emptyLookups(),
+    );
+    expect(described.resourceLabel).toBe("an account");
+  });
+
   it("never throws on a metadata field of the wrong type", () => {
     expect(() =>
       describeAuditEntry(
