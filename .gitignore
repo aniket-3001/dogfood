@@ -37,6 +37,7 @@ Thumbs.db
 # Local tool state (not part of the project)
 .claude/
 .tokensave/
+.superpowers/
 
 # Docker volumes mounted locally
 docker/volumes/
