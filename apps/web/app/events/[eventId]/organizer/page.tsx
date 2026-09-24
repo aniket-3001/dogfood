@@ -201,9 +201,12 @@ interface CsvImportReport {
 interface AuditEntry {
   id: string;
   actorUserId: string | null;
+  actorName: string;
   action: string;
+  actionLabel: string;
   resourceType: string;
   resourceId: string;
+  resourceLabel: string;
   createdAt: string;
 }
 
@@ -2119,13 +2122,9 @@ export default function OrganizerPage() {
                       <td className="py-1 text-xs text-muted">
                         {new Date(a.createdAt).toLocaleString()}
                       </td>
-                      <td className="py-1">{a.action}</td>
-                      <td className="py-1 text-xs text-muted">
-                        {a.resourceType}/{a.resourceId.slice(0, 8)}
-                      </td>
-                      <td className="py-1 text-xs text-muted">
-                        {a.actorUserId?.slice(0, 8) ?? "system"}
-                      </td>
+                      <td className="py-1">{a.actionLabel}</td>
+                      <td className="py-1 text-xs text-muted">{a.resourceLabel}</td>
+                      <td className="py-1 text-xs text-muted">{a.actorName}</td>
                     </tr>
                   ))}
                 </tbody>
